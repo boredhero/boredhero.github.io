@@ -1,5 +1,5 @@
 import { Renderer } from "./ascii/renderer.js";
-import { MARKS } from "./ascii/shaders.js";
+import { GLYPHS, MARKS } from "./ascii/shaders.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
@@ -352,7 +352,7 @@ canvas.addEventListener("webglcontextrestored", async () => { try { await begin(
 
 async function boot() {
   try {
-    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"', `A${MARKS.join("")}`), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"', GLYPHS.join("") + MARKS.join("")), new Promise((r) => setTimeout(r, 1500))]);
     const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
     tell();
     setInterval(tell, 60_000);

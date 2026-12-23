@@ -262,18 +262,18 @@ export const GLYPHS = [
   "...++**+***+", // spark
   " .,'`/|/|/Y|", // strokes on the light quality level
   // Textures, ordered by how much ink each character really has in this font
-  " -_=][uEUHDB", // brick
-  " .',:;~s&%@$", // soil
-  " -!|iTlIF1HN", // wood
-  " .':><|()\\/X", // glass
-  " ^v*YwV&%@MW", // petals
-  " coeaC698@gQ", // berries
-  " :cuoCGO08@Q", // smooth skin
-  " :;*xzZX#%8@", // seeds and kernels
-  " .'\"+*xo#&%@", // snow
-  " -,_^vuwVAMW", // roof
-  " ,:;rsyk3S&8", // leafy
-  " '\\/vYykX%KR", // leaf veins
+  " -╍═=≈≠╪¤╬#H", // brick
+  " ·˙∙:•;+¤%&@", // soil
+  " ╌─~━═≈≠╪╫╬H", // wood
+  " ´·:╱╲|░/╳◊X", // glass
+  " ·‹^»«*∞¤%@W", // petals
+  " ∙°coeöø8@OØ", // berries
+  " ·:°coøO08@Q", // smooth skin
+  " ·:•÷+×±¤#%@", // seeds and kernels
+  " ·∙'•°+*¤%&@", // snow
+  " _ˆ^╱╲v≈╳VWM", // roof
+  " ·,‹»«s∂§&ß8", // leafy
+  " ´╲╱/v√Yy¥%K", // leaf veins
   " -~=/szZ3S&8", // fur
   " .-_~()co0O@", // eyes: pupil, lids, the two sides of the iris, iris, highlight
 ];

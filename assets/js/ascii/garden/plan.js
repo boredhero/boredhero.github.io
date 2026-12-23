@@ -16,8 +16,8 @@ const ROWS = [
   [24.0, null, "banana/carrot", "zucchini/strawberry", null],
   [28.7, null, "raspberry/beet", "cucumber/bell", null],
   [35.8, "sunflower", "rosemary/zinnia", "pumpkin", "corn"],
-  [40.5, "corn", "squash", "marigold/kale", "pumpkin"],
-  [45.2, "pumpkin", "banana/bell", "zinnia/sunflower", "sunflower"],
+  [40.5, "corn", "carrot/squash", "marigold/kale", "pumpkin"],
+  [45.2, "pumpkin", "kale/bell", "garlic/zinnia", "sunflower"],
 ];
 
 export const BEDS = [];

@@ -52,7 +52,7 @@ const scrollGoal = () => {
 };
 
 function paint() {
-  renderer.resize(level());
+  renderer.resize(level(), root.classList.contains("bare"));
   renderer.draw(state, level());
 }
 
@@ -114,6 +114,7 @@ function setBare(value) {
   root.classList.toggle("bare", value);
   clearButton.setAttribute("aria-pressed", value);
   clearButton.textContent = value ? "Show windows" : "Hide windows";
+  if (renderer?.scene && !playing) paint();
 }
 
 function label() {

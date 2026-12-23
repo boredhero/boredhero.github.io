@@ -348,7 +348,7 @@ bool drifting(vec2 p, float best, inout vec4 c) {
     float fall = seasonal(vec3(0.16), vec3(-0.015), vec3(0.2), vec3(0.24)).x;
     vec2 at = p * size + vec2(sin(uTime * 0.35 + f * 2.0) * 0.35 + uTime * 0.05, uTime * fall * (1.6 - 0.25 * f) + f * 7.0);
     vec2 g = floor(at), d = fract(at) - 0.5 - (vec2(hash(g + f), hash(g + 8.0 + f)) - 0.5) * 0.7;
-    float s = hash(g + 21.0 + f), few = seasonal(vec3(0.86), vec3(0.94), vec3(0.84), vec3(0.42)).x;
+    float s = hash(g + 21.0 + f), few = seasonal(vec3(0.86), vec3(0.94), vec3(0.84), vec3(0.3)).x;
     vec2 one = vec2(0.6, 1.0) * cellHeight() * size * (uSeason.w > 0.5 ? 0.5 : 0.85 - 0.15 * f);
     if (s < few || (uSeason.y > 0.5 && p.y > 0.55) || any(greaterThan(abs(d), one))) continue;
     float fly = uSeason.y > 0.5 ? smoothstep(0.1, 0.9, sin(uTime * 0.7 + s * 200.0)) : 0.75;

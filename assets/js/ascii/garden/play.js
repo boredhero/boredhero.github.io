@@ -33,10 +33,11 @@ export function seasons() {
   return w.map((v) => v / sum);
 }
 
-export function camera({ scroll, time, pointer, pointerOn, turn = 0 }) {
+export function camera({ scroll, time, pointer, pointerOn, turn = 0, halfWidth = 2 }) {
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
-  const yaw = 0.13 * Math.sin(z * 0.27 + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
+  const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
+  const yaw = (narrow ? 0.5 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
   const target = [eye[0] + Math.sin(yaw) * 6, 0.98, z + Math.cos(yaw) * 6];
   return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
 }

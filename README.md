@@ -19,7 +19,8 @@ Then open <http://localhost:8000>.
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
 scene. Each scene is shaded once per character, then drawn as text. Handy while developing:
-`?scene=pittsburgh|garden|pillars|plasma`, `?hour=19` and `?debug` (shows the frame rate).
+`?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
+and `?debug` (shows the frame rate). The garden's beds and crops are in `assets/js/ascii/garden/`.
 
 ## Credits
 

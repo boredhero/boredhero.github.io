@@ -109,7 +109,7 @@ export class Renderer {
     return { t, fb, dye };
   }
 
-  resize(level) {
+  resize(level, open = false) {
     const gl = this.gl;
     const box = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, level.maxDpr);
@@ -119,7 +119,7 @@ export class Renderer {
     this.cell = [Math.max(5, Math.round(css[0] * dpr)), Math.max(9, Math.round(css[1] * dpr))]; // smallest legible size
     const width = Math.max(1, Math.round(box.width * dpr));
     const height = Math.max(1, Math.round(box.height * dpr));
-    const sizeKey = [width, height, ...this.cell].join();
+    const sizeKey = [width, height, ...this.cell, open].join();
     if (sizeKey === this.sizeKey) return;
     this.sizeKey = sizeKey;
     this.canvas.width = width;
@@ -138,8 +138,8 @@ export class Renderer {
     this.mix = 1;
     // Wide screens keep the subject right of the text; tall ones put it above.
     const wide = width / height > 1.15;
-    this.scale = wide ? height * 0.5 : Math.min(width * 0.7, height * 0.5);
-    this.center = wide ? [width * 0.63, height * 0.5] : [width * 0.38, height * 0.73];
+    this.scale = wide ? height * 0.5 : Math.min(width * (open ? 0.95 : 0.7), height * 0.5);
+    this.center = wide ? [width * 0.63, height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
   }
 
   toScene(x, y) {
@@ -159,9 +159,8 @@ export class Renderer {
   }
 
   // A scene can pass extra uniforms and one table of floats, read with texelFetch.
-  sceneInputs(program, state, level) {
+  sceneInputs(program, view, level) {
     const gl = this.gl;
-    const view = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     for (const [name, value] of Object.entries(this.scene.uniforms?.(view) || {})) {
       gl[`uniform${value.length}f`](program.at[name], ...value);
     }
@@ -181,6 +180,7 @@ export class Renderer {
   draw(state, level) {
     const gl = this.gl;
     const scene = this.sceneProgram(this.scene);
+    state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     const { now, before, atlas } = this.textures;
     gl.useProgram(scene.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, now.fb);

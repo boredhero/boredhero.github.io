@@ -1,6 +1,6 @@
 // Draws a scene at one sample per character, then draws the characters.
 import { Cards, cardShaders } from "./cards.js";
-import { VERTEX, TEXT, GLYPHS, sceneShader } from "./shaders.js";
+import { VERTEX, TEXT, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
@@ -129,6 +129,21 @@ export class Renderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
   }
 
+  buildMarks() {
+    const gl = this.gl, n = MARK_SIZE, sheet = document.createElement("canvas"), ctx = sheet.getContext("2d");
+    sheet.width = n * [...MARKS[0]].length;
+    sheet.height = n * MARKS.length;
+    ctx.fillRect(0, 0, sheet.width, sheet.height);
+    Object.assign(ctx, { fillStyle: "#fff", textAlign: "center", textBaseline: "middle", font: `600 ${Math.round(n * 0.84)}px ${FONT}` });
+    MARKS.forEach((row, y) => [...row].forEach((glyph, x) => ctx.fillText(glyph, (x + 0.5) * n, (y + 0.53) * n)));
+    this.textures.marks = this.texture();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2); // further, and neighbours run together
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+
   target() {
     const gl = this.gl;
     const t = this.texture();
@@ -166,6 +181,7 @@ export class Renderer {
       this.atlasKey = this.cell.join();
       this.buildAtlas();
     }
+    if (!this.textures.marks) this.buildMarks();
     this.cols = Math.ceil(width / this.cell[0]);
     this.rows = Math.ceil(height / this.cell[1]);
     for (const key of ["now", "before", "past"]) {
@@ -280,6 +296,9 @@ export class Renderer {
     gl.uniform1i(text.at.uNow, 0);
     gl.uniform1i(text.at.uBefore, 1);
     gl.uniform1i(text.at.uAtlas, 2);
+    gl.activeTexture(gl.TEXTURE13);
+    gl.bindTexture(gl.TEXTURE_2D, this.textures.marks);
+    gl.uniform1i(text.at.uMarks, 13);
     gl.uniform1i(text.at.uDye, 4);
     gl.uniform1i(text.at.uDyeBefore, 5);
     gl.uniform2f(text.at.uCell, ...this.cell);
@@ -287,6 +306,7 @@ export class Renderer {
     gl.uniform1f(text.at.uMix, this.mix);
     gl.uniform1f(text.at.uTime, state.time);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
+    gl.uniform1f(text.at.uDream, state.dream ?? 2);
     gl.uniform1f(text.at.uSun, state.sky[1] + 0.3 * (state.sky[0] + state.sky[2]));
     const horizon = view ? view.horizon : this.scene.horizon;
     gl.uniform1f(text.at.uHorizon, (this.center[1] + horizon * this.scale) / this.canvas.height);

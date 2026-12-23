@@ -5,6 +5,15 @@
   src: url("../fonts/ibm-plex-mono-600.woff2") format("woff2");
 }
 
+/* A few curls and symbols for the painted parts of the garden, from the same font */
+@font-face {
+  font-family: "IBM Plex Mono";
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("../fonts/ibm-plex-mono-600-marks.woff2") format("woff2");
+  unicode-range: U+21BA, U+21BB, U+2202, U+2211, U+221A, U+221E, U+222B, U+2248, U+256D, U+256E, U+256F, U+2570, U+2571, U+2572, U+25CA;
+}
+
 :root {
   color-scheme: dark;
   /* The original site's plum, mauve, and cream, over a near-black base. */

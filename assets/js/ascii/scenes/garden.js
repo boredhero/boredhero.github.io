@@ -2,6 +2,7 @@
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
+import MEADOW from "../garden/draw/meadow.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
@@ -14,7 +15,7 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  uniforms: (state, view) => ({ ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
+  uniforms: (state, view) => ({ uDream: [state.dream ?? 2], ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
   shaders: LIGHT_SHADERS,
   light: (renderer) => new Light(renderer, sizes(), today()),
@@ -174,12 +175,19 @@ bool bats(float az, float el, inout vec4 c) {
   }
   return false;
 }
+uniform float uDream; // how far the trees are gone: 1 gentle, 2 swept away, 3 lost
+// A slowly turning surface, all round the horizon. The trees' strokes follow its contours, so they whirl
+float current(vec2 way, float az, float el) {
+  float t = uTime * (0.03 + 0.03 * uDream);
+  float s = noise(way * 5.0 + vec2(t, el * 11.0 - t * 0.7)) + 0.5 * noise(way * 11.0 + vec2(el * 21.0 + t, -t * 1.3));
+  return s + 0.16 * sin(az * 5.0 - t * 5.0 + el * 26.0) + 0.1 * sin(az * 13.0 + t * 7.0 - el * 40.0);
+}
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
   // A slow breeze runs along the treeline. Tops lean, the ground stays put. Whole numbers of waves, so there is no seam
   float breeze = 0.65 * sin(az * 7.0 - uTime * 0.55) + 0.35 * sin(az * 19.0 - uTime * 0.9 + 1.7);
-  float lean = breeze * 0.016 * smoothstep(-0.02, 0.17, el);
+  float lean = breeze * (0.012 + 0.012 * uDream) * smoothstep(-0.02, 0.17, el);
   vec2 sky = way;
   float skyAz = az;
   az += lean;
@@ -187,15 +195,32 @@ vec4 beyond(vec3 rd) {
   float hills = 0.035 + 0.05 * noise(way * 2.6 + 5.0);
   float tufts = abs(sin(az * 21.0 + 3.0 * noise(way * 9.0))) * 0.5 + abs(sin(az * 47.0)) * 0.25;
   float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
-  if (el < trees) {
-    // Slow currents run through the leaves, so the whole canopy swims, not only its top
-    vec2 drift_ = vec2(noise(sky * 13.0 + vec2(uTime * 0.16, el * 16.0)), noise(sky * 13.0 + vec2(el * 16.0 + 7.0, -uTime * 0.13))) - 0.5;
-    float ripple = sin(skyAz * 23.0 - uTime * 0.8 + el * 34.0 + 5.0 * drift_.x);
-    float clump = noise(vec2(az * 38.0 + 1.5 * drift_.x, el * 60.0 + 1.7 * drift_.y)), crown = smoothstep(trees - 0.1, trees, el);
-    vec3 a = seasonal(vec3(0.72, 0.8, 0.56), vec3(0.45, 0.62, 0.42), vec3(0.93, 0.58, 0.36), vec3(0.62, 0.58, 0.68));
-    vec3 b = seasonal(vec3(0.97, 0.72, 0.8), vec3(0.56, 0.68, 0.42), vec3(0.95, 0.74, 0.4), vec3(0.86, 0.84, 0.95));
-    paint(mix(a, b, smoothstep(0.45, 0.7, noise(way * 11.0 + 2.0))), 0.85);
-    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown + 0.025 * ripple) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze + 0.5 * drift_.x + 0.05 * ripple);
+  // Cypresses stand up out of it like dark green flames
+  float plot = skyAz / 6.28318 * 13.0 + 0.5, stand = floor(plot), which = hash(vec2(stand, 5.0)), tallest = 0.17 + 0.17 * which;
+  float rise = clamp(el / tallest, 0.0, 1.0), lick = sin(el * 30.0 - uTime * 0.6 + which * 30.0) + 0.6 * sin(el * 71.0 - uTime * 1.1 + which * 11.0);
+  float middle = (fract(plot) - 0.5 - 0.3 * (which - 0.5)) * 6.28318 / 13.0 - (0.012 * sin(el * 13.0 - uTime * 0.45 + which * 9.0) + 0.022 * breeze * (0.5 + 0.3 * uDream)) * rise;
+  float girth = 0.055 * (0.7 + 0.6 * which) * pow(1.0 - rise, 0.72) * (0.45 + 0.55 * smoothstep(0.0, 0.3, rise)) * (1.0 + (middle < 0.0 ? 0.16 : -0.16) * lick); // its edges flicker like a flame's
+  bool cypress = which > 0.35 && abs(stand) > 0.5 && el < tallest && abs(middle) < girth;
+  if (el < trees || cypress) {
+    float clump = noise(vec2(az * 38.0, el * 60.0)), crown = smoothstep(trees - 0.1, trees, el);
+    // The way the current runs here, across the slope of its surface
+    float e = 0.012, here = current(sky, skyAz, el);
+    vec2 run = vec2(current(sky, skyAz, el + e) - here, here - current(vec2(sin(skyAz + e), cos(skyAz + e)), skyAz + e, el));
+    float band = 0.5 + 0.5 * sin(here * 34.0 - uTime * (0.5 + 0.35 * uDream)); // ribbons of light carried along it
+    // Each season has its own paints: one in the hollows, one in the body, one where the light runs. Trees differ
+    float tree = smoothstep(0.38, 0.66, noise(way * 11.0 + 2.0)), other = smoothstep(0.4, 0.7, noise(way * 17.0 + 31.0));
+    vec3 deep = seasonal(mix(vec3(0.24, 0.5, 0.26), vec3(0.72, 0.34, 0.52), tree), mix(vec3(0.06, 0.32, 0.24), vec3(0.14, 0.4, 0.16), tree), mix(vec3(0.6, 0.1, 0.14), vec3(0.62, 0.3, 0.08), tree), vec3(0.3, 0.32, 0.62));
+    vec3 body = seasonal(mix(vec3(0.5, 0.86, 0.36), vec3(1.0, 0.62, 0.78), tree), mix(vec3(0.16, 0.6, 0.38), vec3(0.4, 0.72, 0.26), tree), mix(vec3(0.95, 0.26, 0.14), vec3(1.0, 0.56, 0.12), tree), mix(vec3(0.5, 0.56, 0.86), vec3(0.62, 0.56, 0.8), tree));
+    vec3 lit = seasonal(mix(vec3(0.86, 1.0, 0.52), vec3(1.0, 0.88, 0.94), tree), mix(vec3(0.42, 0.88, 0.62), vec3(0.8, 0.96, 0.42), tree), mix(vec3(1.0, 0.56, 0.2), vec3(1.0, 0.86, 0.3), max(tree, other)), vec3(0.94, 0.97, 1.0));
+    vec3 foliage = band < 0.5 ? mix(deep, body, band * 2.0) : mix(body, lit, band * 2.0 - 1.0);
+    paint(mix(foliage, foliage * vec3(0.7, 0.85, 1.25), 0.5 * uSky.w), 0.95);
+    if (cypress) {
+      run = mix(normalize(run + 1e-4), vec2(-middle * 11.0 + 0.35 * lick, 1.4), 0.75); // upwards, licking
+      band = 0.5 + 0.5 * sin(middle * 150.0 + el * 22.0 - uTime * 1.1 + which * 9.0);
+      paint(mix(mix(vec3(0.08, 0.3, 0.28), vec3(0.5, 0.72, 0.36), band * band), vec3(0.9, 0.95, 1.0), 0.8 * uSeason.w * smoothstep(0.45, 0.75, noise(vec2(middle * 60.0, el * 34.0)))), 0.95); // evergreen, with snow on it
+    }
+    float dreamt = 0.35 + 0.22 * uDream;
+    return vec4((0.12 + 0.2 * clump * clump + 0.16 * crown + 0.3 * dreamt * band * band) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), FLOW, 0.0, atan(run.y, run.x + 1e-6) / 6.28318 + 1.0);
   }
   way = sky; az = skyAz; // clouds and stars do not sway
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
@@ -213,6 +238,31 @@ vec4 beyond(vec3 rd) {
   if (s > 0.8 && bright < 0.25 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
     paint(mix(vec3(0.8, 0.84, 1.0), vec3(1.0, 0.88, 0.76), hash(g + 5.0)), 0.8);
     return vec4((0.45 + 0.25 * sin(uTime * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
+  }
+  if (uSky.w > 0.35 && uDream > 0.5) { // rolling currents, and great stars that turn in them
+    float e = 0.014, low = el * 0.55, here = current(way, az, low) + 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0);
+    vec2 run = vec2(current(way, az, low + e) - here + 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0), here - 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0) - current(vec2(sin(az + e), cos(az + e)), az + e, low));
+    float band = 0.5 + 0.5 * sin(here * 26.0 - uTime * 0.7), shine = 0.0;
+    vec3 tone = mix(vec3(0.12, 0.2, 0.66), vec3(0.4, 0.72, 1.0), band * band);
+    tone = mix(tone, vec3(0.86, 0.86, 0.62), 0.55 * smoothstep(0.86, 1.0, band) * smoothstep(0.4, 0.7, noise(way * 4.0 + el * 5.0)));
+    float slot = az / 6.28318 * 15.0 + 0.5;
+    for (int j = -1; j <= 1; j++) for (int row = 0; row < 2; row++) {
+      vec2 id = vec2(mod(floor(slot) + float(j) + 15.0, 15.0), float(row));
+      float s = hash(id + 61.0);
+      if (s < 0.3) continue;
+      float size = 0.05 + 0.05 * hash(id + 67.0);
+      vec2 d = vec2((slot - floor(slot) - float(j) - 0.5 - 0.6 * (hash(id + 71.0) - 0.5)) * 6.28318 / 15.0, el - 0.24 - 0.3 * float(row) - 0.16 * hash(id + 73.0));
+      float len = length(d) / size;
+      if (len > 1.7) continue;
+      float near_ = smoothstep(1.7, 0.5, len), ring_ = 0.5 + 0.5 * cos(len * 17.0 - uTime * (0.7 + 0.5 * s));
+      if (len < 0.2 + 0.02 * sin(uTime * 1.1 + s * 40.0)) { paint(mix(vec3(1.0, 0.98, 0.84), vec3(1.0, 0.84, 0.4), len * 4.0), 1.0); return vec4(1.0, LIGHT, 0.8, 0.0); }
+      run = mix(normalize(run + 1e-5), normalize(vec2(-d.y, d.x) + 0.12 * d), near_); // round and round
+      tone = mix(tone, mix(vec3(0.5, 0.74, 0.86), vec3(1.0, 0.86, 0.42), smoothstep(1.2, 0.3, len)) * (0.6 + 0.5 * ring_), near_);
+      shine = max(shine, near_ * (0.45 + 0.55 * ring_));
+    }
+    paint(tone, 0.96);
+    float night = smoothstep(0.35, 0.8, uSky.w);
+    return vec4((0.27 + 0.42 * band * band + 0.62 * shine) * night + 0.1 * (1.0 - night), FLOW_SKY, 0.1 * shine, atan(run.y, run.x + 1e-6) / 6.28318 + 1.0);
   }
   float cover = puff * (0.09 + 0.12 * uSeason.w);
   if (bright < 0.03) {
@@ -290,6 +340,7 @@ bool worm(vec2 at, float pad, float many, inout vec4 c) {
   paint(mix(vec3(0.98, 0.56, 0.58), vec3(1.0, 0.74, 0.66), band), 1.0);
   return true;
 }
+${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
@@ -452,9 +503,15 @@ vec4 scene(vec2 p) {
   if (card < best) { best = card; c = cardInk(); paint(cardColor(), 0.95); own = false; carded = true; }
 
   bool ground = false;
+  vec2 leaving = (mix(vec2(-FENCE_HALF, FENCE_FROM), vec2(FENCE_HALF, FENCE_TO), step(0.0, rd.xz)) - eye.xz) / rd.xz;
+  float landing = rd.y < -0.002 ? -eye.y / rd.y : 1e5;
+  if (min(best, landing) > min(leaving.x, leaving.y)) { // nothing this side of the fence is in the way
+    float t = meadow(rd, cell, best, c);
+    if (t > 0.0) { best = t; own = true; }
+  }
   if (c.y < 0.5) {
     float t = -eye.y / rd.y;
-    if (rd.y > -0.002 || t > 60.0) c = beyond(rd);
+    if (rd.y > -0.002 || t > 60.0 || t > min(leaving.x, leaving.y) + 24.0) c = beyond(rd); // past the meadow, the trees
     else {
       best = t; ground = true;
       vec3 q = eye + rd * t;

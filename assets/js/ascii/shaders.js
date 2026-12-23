@@ -58,7 +58,11 @@ void main() {
     ring += w;
   }
   vec4 c = scene(p);
+#ifdef OWN_POINTER
+  float lamp = 0.0; // the scene lights things from the pointer itself
+#else
   float lamp = uPointerOn * exp(-dot(p - uPointer, p - uPointer) * 9.0);
+#endif
   if (c.y > 0.5) {
     c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
     c.z = max(c.z, lamp * 0.75 * (c.y == LIGHT || c.y == SPARK ? 0.0 : 1.0));

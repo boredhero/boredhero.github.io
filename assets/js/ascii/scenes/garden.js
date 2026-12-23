@@ -2,8 +2,9 @@
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
-import { BED, BEDS, FENCE, GATE, GLASS, WALK } from "../garden/plan.js";
-import { FOCAL, camera, cards, choose, press, startRoam, uniforms, walk } from "../garden/play.js";
+import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
+import { LIGHT_IN_SCENE, Light } from "../garden/light.js";
+import { FOCAL, camera, cards, choose, press, sizes, startRoam, uniforms, walk } from "../garden/play.js";
 
 export default {
   id: "garden",
@@ -13,13 +14,13 @@ export default {
   mist: 0.13,
   uniforms,
   cards: { ...cards, art: art(cards) },
+  light: (renderer) => new Light(renderer, sizes()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};
 const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
 const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
-const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
 const float GATE = ${GATE.toFixed(2)};
 const float EAVES = 2.35, RIDGE = 4.0;
@@ -30,6 +31,7 @@ vec3 WARM = vec3(1.0, 0.80, 0.58);
 void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
 
 ${CARDS_IN_SCENE}
+${LIGHT_IN_SCENE}
 
 // ---- The garden itself ----
 bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
@@ -40,18 +42,6 @@ bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
   best = tn;
   n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz);
   return true;
-}
-bool indoors(vec3 q) { return q.z > GLASS_FROM && q.z < GLASS_TO && abs(q.x) < GLASS_HALF; }
-// Warm light: full inside the greenhouse, spilling out through the glass.
-float glow(vec3 q) {
-  vec2 out_ = max(vec2(abs(q.x) - GLASS_HALF, max(GLASS_FROM - q.z, q.z - GLASS_TO)), 0.0);
-  float spill = exp(-length(out_) * 0.3);
-  float path = 0.0;
-  if (length(out_) > 0.0) { // string lights over the path
-    float s = abs(fract(q.z / 1.15) - 0.5) * 1.15;
-    path = 0.8 / (1.0 + 1.1 * (pow(abs(q.x) - 1.05, 2.0) + s * s + pow(q.y - 2.1, 2.0)));
-  }
-  return max(spill * 0.72, path);
 }
 float bar(float x, float gap, float w, float pad) { return step(abs(fract(x / gap + 0.5) - 0.5) * gap, max(w, pad * 0.5)); }
 
@@ -109,6 +99,13 @@ vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
+  // A slow breeze runs along the treeline. Tops lean, the ground stays put. Whole numbers of waves, so there is no seam
+  float breeze = 0.65 * sin(az * 7.0 - uTime * 0.55) + 0.35 * sin(az * 19.0 - uTime * 0.9 + 1.7);
+  float lean = breeze * 0.016 * smoothstep(-0.02, 0.17, el);
+  vec2 sky = way;
+  float skyAz = az;
+  az += lean;
+  way = vec2(sin(az), cos(az));
   float hills = 0.035 + 0.05 * noise(way * 2.6 + 5.0);
   float tufts = abs(sin(az * 21.0 + 3.0 * noise(way * 9.0))) * 0.5 + abs(sin(az * 47.0)) * 0.25;
   float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
@@ -117,8 +114,9 @@ vec4 beyond(vec3 rd) {
     vec3 a = seasonal(vec3(0.72, 0.8, 0.56), vec3(0.45, 0.62, 0.42), vec3(0.93, 0.58, 0.36), vec3(0.62, 0.58, 0.68));
     vec3 b = seasonal(vec3(0.97, 0.72, 0.8), vec3(0.56, 0.68, 0.42), vec3(0.95, 0.74, 0.4), vec3(0.86, 0.84, 0.95));
     paint(mix(a, b, smoothstep(0.45, 0.7, noise(way * 11.0 + 2.0))), 0.85);
-    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 0.4 * uSky.y + 0.3 * uSky.z), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5));
+    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 0.4 * uSky.y + 0.3 * uSky.z), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze);
   }
+  way = sky; az = skyAz; // clouds and stars do not sway
   float dusk = exp(-(el - trees) * 5.0) * (uSky.z + 0.55 * uSky.x);
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
   float cover = smoothstep(0.5, 0.85, drift) * (0.09 + 0.4 * uSky.y + 0.25 * uSky.z + 0.25 * uSky.x + 0.12 * uSeason.w);
@@ -168,14 +166,13 @@ vec4 scene(vec2 p) {
   if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
   // String lights over the path outside, grow lamps inside
-  float ahead = f.z < 0.0 ? -1.0 : 1.0, first = floor(eye.z / 1.15);
+  float ahead = f.z < 0.0 ? -1.0 : 1.0, first = floor(eye.z / LAMP_GAP);
   for (int i = 0; i < 16; i++) {
-    float z = (first + ahead * float(i) + 0.5) * 1.15; // spacing matches glow()
-    if (z < FENCE_FROM + 1.0 || z > 48.0) continue;
-    bool in_ = z > GLASS_FROM - 0.4 && z < GLASS_TO + 0.4;
+    float z = (first + ahead * float(i) + 0.5) * LAMP_GAP;
+    if (z < LAMPS_FROM || z > LAMPS_TO) continue;
+    bool in_ = growLamp(z);
     for (int j = 0; j < 2; j++) {
-      vec3 at = in_ ? vec3(j == 0 ? -2.15 : 2.15, 2.22, z) : vec3(j == 0 ? -1.05 : 1.05, 2.3 - 0.16 * abs(sin(z * 1.366)), z);
-      vec3 v = at - eye;
+      vec3 v = lampAt(z, j == 0 ? -1.0 : 1.0) - eye;
       float deep = dot(v, f);
       if (deep < 0.4) continue;
       vec2 d = (p - vec2(dot(v, r), dot(v, up)) * FOCAL / deep) * deep / FOCAL;
@@ -191,7 +188,7 @@ vec4 scene(vec2 p) {
     float x = j == 0 ? -1.05 : 1.05, t = (x - eye.x) / rd.x;
     if (t < 0.3 || t > min(best, 22.0)) continue;
     vec3 q = eye + rd * t;
-    if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < FENCE_FROM + 1.0 || q.z > 48.0) continue;
+    if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < LAMPS_FROM || q.z > LAMPS_TO) continue;
     float pad = cell * t, wire = 2.36 - 0.16 * abs(sin(q.z * 1.366));
     bool post = abs(fract(q.z / 2.3) - 0.5) * 2.3 > 1.15 - max(0.02, pad * 0.5 * length(rd.xz) / max(abs(rd.x), 0.05)) && q.y < 2.36 && q.y > 0.0 && mod(floor(q.z / 2.3 + 0.5), 2.0) < 0.5;
     if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.6 : 0.42, SOLID, 0.2, 0.0); paint(vec3(0.86, 0.72, 0.66), 0.8); own = true; }
@@ -297,10 +294,9 @@ vec4 scene(vec2 p) {
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
-    float lit = glow(q), fog = exp(-max(best - 7.0, 0.0) * 0.034);
-    c.x *= (c.y == FUR ? 0.9 * sky + 0.12 * lit : carded && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
-    c.z = clamp(c.z + lit * (ground ? 0.34 : 0.22), 0.0, 0.7);
-    dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - lit));
+    vec2 off = p - uPointer;
+    vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
+    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c);
   }
   float shine = min(haze + lamp * 0.35, 0.4);
   if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.75, haze > 0.05 ? GLASS : SOLID, 0.7, 0.0); paint(WARM, 0.6); } }

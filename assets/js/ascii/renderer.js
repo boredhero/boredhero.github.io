@@ -28,6 +28,7 @@ export class Renderer {
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
     this.cards = new Map();
+    this.lights = new Map();
   }
 
   program(fragment, vertex = VERTEX) {
@@ -154,6 +155,7 @@ export class Renderer {
     this.fresh = true; // no earlier frame of this scene to ease from
     this.sceneProgram(scene); // compile before committing to the switch
     this.cardsOf(scene);
+    this.lightOf(scene);
     if (this.scene && !instant) {
       [this.textures.now, this.textures.before] = [this.textures.before, this.textures.now];
       this.from = this.palette;
@@ -171,6 +173,10 @@ export class Renderer {
     if (!scene.cards) return undefined;
     if (!this.cards.has(scene.id)) this.cards.set(scene.id, new Cards(this, scene));
     return this.cards.get(scene.id);
+  }
+  lightOf(scene) { // worked out once per scene
+    if (scene.light && !this.lights.has(scene.id)) this.lights.set(scene.id, scene.light(this));
+    return this.lights.get(scene.id);
   }
   // Card parts near a point on the page, nearest first. With done, answers later without stalling.
   under(x, y, reach, done) {
@@ -215,6 +221,7 @@ export class Renderer {
     this.fresh = false;
     this.setUniforms(scene, extra);
     cards?.bind(scene);
+    this.lightOf(this.scene)?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const text = this.text;

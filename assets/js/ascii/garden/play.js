@@ -104,6 +104,7 @@ function fill(plant, row) {
   table.set([plant.scale * stage.size, stage.dry, plant.shaken, stage.ripe], at + 40);
 }
 PLANTS.forEach(fill);
+export const sizes = () => PLANTS.map((_, i) => table[i * COLUMNS * 4 + 40]);
 
 // The plants in view, nearest first, and any rows a click has changed.
 function update(state) {

@@ -229,16 +229,29 @@ addEventListener("pointerdown", (event) => {
 }, { passive: true });
 // Drag or swipe sideways to look around. Vertical swipes are left to the browser.
 const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
+// iPhone Safari can report a tap's click as a mouse click (WebKit 282988).
+// Match Safari's Version token here since Chrome on iOS also ends in Safari/.
+const iphoneSafari = /\(iPhone;.*\) Version\/[\d.]+ Mobile\/\S+ Safari\/[\d.]+$/.test(navigator.userAgent);
+let safariTouch = false;
+let tap;
+const nearStart = (event) => Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) <= 10;
 const drag = { on: false, x: 0, y: 0, travelled: 0, speed: 0, at: 0 };
 const widest = () => scenes[current].play?.widest || 0;
 const swing = (by) => { if (state.roam) state.roam.yaw += by; else state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
 addEventListener("pointerdown", (event) => {
+  safariTouch = iphoneSafari && event.pointerType === "touch" && scenes[current].id === "garden";
+  tap = undefined;
   drag.travelled = 0;
   if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
+  if (safariTouch && event.isPrimary && !closing) tap = event;
   Object.assign(drag, { on: true, x: event.clientX, y: event.clientY, speed: 0, at: event.timeStamp });
 }, { passive: true });
 addEventListener("pointermove", (event) => {
   if (!drag.on) return;
+  if (tap) {
+    if (event.pointerId === tap.pointerId && nearStart(event)) return;
+    tap = undefined; // A swipe stays a swipe even if the finger comes back.
+  }
   const { focal, highest } = scenes[current].play;
   const by = event.clientX - drag.x;
   // On touch screens up and down belongs to scrolling, unless the page is out of the way
@@ -255,6 +268,9 @@ const letGo = (event) => {
   if (event.timeStamp - drag.at > 80) drag.speed = 0;
   drag.on = false;
   root.classList.remove("looking");
+  if (tap && event.type === "pointerup" && event.pointerId === tap.pointerId &&
+      event.timeStamp - tap.timeStamp < 500 && nearStart(event)) pressScene(event);
+  tap = undefined;
 };
 addEventListener("pointerup", letGo, { passive: true });
 addEventListener("pointercancel", letGo, { passive: true });
@@ -267,12 +283,17 @@ function look(step, moved) {
   if (!state.roam) state.pitch *= settle;
 }
 
-// Playing in a scene. A click, unlike a touch, never fires for a scroll.
+// Playing in a scene.
 const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
 const aim = (event) => [event.clientX, event.clientY, event.pointerType === "touch" ? REACH.touch : REACH.mouse];
 addEventListener("click", (event) => {
+  // Safari touch was handled or ruled out on release. Keep keyboard clicks.
+  if ((safariTouch && event.detail !== 0) || drag.travelled > 6) return;
+  pressScene(event);
+});
+function pressScene(event) {
   const { play } = scenes[current];
-  if (!renderer || closing || drag.travelled > 6 || !onScene(event.target)) return;
+  if (!renderer || closing || !onScene(event.target)) return;
   if (!play) { setBare(!root.classList.contains("bare")); return; } // nothing to pick here: a tap clears the view, another brings the page back
   const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
@@ -282,7 +303,7 @@ addEventListener("click", (event) => {
   if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);
   else if (result?.picked) label();
   if (result && !playing) paint();
-});
+}
 let looked = 0;
 addEventListener("pointermove", (event) => {
   const { play } = scenes[current];

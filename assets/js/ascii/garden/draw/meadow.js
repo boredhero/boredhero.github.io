@@ -16,7 +16,7 @@ vec3 wildflower(float kind) { // drifts of one kind run into the next
   vec3 autumn = kind < 0.4 ? vec3(0.8, 0.5, 0.95) : kind < 0.7 ? vec3(1.0, 0.62, 0.24) : vec3(0.96, 0.86, 0.66);
   return seasonal(spring, summer, autumn, vec3(0.92, 0.94, 1.0));
 }
-// far: how far away something already stands. Returns the distance to the meadow, or 0
+// far: how far away something already stands, or the ground this side of the meadow. Returns the distance to the meadow, or 0
 float meadow(vec3 rd, float cell, float far, inout vec4 c) {
   float gust = 0.5 + 0.35 * uDream, tall = seasonal(vec3(0.72), vec3(1.0), vec3(0.95), vec3(0.42)).x, light = 0.68 + 0.37 * uSky.y + 0.12 * (uSky.x + uSky.z);
   float out_ = 0.22;
@@ -30,6 +30,7 @@ float meadow(vec3 rd, float cell, float far, inout vec4 c) {
     vec3 q = eye + rd * t;
     float gone = out_;
     out_ = out_ * 1.42 + 0.28;
+    if (t <= 0.0) continue; // on the doorstep, the nearest layers are behind you
     if (q.z > ${f(FENCE.to)} && q.z < 57.0 && abs(q.x) < 4.6 || q.y > 1.5) continue; // the cottage and its doorstep
     float along = (side ? q.z + 40.0 * sign(rd.x) : q.x + 90.0 * sign(rd.z)) + k * 17.3, pad = cell * t, clock = uTime * (0.55 + 0.2 * uDream);
     // Long swells pass through it, and bend it over as they go

@@ -505,13 +505,16 @@ vec4 scene(vec2 p) {
   bool ground = false;
   vec2 leaving = (mix(vec2(-FENCE_HALF, FENCE_FROM), vec2(FENCE_HALF, FENCE_TO), step(0.0, rd.xz)) - eye.xz) / rd.xz;
   float landing = rd.y < -0.002 ? -eye.y / rd.y : 1e5;
-  if (min(best, landing) > min(leaving.x, leaving.y)) { // nothing this side of the fence is in the way
-    float t = meadow(rd, cell, best, c);
+  vec2 foot = eye.xz + rd.xz * landing;
+  bool lawn = abs(foot.x) < FENCE_HALF && foot.y > FENCE_FROM && foot.y < FENCE_TO || abs(foot.x) < 4.6 && foot.y >= FENCE_TO && foot.y < 57.0; // the garden's own ground, or the cottage's
+  float nearest = lawn ? min(best, landing) : best;
+  if (nearest > min(leaving.x, leaving.y)) { // nothing this side of the fence is in the way
+    float t = meadow(rd, cell, nearest, c);
     if (t > 0.0) { best = t; own = true; }
   }
   if (c.y < 0.5) {
     float t = -eye.y / rd.y;
-    if (rd.y > -0.002 || t > 60.0 || t > min(leaving.x, leaving.y) + 24.0) c = beyond(rd); // past the meadow, the trees
+    if (rd.y > -0.002 || t > 60.0 || !lawn && t > max(min(leaving.x, leaving.y), 0.0) + 24.0) c = beyond(rd); // past the meadow, the trees
     else {
       best = t; ground = true;
       vec3 q = eye + rd * t;

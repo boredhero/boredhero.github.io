@@ -682,12 +682,12 @@ footer {
   user-select: none;
 }
 
-/* The page stays put while you roam */
-.bare {
+/* The page stays put while you roam. Other scenes still move as it scrolls */
+.bare.playable {
   overflow: hidden;
 }
 
-.bare body {
+.bare.playable body {
   touch-action: none;
 }
 

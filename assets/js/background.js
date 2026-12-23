@@ -145,12 +145,11 @@ function label() {
   const { play } = scenes[current];
   document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
-  clearButton.hidden = !play;
   monthSelect.hidden = !play?.setMonth;
   if (monthRow) monthRow.hidden = monthSelect.hidden;
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
-  if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
+  if (!play) root.classList.remove("can-pick");
   showBoard(play && !small);
   countLabel.textContent = `${picked()} picked`;
   countLabel.hidden = !(play && compact.matches && picked() && root.classList.contains("bare"));
@@ -167,9 +166,12 @@ function fail(error) {
   root.classList.add("no-ascii");
 }
 
-function begin() {
-  if (renderer) renderer.start();
-  else renderer = new Renderer(canvas);
+async function begin() {
+  const made = renderer || new Renderer(canvas);
+  if (renderer) { renderer = undefined; made.start(); } // the graphics card was reset: nothing may draw until it is ready again
+  made.resize(level());
+  await made.ready(scenes[current]);
+  renderer = made;
   renderer.resize(level());
   renderer.scene = undefined;
   renderer.show(scenes[current], true);
@@ -177,20 +179,29 @@ function begin() {
 
 switchButton.addEventListener("click", () => {
   current = (current + 1) % scenes.length;
-  label();
+  if (root.classList.contains("bare")) setBare(true); else label(); // each scene has its own way of being played with
+  bringOn(scenes[current]);
+});
+// The old scene plays on until the new one is ready
+async function bringOn(scene) {
+  if (!renderer) return;
   try {
-    renderer.show(scenes[current], !playing);
+    await renderer.ready(scene);
+    if (scene !== scenes[current] || renderer.scene === scene) return; // switched again meanwhile
+    renderer.show(scene, !playing);
     auto.reset();
     if (!playing) paint();
   } catch (error) { fail(error); }
-});
+}
 pauseButton.addEventListener("click", () => setPlaying(!playing));
 qualitySelect.addEventListener("change", () => { auto.reset(); if (!playing) paint(); });
-monthSelect.addEventListener("change", () => {
+monthSelect.addEventListener("change", async () => {
   const scene = scenes[current];
   if (!renderer || !scene.play?.setMonth) return;
   scene.play.setMonth(monthSelect.value === "" ? null : Number(monthSelect.value) + 0.45); // mid-month
   try {
+    await renderer.ready(scene); // other plants may be growing now
+    if (scene !== scenes[current]) return;
     renderer.relight(scene);
     renderer.show(scene, !playing); // scrambles from one season into the next
     auto.reset();
@@ -261,9 +272,11 @@ const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
 const aim = (event) => [event.clientX, event.clientY, event.pointerType === "touch" ? REACH.touch : REACH.mouse];
 addEventListener("click", (event) => {
   const { play } = scenes[current];
-  if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
+  if (!renderer || closing || drag.travelled > 6 || !onScene(event.target)) return;
+  if (!play) { setBare(!root.classList.contains("bare")); return; } // nothing to pick here: a tap clears the view, another brings the page back
   const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
+  if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY);
   if (result?.picked) add(result, event.clientX, event.clientY);
   // The way into the game: pick something or pet Percy while reading, and the page falls away.
   if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);
@@ -302,6 +315,7 @@ compact.addEventListener("change", () => { arrange(); label(); });
 let closing = false;
 addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
 
+addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // the menu leads back to the page
 clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
 addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
@@ -312,7 +326,7 @@ for (const type of ["pointerup", "pointercancel"]) {
 root.addEventListener("pointerleave", () => { pointerWanted = 0; });
 
 canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelAnimationFrame(request); });
-canvas.addEventListener("webglcontextrestored", () => { try { begin(); run(); } catch (error) { fail(error); } });
+canvas.addEventListener("webglcontextrestored", async () => { try { await begin(); run(); } catch (error) { fail(error); } });
 
 async function boot() {
   try {
@@ -320,8 +334,8 @@ async function boot() {
     const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
     tell();
     setInterval(tell, 60_000);
+    await begin();
     state.scroll = scrollGoal();
-    begin();
     label();
     paint();
     new ResizeObserver(() => { if (renderer && !playing) paint(); }).observe(canvas);
@@ -329,6 +343,7 @@ async function boot() {
     switchButton.hidden = scenes.length < 2;
     canvas.classList.add("ready");
     setPlaying(playing);
+    setTimeout(async () => { for (const scene of scenes) await renderer?.ready(scene); }, 3000); // so switching is instant
   } catch (error) { fail(error); }
 }
 // Let the text paint first; shader compilation can wait a frame.

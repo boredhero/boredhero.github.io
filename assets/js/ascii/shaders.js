@@ -138,7 +138,7 @@ void main() {
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 14) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
@@ -147,7 +147,8 @@ void main() {
       ivec2 n = i + ivec2(x, y);
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
       vec4 s = cellAt(n);
-      if (mat != 3 && int(s.g * 32.0 + 0.5) == 3) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * 0.5, air.a); }
+      int by = int(s.g * 32.0 + 0.5);
+      if (mat != 3 && by == 3 || mat == 5 && by == 14) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * (by == 3 ? 0.5 : 0.42 + 0.26 * uSun), air.a); } // sky, or snow behind a flake
       if (int(s.g * 32.0 + 0.5) != 2 || s.r < 0.05) continue;
       vec2 z = vec2(n);
       vec2 mid = (z + 0.5 + vec2(hash(z) - 0.5, hash(z + 9.0) - 0.5) * 0.9) * uCell;

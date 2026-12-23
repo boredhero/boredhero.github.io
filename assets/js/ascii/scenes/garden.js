@@ -4,8 +4,8 @@ import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
-import { LIGHT_IN_SCENE, Light } from "../garden/light.js";
-import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, uniforms, walk } from "../garden/play.js";
+import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
+import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
 export default {
   id: "garden",
@@ -15,7 +15,8 @@ export default {
   mist: 0.13,
   uniforms: (state, view) => ({ ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
-  light: (renderer) => new Light(renderer, sizes()),
+  shaders: LIGHT_SHADERS,
+  light: (renderer) => new Light(renderer, sizes(), today()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
@@ -121,6 +122,56 @@ vec2 heaped(float az, float el) {
   }
   return best.xy;
 }
+// Fireworks over the garden, a new one every second or so. az, el: where we look
+bool fireworks(float az, float el, inout vec4 c) {
+  for (int i = 0; i < 5; i++) {
+    float f = float(i), beat = uTime / 5.5 + f * 0.2, n = floor(beat), t = fract(beat) * 5.5;
+    vec2 id = vec2(n, f * 7.0), at = vec2((hash(id + 1.0) - 0.5) * 1.5, 0.23 + 0.12 * hash(id + 5.0));
+    float size = 0.085 + 0.05 * hash(id + 9.0), tint = hash(id + 13.0);
+    vec2 d = vec2(az, el) - at;
+    if (abs(d.x) > size * 1.3) continue;
+    if (t < 0.9) { // on its way up
+      float tip = mix(0.0, at.y, 1.0 - (1.0 - t / 0.9) * (1.0 - t / 0.9)), tail = (tip - el) / 0.05;
+      if (tail > 0.0 && tail < 1.0 && abs(d.x) < cellHeight() / FOCAL * 0.45) { c = vec4(0.9 * (1.0 - tail), STROKE, 0.0, 0.5); dye = vec4(1.0, 0.86, 0.6, 1.0); return true; }
+      continue;
+    }
+    t -= 0.9;
+    if (t > 2.6) continue;
+    d.y += 0.012 * t * t; // sinking
+    float r = length(d) / size, reach = 1.0 - exp(-2.6 * t), a = atan(d.y, d.x) / 6.28318 + 0.5, many = 14.0 + floor(8.0 * tint);
+    if (r > reach * 1.05) continue;
+    for (int ring = 0; ring < 2; ring++) { // an outer burst and a smaller one within
+      float g = float(ring), spoke = a * many + g * 0.5, s = hash(vec2(floor(spoke), g) + id), out_ = reach * (ring == 0 ? 0.82 + 0.18 * s : 0.48 + 0.1 * s);
+      float along = (out_ - r) / (0.16 + 0.4 * exp(-1.6 * t)), wide = max(0.11, cellHeight() / FOCAL * 0.4 / size / max(r, 0.05) * many / 6.28318);
+      if (along < 0.0 || along > 1.0 || abs(fract(spoke) - 0.5) > wide) continue;
+      float fade = smoothstep(2.6, 0.9, t) * (1.0 - 0.75 * along);
+      if (fade < 0.06) continue;
+      vec3 hue = uHoliday > 5.5 ? 0.62 + 0.38 * cos(6.28318 * (tint + vec3(0.0, 0.33, 0.67))) : uHoliday > 4.5 ? mix(vec3(1.0, 0.8, 0.36), vec3(0.94, 0.94, 1.0), step(0.55, tint)) : tint < 0.36 ? vec3(1.0, 0.34, 0.34) : tint < 0.68 ? vec3(0.45, 0.6, 1.0) : vec3(1.0, 0.96, 0.9);
+      if (ring == 1) hue = uHoliday > 4.5 ? vec3(1.0, 0.62, 0.72) : vec3(1.0, 0.95, 0.86);
+      c = vec4(fade, along < 0.18 ? LIGHT : STROKE, 0.12 * fade, fract(a * 2.0));
+      dye = vec4(mix(hue, vec3(1.0, 0.98, 0.9), 0.6 * exp(-3.0 * t)), 1.0);
+      return true;
+    }
+  }
+  return false;
+}
+// Bats, flapping across the sky
+bool bats(float az, float el, inout vec4 c) {
+  for (int i = 0; i < 6; i++) {
+    float f = float(i), way_ = mod(f, 2.0) * 2.0 - 1.0, size = 0.02 + 0.012 * hash(vec2(f, 3.0));
+    vec2 at = vec2(way_ * (mod(uTime * (0.035 + 0.02 * hash(vec2(f, 5.0))) + f * 0.71, 2.6) - 1.3), 0.23 + 0.17 * hash(vec2(f, 7.0)) + 0.02 * sin(uTime * 0.9 + f * 2.0));
+    vec2 d = (vec2(az, el) - at) / size;
+    float x = abs(d.x);
+    if (x > 2.0 || abs(d.y) > 1.6) continue;
+    float flap = sin(uTime * 7.0 + f * 1.9), top = 0.35 * sin(min(x, 1.9) * 1.65) * (0.7 + 0.5 * flap) + flap * 0.28 * x, under = top - 0.62 * (1.0 - x * 0.45) + 0.2 * abs(sin(x * 4.7));
+    bool body = length(d / vec2(0.26, 0.5)) < 1.0 || x > 0.06 && x < 0.24 && d.y > 0.0 && d.y < 0.72 - 1.3 * abs(x - 0.15);
+    if (!body && (d.y > top || d.y < under)) continue;
+    c = vec4(0.5, SOLID, 0.0, 0.0);
+    dye = vec4(mix(vec3(0.5, 0.36, 0.72), vec3(0.16, 0.1, 0.22), 1.0 - uSky.w), 0.95);
+    return true;
+  }
+  return false;
+}
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
@@ -146,6 +197,9 @@ vec4 beyond(vec3 rd) {
   float puff = smoothstep(0.5, 0.85, drift), high = smoothstep(0.1, 0.6, el);
   vec4 c = vec4(0);
   float day = 1.0 - uSky.w;
+  int today = int(uHoliday + 0.5);
+  if (today == 1 && bats(az, el, c)) return c;
+  if (today > 3 && day < 0.6 && fireworks(az, el, c)) return c;
   vec2 heap = day > 0.05 ? heaped(az, el) : vec2(0);
   if (heap.x * day < 0.4 && sunOrMoon(rd, day > 0.5 ? 0.0 : puff, c)) return c;
   float bright = dot(uSky.xyz, vec3(0.42, 0.76, 0.42)); // black at night, blue by day, warm at dawn and dusk
@@ -191,6 +245,44 @@ bool drifting(vec2 p, float best, inout vec4 c) {
   return false;
 }
 
+// Snow lies in soft drifts, blue in the hollows, with a glint here and there
+vec4 snowfield(vec2 at, float pad) {
+  float drift = 0.6 * noise(at * vec2(0.8, 1.1) + 3.0) + 0.3 * noise(at * 2.3) + 0.1 * noise(at * 9.0) * smoothstep(0.12, 0.04, pad);
+  vec2 g = floor(at * 7.0);
+  float s = hash(g + 17.0);
+  if (s > 0.955 && length(fract(at * 7.0) - 0.5) < max(0.12, pad * 4.0)) {
+    paint(vec3(1.0, 0.99, 0.94), 1.0);
+    return vec4(0.62 + 0.38 * sin(uTime * 0.8 + s * 900.0), SPARK, 0.0, 0.0);
+  }
+  paint(mix(vec3(0.58, 0.64, 0.94), vec3(0.97, 0.97, 1.0), smoothstep(0.25, 0.7, drift)), 0.95);
+  return vec4(0.4 + 0.42 * drift, SNOW, 0.0, 0.0);
+}
+// Where Percy has been: a line of paw prints
+bool pawprint(vec2 at, float pad) {
+  float run = at.y / 0.3, n = floor(run), side = mod(n, 2.0) * 2.0 - 1.0;
+  vec2 d = vec2(abs(at.x) - 3.82 - 0.16 * sin(at.y * 0.7) - side * 0.06, (fract(run) - 0.5) * 0.3);
+  if (pad > 0.05 || abs(d.x) > 0.1) return false;
+  if (length(d / vec2(0.038, 0.034)) < 1.0) return true;
+  vec2 toe = vec2(abs(abs(d.x) - 0.024) - 0.012, d.y - 0.055 + 0.5 * abs(d.x)); // four toes
+  return length(toe) < max(0.013, pad * 0.45);
+}
+// Earthworms, out in the spring soil. Each stretches and bunches up as it goes
+bool worm(vec2 at, float pad, float many, inout vec4 c) {
+  vec2 g = floor(at / 0.8);
+  float s = hash(g + 5.0);
+  if (s > many || pad > 0.05) return false;
+  float a = hash(g + 9.0) * 6.28318, t = uTime * 0.7 + s * 90.0;
+  vec2 d = at - (g + 0.5 + 0.36 * (vec2(hash(g + 1.0), hash(g + 2.0)) - 0.5)) * 0.8, way = vec2(cos(a), sin(a));
+  d = vec2(dot(d, way) - 0.05 * sin(t * 0.35), dot(d, vec2(-way.y, way.x)));
+  float len = 0.115 + 0.022 * sin(t), along = d.x / len;
+  if (abs(along) > 1.0) return false;
+  float off = abs(d.y - 0.022 * sin(along * 5.0 - t) * (0.6 + 0.4 * along)), thick = max(0.016 * sqrt(1.0 - 0.8 * along * along), pad * 0.6);
+  if (off > thick) return false;
+  float band = smoothstep(0.13, 0.08, abs(along - 0.42)), ring = 0.5 + 0.5 * cos(along * 38.0);
+  c = vec4(0.95 - 0.3 * off / thick - 0.12 * ring * smoothstep(0.012, 0.004, pad), SKIN, 0.0, 0.0);
+  paint(mix(vec3(0.98, 0.56, 0.58), vec3(1.0, 0.74, 0.66), band), 1.0);
+  return true;
+}
 vec4 scene(vec2 p) {
   eye = uEye;
   vec3 f = normalize(uTarget - eye), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
@@ -220,7 +312,11 @@ vec4 scene(vec2 p) {
       float pad = cell * deep * 2.0, size = in_ ? 0.1 : 0.05;
       float k = in_ ? max(abs(d.x) / 0.36, abs(d.y) / max(0.032, pad * 0.5)) : length(d) / max(size, pad * 0.6);
       if (in_ && deep < best && abs(d.x) < 0.4 && d.y > 0.0 && d.y < 0.1 && k >= 1.0) { best = deep; c = vec4(0.5, SOLID, 0.2, 0.0); paint(vec3(0.8, 0.72, 0.76), 0.8); own = true; }
-      if (k < 1.0 && deep < best) { best = deep; c = vec4(1.0 - 0.25 * k, LIGHT, 0.85, 0.0); paint(vec3(1.0, 0.86, 0.66), 0.5); own = true; }
+      if (k < 1.0 && deep < best) {
+        vec3 bulb = bulbColor(z, j == 0 ? -1.0 : 1.0);
+        float twinkle = uHoliday > 0.5 && !in_ ? 0.88 + 0.12 * sin(uTime * 1.3 + z * 5.0 + float(j) * 2.0) : 1.0;
+        best = deep; c = vec4((1.0 - 0.25 * k) * twinkle, LIGHT, uHoliday > 0.5 && !in_ ? 0.3 : 0.85, 0.0); paint(bulb, uHoliday > 0.5 && !in_ ? 0.95 : 0.5); own = true;
+      }
       lamp += 0.012 / (0.02 + dot(d, d) * 9.0) * (in_ ? 0.4 : 1.0) / (1.0 + deep * 0.1);
     }
   }
@@ -252,9 +348,11 @@ vec4 scene(vec2 p) {
     if (n.y > 0.5) {
       vec2 rim = BED_HALF.xz - abs(q.xz - b);
       bool edge = min(rim.x, rim.y) < 0.06;
-      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.3, 0.55, noise(q.xz * 3.0));
+      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
       c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
-      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.9, 0.9, 1.0), edge ? snow * 0.8 : cover), 0.9);
+      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
+      if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
+      if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
     } else {
       float along = abs(n.x) > 0.5 ? q.z : q.x, board = fract(q.y / 0.15);
       float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
@@ -316,11 +414,20 @@ vec4 scene(vec2 p) {
         float pad = cell * t * 7.0 / max(-rd.y, 0.1);
         bool gap = pad < 0.8 && (j.x > 0.45 || j.y > 0.38);
         c = vec4(gap ? 0.08 : 0.32 + 0.3 * hash(floor(k)), BRICK, 0.0, 0.0);
-        paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.88, 0.88, 1.0), snow * 0.55 * step(0.35, noise(q.xz * 2.0))), 0.9);
+        float dust = snow * smoothstep(0.5, 0.95, abs(q.x) + 0.45 * noise(q.xz * 2.2) - 0.1); // swept, but it gathers at the sides
+        paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.93, 0.94, 1.0), gap ? snow : 0.85 * dust), 0.9);
+        if (gap) c = vec4(mix(0.08, 0.5 + 0.2 * noise(q.xz * 8.0), snow), snow > 0.5 ? SNOW : BRICK, 0.0, 0.0); // and in the joints
+        else c.x = mix(c.x, 0.7, 0.6 * dust);
+        if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
       } else {
         float blade = noise(q.xz * vec2(9.0, 5.0));
-        c = vec4(mix(0.2 + 0.4 * blade, 0.3 + 0.34 * blade, snow), snow > 0.5 && blade < 0.6 ? SNOW : STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
+        float pad = cell * t / max(-rd.y, 0.1);
+        c = vec4(0.2 + 0.4 * blade, STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
         paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)), 0.88);
+        if (snow > 0.5) {
+          if (pawprint(q.xz, pad)) { c = vec4(0.34, SNOW, 0.0, 0.0); paint(vec3(0.42, 0.46, 0.8), 0.95); }
+          else c = snowfield(q.xz, pad);
+        }
         vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
         float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
         bool here = abs(d.x) < max(0.045, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));

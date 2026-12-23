@@ -1,15 +1,24 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
+import decor from "./decor.js";
+import beans from "./beans.js";
 import field from "./field.js";
 import fruiting from "./fruiting.js";
+import greens from "./greens.js";
 import herbs from "./herbs.js";
 import kit from "./kit.js";
 import leafy from "./leafy.js";
 import market from "./market.js";
+import peppers from "./peppers.js";
 import percy from "./percy.js";
+
+// Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
+const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 1, 9: 1, 10: 1, 62: 5 };
+export const FAMILIES = 10, PERCY = 9;
+export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
 
 export default ({ cat, regrow, bed }) => `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
-uniform float uPercySize;
+uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[6]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 #ifdef VERTEX_STAGE
@@ -33,9 +42,10 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     young = pull < 1.0 ? 1.0 - pull * pull * pull : smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(since / ${regrow.toFixed(1)}, 0.0, 1.0));
     lift = pull < 1.0 ? 0.45 * pull * pull : 0.0;
   }
+  if (it.x > 99.5) { foot.y = how.y; how.y = 0.0; } // a decoration: this is its height
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
   float shake = age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
-  float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * 0.034;
+  float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (it.x > 99.5 ? 0.0 : 0.034);
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < 6; i++) {
     vec4 slot = texelFetch(uCards, ivec2(4 + i, id), 0);
@@ -55,10 +65,29 @@ ${leafy}
 ${field}
 ${market}
 ${herbs}
+${peppers}
+${greens}
+${beans}
 Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
   Ink ink = Ink(vec4(0), rgb, -2.0);
   float row = seed * 37.0;
-  if (!herbsPlant(q, kind, h, row, pad, rgb, dry, ink) && !marketPlant(q, kind, h, row, pad, rgb, dry, ink) && !fruitingPlant(q, kind, h, row, pad, rgb, dry, ink) && !leafyPlant(q, kind, h, row, pad, rgb, dry, ink)) fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
+#if FAMILY == 0
+  leafyPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 1
+  fruitingPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 2
+  fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 3
+  marketPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 4
+  herbsPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 5
+  greensPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 6
+  beansPlant(q, kind, h, row, pad, rgb, dry, ink);
+#elif FAMILY == 7
+  peppersPlant(q, kind, h, row, pad, rgb, dry, ink);
+#endif
   return ink;
 }
 // d is relative to the fruit's centre, r its size, both in metres.
@@ -71,26 +100,54 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   if (kind == 9 || kind == 15) skin = PETAL;
   else if (kind == 4) skin = BERRY;
   else if (kind == 5 || kind == 11) skin = SEED;
-  if (!herbsFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !marketFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin)) fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#if FAMILY == 0
+  leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 1
+  fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 2
+  fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 3
+  marketFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 4
+  herbsFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 5
+  greensFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 6
+  beansFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#elif FAMILY == 7
+  peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+#endif
   return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL, ink);
 }
 
 ${percy}
+${decor}
 
 bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   part = 0;
-  if (vId >= ${cat}) {
+#if FAMILY == 9
+  {
     Cat cat = percy(q, int(uPercy.w + 0.5), uPercyState, pad / uPercySize);
     ink_ = vec4(cat.lum, cat.mat, 0.06, cat.angle);
     rgb = cat.rgb;
     return cat.on;
   }
+#else
   vec4 body = texelFetch(uCards, ivec2(0, vId), 0), it = texelFetch(uCards, ivec2(1, vId), 0);
   vec4 leaf_ = texelFetch(uCards, ivec2(2, vId), 0), tone = texelFetch(uCards, ivec2(3, vId), 0);
   own = tone.rgb;
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
   q.x -= vHow.z * up * up;
+#if FAMILY == 8
+  {
+    Ink ink = Ink(vec4(0), vec3(1), -2.0);
+    decor(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, tone.rgb, ink);
+    ink_ = ink.c;
+    rgb = ink.rgb;
+    return ink.c.y > 0.5;
+  }
+#else
   Ink ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y);
   for (int j = 0; j < 6; j++) {
     vec4 fr = vFruit[j];
@@ -106,5 +163,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   ink_ = ink.c;
   rgb = ink.rgb;
   return true;
+#endif
+#endif
 }
 #endif`;

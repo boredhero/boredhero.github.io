@@ -53,6 +53,25 @@ vec3 lampAt(float z, float side) {
 }
 vec3 onMap(vec3 q) { return (q.xzy - MAP_MIN) / MAP_SIZE; }
 float leaves(vec3 q) { return q.y > MAP_SIZE.z ? 0.0 : texture(uLeaves, onMap(q)).r * ${f(THICKEST)}; }
+uniform float uHoliday; // see holidays.js
+vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
+  vec3 warm = vec3(1.0, 0.86, 0.66);
+  int day = int(uHoliday + 0.5), n = int(mod(floor(z / LAMP_GAP / 3.0) + step(0.0, side) * 2.0, 4.0)); // three alike in a row, so their light makes a pool of colour
+  if (day == 0 || growLamp(z)) return warm;
+  if (day == 1) return side < 0.0 ? vec3(1.0, 0.52, 0.16) : vec3(0.7, 0.4, 1.0);
+  if (day == 2) return n == 0 ? vec3(1.0, 0.3, 0.28) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.95, 0.45) : vec3(0.42, 0.62, 1.0);
+  if (day == 3) return n == 0 ? vec3(1.0, 0.66, 0.8) : n == 1 ? vec3(0.66, 0.95, 0.76) : n == 2 ? vec3(1.0, 0.92, 0.6) : vec3(0.76, 0.7, 1.0);
+  if (day == 4) return n == 0 ? vec3(1.0, 0.32, 0.32) : n == 2 ? vec3(0.4, 0.55, 1.0) : vec3(1.0, 0.97, 0.94);
+  if (day == 6) return n == 0 ? vec3(1.0, 0.45, 0.7) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.8, 1.0) : vec3(0.7, 0.5, 1.0);
+  return n % 2 == 0 ? vec3(1.0, 0.8, 0.36) : vec3(1.0, 0.96, 0.9);
+}
+// What a bulb casts. Coloured ones are deepened, or neighbours would blend back to white, at the same strength
+vec3 lampLight(float z, float side) {
+  vec3 warm = vec3(1.22, 0.96, 0.62), c = bulbColor(z, side), part = vec3(0.3, 0.5, 0.2);
+  if (uHoliday < 0.5) return warm;
+  c = pow(c, vec3(2.4));
+  return c * dot(warm, part) / max(dot(c, part), 0.12) * 1.15;
+}
 // The share of light that gets from a to b through the leaves
 float through(vec3 a, vec3 b, int steps) {
   vec3 d = (b - a) / float(steps);
@@ -93,7 +112,7 @@ void main() {
     vec3 at = lampAt(z, j == 0 ? -1.0 : 1.0), v = at - q;
     float d2 = dot(v, v), w = (growLamp(z) ? spill : 0.17) / (1.0 + 1.1 * d2) * smoothstep(7.2, 4.0, sqrt(d2));
     if (w < 0.0015) continue;
-    sum += w * walls(q, at) * through(q, at, 12) * (growLamp(z) ? vec3(1.08, 0.98, 0.84) : vec3(1.22, 0.96, 0.62));
+    sum += w * walls(q, at) * through(q, at, 12) * (growLamp(z) ? vec3(1.08, 0.98, 0.84) : lampLight(z, j == 0 ? -1.0 : 1.0));
   }
   result = vec4(sqrt(sum * 0.5), 1); // square root: finer steps in the dark
 }`;
@@ -134,6 +153,7 @@ uniform highp sampler3D uLight;
 uniform vec4 uPercy;
 // q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
 void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, inout vec4 c) {
+  if (carded && c.y == LIGHT) return; // shines by itself
   bool fur = c.y == FUR, petal = carded && c.y >= PETAL && c.y <= SEED;
   vec3 s = q - rd * 0.14; // just in front of the surface
   s.y = max(s.y, 0.0) + (ground ? 0.07 : 0.03);
@@ -144,7 +164,12 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = indoors(q) ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
   c.x *= (fur ? 0.72 * sky + 0.5 * lit : petal ? 1.15 * around + 0.8 * lit : around + 2.0 * lit) * mix(0.55, 1.0, fog);
   c.z = clamp(c.z + lit * (ground ? 0.3 : 0.16), 0.0, 0.7);
-  dye.rgb *= mix(vec3(1), l.rgb / max(lit, 0.02), 0.7 * lit / (lit + 0.12));
+  vec3 hue = l.rgb / max(lit, 0.02);
+  dye.rgb *= mix(vec3(1), hue, 0.7 * lit / (lit + 0.12));
+  if (uHoliday > 0.5 && !indoors(q)) { // coloured bulbs also show on things of other colours
+    float full = max(dye.r, max(dye.g, dye.b));
+    dye.rgb = mix(dye.rgb, hue / max(hue.r, max(hue.g, hue.b)) * full, (fur ? 0.2 : petal ? 0.2 : ground ? 0.6 : 0.42) * lit / (lit + 0.1) * (0.35 + 0.65 * uSky.w));
+  }
   dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - min(lit, 1.0)));
   if (uPointerOn < 0.01) return;
   // The pointer is a lantern, 2.6 m into the scene or just above the ground
@@ -166,8 +191,9 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.15, 1.2, 0.55), back * w);
 }`;
 
+export const LIGHT_SHADERS = [DIRECT, BOUNCE];
 export class Light {
-  constructor(renderer, sizes) {
+  constructor(renderer, sizes, holiday) {
     const { gl } = renderer;
     this.gl = gl;
     this.leaves = this.volume(gl.R8);
@@ -181,6 +207,7 @@ export class Light {
     for (const [source, from, to] of [[DIRECT, null, direct], [BOUNCE, direct, this.light]]) {
       const { p, at } = renderer.program(source);
       gl.useProgram(p);
+      gl.uniform1f(at.uHoliday, holiday);
       this.use(at.uLeaves, 11, this.leaves);
       this.use(at.uDirect, 12, from);
       for (let y = 0; y < GRID[2]; y++) {
@@ -188,7 +215,6 @@ export class Light {
         gl.uniform1f(at.uLayer, y);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
-      gl.deleteProgram(p);
     }
     gl.deleteFramebuffer(fb);
     gl.deleteTexture(direct);

@@ -1,10 +1,13 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
+import { FAMILIES, PERCY, family } from "./draw/cards.js";
+import { decorations, holiday } from "./holidays.js";
 import * as percy from "./percy.js";
-import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS, WALK } from "./plan.js";
+import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
 const COLUMNS = 13; // texels per plant, see fill()
+const PLANTS = [...GROWN, ...decorations]; // decorations are drawn and picked like plants
 const CAT = PLANTS.length; // Percy's card number
 const REGROW = 240; // seconds from picked to ripe again
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
@@ -79,6 +82,7 @@ export function walk(roam, [right, forward, spin], step, hurry) {
 const grown = new Map();
 let grownFor = -1;
 function growth(plant) {
+  if (plant.crop.holiday) return [plant.crop.holiday].flat().includes(holiday(chosen)) ? GREENHOUSE : NOTHING;
   if (plant.inside) return GREENHOUSE;
   const m = month();
   if (Math.abs(m - grownFor) > 0.01) { grown.clear(); grownFor = m; }
@@ -103,14 +107,15 @@ function fill(plant, row) {
     table.set([x, y, z, r * plant.scale], at + 16 + i * 4);
     table[at + 44 + i] = plant.picked[i] ?? -1e4;
   }
-  table.set([plant.scale * stage.size, stage.dry, plant.shaken, stage.ripe], at + 40);
+  table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + 40);
 }
 PLANTS.forEach(fill);
+export const today = () => holiday(chosen);
 export function setMonth(value) {
   chosen = value;
   PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
 }
-export const sizes = () => PLANTS.map((_, i) => table[i * COLUMNS * 4 + 40]);
+export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + 40]);
 
 // The plants in view, nearest first, and any rows a click has changed.
 function update(state) {
@@ -131,14 +136,16 @@ function update(state) {
   dirty.clear();
   return { ids: near.map(([, id]) => id), dirty: changed };
 }
-export const cards = { data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
+const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
+const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + 40] > 0))];
+export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Percy moves before anything is drawn, so every pass agrees on where he is.
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0);
-  return { uSeason: seasons(), ...percy.uniforms() };
+  return { uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }
 
 // Plants that are pulled up whole can be taken by any part, leaves included
@@ -157,5 +164,5 @@ export function press(found) {
   if (pick) plant.picked[slot(hit)] = seconds();
   fill(plant, hit.id);
   dirty.add(hit.id);
-  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true };
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : plant.name === "cake" ? { wished: true } : { shaken: true };
 }

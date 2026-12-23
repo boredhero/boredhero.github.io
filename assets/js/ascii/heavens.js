@@ -33,6 +33,29 @@ export function moonAt(date, { latitude, longitude }) {
   };
 }
 
+// Skies for sunrise and sunset, a different one each day. From the horizon up, then sunlit and shaded cloud
+const SUNRISES = [
+  ["#ffbe78", "#ff8c98", "#7c94ec", "#ffdcb8", "#c87ca8"], // peach and rose
+  ["#ffe88c", "#ffb070", "#6cb0f0", "#fff0c8", "#e09478"], // clear gold
+  ["#ffa0bc", "#bc88f0", "#5c7ce4", "#ffc8dc", "#8870cc"], // pink and lavender
+  ["#ffc09c", "#8cc8dc", "#4c98dc", "#ffe0d0", "#8c98cc"], // apricot and clear blue
+];
+const SUNSETS = [
+  ["#ff9a40", "#f05468", "#5c48a8", "#ffb46c", "#a04480"], // fire
+  ["#ffc850", "#ff8040", "#7c4c94", "#ffdc8c", "#c05c54"], // amber
+  ["#ff7c8c", "#c04cac", "#40409c", "#ff9cb0", "#7c3c94"], // magenta
+  ["#ffa87c", "#d878a8", "#4c70c0", "#ffc4a8", "#8c5ca0"], // coral and blue
+  ["#f4583c", "#a83468", "#38307c", "#ff8458", "#702c60"], // deep crimson
+];
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+// ?sky=2 pins one for testing
+const chosen = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("sky");
+function palette(hour) {
+  const set = hour < 12 ? SUNRISES : SUNSETS, now = new Date(), day = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+  const [low, middle, high, lit, shade] = set[(chosen === null ? day : Number(chosen)) % set.length].map(rgb);
+  return { uGlowLow: low, uGlowMiddle: middle, uGlowHigh: high, uGlowLit: lit, uGlowShade: shade };
+}
+
 const HIDDEN = [0, -9], RISES = 5.5, UP = 14.5; // sunrise and hours of sun
 let home;
 // span: how far to each side of straight ahead they rise and set, in radians.
@@ -47,7 +70,7 @@ export function heavens(hour, { span, low, high, size }) {
   const lost = m.height < 0 || (sunny && min(phase, 1 - phase) < 0.12); // too close to the sun to see
   // The whole sky is squeezed into the part ahead, but higher is still higher
   const moon = lost ? HIDDEN : [span * sign(home.latitude) * (m.angle / m.half), low + (high - low) * min(1, sqrt(sin(m.height) / 0.94))];
-  return { uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
+  return { ...palette(hour), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
 }
 
 export const HEAVENS = `

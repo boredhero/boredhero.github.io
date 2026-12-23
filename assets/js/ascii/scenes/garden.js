@@ -99,6 +99,7 @@ ${HEAVENS}
 vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
   return spring * uSeason.x + summer * uSeason.y + autumn * uSeason.z + winter * uSeason.w;
 }
+uniform vec3 uGlowLow, uGlowMiddle, uGlowHigh, uGlowLit, uGlowShade; // the sky at sunrise or sunset, see heavens.js
 // Heaped clouds with flat bases, drifting round the sky. Returns how solid one is here, and how sunlit.
 vec2 heaped(float az, float el) {
   vec3 best = vec3(0); // solid, sunlit, nearness to the front
@@ -202,7 +203,7 @@ vec4 beyond(vec3 rd) {
   if (today > 3 && day < 0.6 && fireworks(az, el, c)) return c;
   vec2 heap = day > 0.05 ? heaped(az, el) : vec2(0);
   if (heap.x * day < 0.4 && sunOrMoon(rd, day > 0.5 ? 0.0 : puff, c)) return c;
-  float bright = dot(uSky.xyz, vec3(0.42, 0.76, 0.42)); // black at night, blue by day, warm at dawn and dusk
+  float bright = dot(uSky.xyz, vec3(0.84, 0.76, 0.7)); // black at night, blue by day, warm at dawn and dusk
   vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
   float s = hash(g + 3.0);
   if (s > 0.8 && bright < 0.25 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
@@ -215,11 +216,13 @@ vec4 beyond(vec3 rd) {
     paint(vec3(0.72, 0.62, 0.86), 0.8);
     return vec4(cover * 0.5, WATER, 0.0, 0.0);
   }
-  vec3 air = uSky.y * mix(vec3(0.5, 0.76, 1.0), vec3(0.26, 0.54, 1.0), high)
-    + uSky.z * mix(mix(vec3(1.0, 0.58, 0.4), vec3(0.8, 0.42, 0.62), smoothstep(0.08, 0.3, el)), vec3(0.34, 0.3, 0.68), high)
-    + uSky.x * mix(mix(vec3(1.0, 0.76, 0.58), vec3(0.86, 0.62, 0.8), smoothstep(0.08, 0.3, el)), vec3(0.42, 0.5, 0.86), high);
-  vec3 lit = uSky.y * vec3(1.0, 0.99, 0.96) + uSky.z * vec3(1.0, 0.72, 0.56) + uSky.x * vec3(1.0, 0.87, 0.78);
-  vec3 shade = uSky.y * vec3(0.55, 0.65, 0.86) + uSky.z * vec3(0.55, 0.33, 0.56) + uSky.x * vec3(0.62, 0.52, 0.74);
+  float glowing = uSky.x + uSky.z, aside = az - uSunAt.x;
+  float sunward = uSunAt.y < -1.0 ? 0.0 : exp(-aside * aside * 5.0) * smoothstep(0.55, 0.1, el); // strongest around the sun
+  vec3 glow = mix(uGlowLow, uGlowMiddle, smoothstep(0.1, 0.24 + 0.1 * sunward, el));
+  glow = mix(glow, uGlowHigh, smoothstep(0.2 + 0.08 * sunward, 0.46 + 0.14 * sunward, el));
+  vec3 air = uSky.y * mix(vec3(0.5, 0.76, 1.0), vec3(0.26, 0.54, 1.0), high) + glowing * mix(glow, uGlowLow, 0.45 * sunward);
+  vec3 lit = uSky.y * vec3(1.0, 0.99, 0.96) + glowing * uGlowLit;
+  vec3 shade = uSky.y * vec3(0.55, 0.65, 0.86) + glowing * uGlowShade;
   float wisp = 0.2 * puff * (1.0 - heap.x);
   paint(mix(mix(air, lit, wisp), mix(shade, lit, heap.y), heap.x) / max(day, 0.01), 0.95);
   return vec4(bright * mix(0.86 - 0.16 * high + 0.2 * wisp, 0.84 + 0.6 * heap.y, heap.x), WATER, 0.0, 0.0);
@@ -375,6 +378,21 @@ vec4 scene(vec2 p) {
     vec3 q = eye + rd * gable;
     float ridge = 4.7 - abs(q.x) * 0.56;
     if (q.y > 2.6 && q.y < ridge && abs(q.x) < 3.8) { best = min(best, gable); c = vec4(0.3 + 0.24 * step(0.5, fract(q.y * 3.0 + 0.5 * mod(floor(q.x * 2.0), 2.0))), ROOF, 0.0, 0.0); own = true; paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.9, 0.9, 1.0), uSeason.w * 0.85), 0.9); }
+  }
+
+  // Its roof, sloping away on either side
+  for (int i = 0; i < 2; i++) {
+    float s = i == 0 ? -1.0 : 1.0, den = rd.y + rd.x * s * 0.56;
+    if (abs(den) < 1e-4) continue;
+    float t = (4.7 - eye.y - eye.x * s * 0.56) / den;
+    vec3 q = eye + rd * t;
+    if (t < 0.05 || t > best || q.x * s < 0.0 || q.x * s > 3.8 || q.z < 52.3 || q.z > 55.9) continue;
+    best = t; own = true;
+    float course = q.x * s * 3.4, tile = q.z * 2.2 + 0.5 * mod(floor(course), 2.0), pad = cell * t;
+    float seam = max(smoothstep(0.2, 0.06, fract(course)), smoothstep(0.42, 0.47, abs(fract(tile) - 0.5))) * smoothstep(0.2, 0.08, pad);
+    float snow = uSeason.w * smoothstep(0.24, 0.4, noise(q.xz * vec2(1.4, 1.1) + 7.0));
+    c = vec4(mix(0.34 + 0.18 * hash(vec2(floor(tile), floor(course))) - 0.2 * seam, 0.62 + 0.2 * noise(q.xz * 2.0), snow), snow > 0.5 ? SNOW : ROOF, 0.0, 0.0);
+    paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.88, 0.9, 1.0), snow), 0.9);
   }
 
   // Picket fence all the way round

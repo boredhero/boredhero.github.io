@@ -12,14 +12,15 @@ import peppers from "./peppers.js";
 import percy from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
-const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 1, 9: 1, 10: 1, 62: 5 };
+const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 1, 9: 1, 10: 1, 20: 1, 21: 1, 62: 5 };
 export const FAMILIES = 10, PERCY = 9;
+export const SLOTS = 10, PICKS = 28; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
 
 export default ({ cat, regrow, bed }) => `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
 uniform float uPercySize, uHoliday;
-SHARED vec4 vFruit[6]; // across, up, size, ripeness
+SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 #ifdef VERTEX_STAGE
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
@@ -30,15 +31,14 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     q = vec2(corner.x * 1.16 - 0.58, corner.y * 0.8 - 0.03);
     world = foot + vec3(side.x * q.x, q.y, side.y * q.x) * uPercySize;
     vHow = vec4(0);
-    for (int i = 0; i < 6; i++) vFruit[i] = vec4(0);
+    for (int i = 0; i < ${SLOTS}; i++) vFruit[i] = vec4(0);
     return;
   }
-  vec4 body = texelFetch(uCards, ivec2(0, id), 0), it = texelFetch(uCards, ivec2(1, id), 0), how = texelFetch(uCards, ivec2(10, id), 0);
-  vec4 a = texelFetch(uCards, ivec2(11, id), 0), b = texelFetch(uCards, ivec2(12, id), 0);
+  vec4 body = texelFetch(uCards, ivec2(0, id), 0), it = texelFetch(uCards, ivec2(1, id), 0), how = texelFetch(uCards, ivec2(4, id), 0);
   float ready = texelFetch(uCards, ivec2(3, id), 0).w, lift = 0.0, young = 1.0;
   bool bySize = ready > 1.5, whole = ready > 2.5; // see crops.js
   if (whole) { // pulled up and gone, then a seedling grows in its place
-    float since = uNow - a.x, pull = since / 0.5;
+    float since = uNow - texelFetch(uCards, ivec2(5, id), 0).x, pull = since / 0.5;
     young = pull < 1.0 ? 1.0 - pull * pull * pull : smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(since / ${regrow.toFixed(1)}, 0.0, 1.0));
     lift = pull < 1.0 ? 0.45 * pull * pull : 0.0;
   }
@@ -47,9 +47,10 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float shake = age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
   float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (it.x > 99.5 ? 0.0 : 0.034);
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
-  for (int i = 0; i < 6; i++) {
-    vec4 slot = texelFetch(uCards, ivec2(4 + i, id), 0);
-    float picked = whole ? a.x : i < 4 ? a[i] : b[i - 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
+  for (int i = 0; i < ${SLOTS}; i++) {
+    vec4 slot = texelFetch(uCards, ivec2(12 + i, id), 0);
+    int when = whole ? 0 : i;
+    float picked = texelFetch(uCards, ivec2(5 + when / 4, id), 0)[when % 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
     vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
@@ -58,6 +59,10 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
 }
 #else
 vec3 own; // the colour of this plant's produce
+float ripeness(int i) { // of one fruit, straight from when it was picked
+  float picked = texelFetch(uCards, ivec2(5 + i / 4, vId), 0)[i % 4];
+  return texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
+}
 float turn; // the way the plant faces, for leaves
 ${kit}
 ${fruiting}
@@ -98,7 +103,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   vec3 rgb = mix(rawRgb, ripeRgb, smoothstep(0.55, 0.97, ripe)), green = vec3(0.6, 0.76, 0.48);
   float inside = 9.0, lum = 0.0, skin = SKIN, thin = pad / r, shine = smoothstep(1.3, 0.1, length(k - vec2(-0.35, 0.4)));
   if (kind == 9 || kind == 15) skin = PETAL;
-  else if (kind == 4) skin = BERRY;
+  else if (kind == 4 || kind == 20) skin = BERRY;
   else if (kind == 5 || kind == 11) skin = SEED;
 #if FAMILY == 0
   leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
@@ -149,11 +154,14 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   }
 #else
   Ink ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y);
-  for (int j = 0; j < 6; j++) {
+  for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
     vec4 fr = vFruit[j];
     if (fr.z <= pad * 0.5) continue; // too far away to make out
     if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
   }
+#if FAMILY == 1
+  if (part == 0) part = frPart;
+#endif
   if (ink.c.y < 0.5) return false;
   if (it.w < 0.5 && uSeason.w > 0.5 && (ink.c.y == STROKE || ink.c.y >= LEAFY)) { // frost, fading in and out so it does not flicker
     float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);

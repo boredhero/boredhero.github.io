@@ -1,15 +1,16 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
-import { FAMILIES, PERCY, family } from "./draw/cards.js";
-import { decorations, holiday } from "./holidays.js";
+import { FAMILIES, PERCY, PICKS, SLOTS, family } from "./draw/cards.js";
+import { JOY, decorations, holiday } from "./holidays.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
-const COLUMNS = 13; // texels per plant, see fill()
+const COLUMNS = 12 + SLOTS; // texels per plant, see fill()
+const STATE = 16; // where its size, dryness, last shake and ripeness are in that row
 const PLANTS = [...GROWN, ...decorations]; // decorations are drawn and picked like plants
 const CAT = PLANTS.length; // Percy's card number
-const REGROW = 240; // seconds from picked to ripe again
+const REGROW = 1800; // seconds from picked to ripe again: time to clear the garden, then a wait
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
 const NOTHING = { size: 0, ripe: 0, dry: 0 };
 
@@ -99,15 +100,34 @@ function ripeness(plant, slot, stage) {
 function fill(plant, row) {
   const { crop } = plant, stage = growth(plant), at = row * COLUMNS * 4;
   table.set([plant.x, plant.z, crop.tall, crop.wide], at);
-  table.set([crop.shape, plant.seed, Math.min(6, plant.slots.length), plant.inside ? 1 : 0], at + 4);
+  table.set([crop.shape, plant.seed, Math.min(SLOTS, plant.slots.length), plant.inside ? 1 : 0], at + 4);
   table.set([...color(plant.leaf), crop.fruit], at + 8);
   table.set([...color(plant.color), crop.whole ? 3 : crop.bySize ? 2 : crop.unripe ? 1 : 0], at + 12);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < SLOTS; i++) {
     const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];
-    table.set([x, y, z, r * plant.scale], at + 16 + i * 4);
-    table[at + 44 + i] = plant.picked[i] ?? -1e4;
+    table.set([x, y, z, r * plant.scale], at + 48 + i * 4);
   }
-  table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + 40);
+  for (let i = 0; i < PICKS; i++) table[at + 20 + i] = plant.picked[i] ?? -1e4;
+  table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + STATE);
+}
+// What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
+const KEEP = `picked-${PLANTS.length}`;
+let gone = {}; // "plant.slot" to the time it was picked
+try { gone = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { /* private mode: start afresh */ }
+// Little ones start out at every stage, the top of each bunch nearly ready, and ripen while you are here
+const started = (gone.started ||= Date.now());
+for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {
+  plant.picked[plant.slots.length + i] = seconds() - (Date.now() - started) / 1000 - REGROW * (1.02 - 0.12 * (i % 7) - 0.1 * plant.seed);
+}
+for (const [key, time] of Object.entries(gone)) {
+  if (key === "started") continue;
+  const [id, slot_] = key.split("."), since = (Date.now() - time) / 1000;
+  if (since > REGROW) delete gone[key];
+  else PLANTS[id].picked[slot_] = seconds() - since;
+}
+function remember(id, slot_) {
+  gone[`${id}.${slot_}`] = Date.now();
+  try { sessionStorage.setItem(KEEP, JSON.stringify(gone)); } catch { /* see above */ }
 }
 PLANTS.forEach(fill);
 export const today = () => holiday(chosen);
@@ -115,7 +135,7 @@ export function setMonth(value) {
   chosen = value;
   PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
 }
-export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + 40]);
+export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + STATE]);
 
 // The plants in view, nearest first, and any rows a click has changed.
 function update(state) {
@@ -126,7 +146,7 @@ function update(state) {
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
   const near = [];
   PLANTS.forEach((plant, id) => {
-    if (table[id * COLUMNS * 4 + 40] <= 0) return; // not growing at this time of year
+    if (table[id * COLUMNS * 4 + STATE] <= 0) return; // not growing at this time of year
     const dx = plant.x - eye[0], dz = plant.z - eye[2], depth = dx * fwd[0] + dz * fwd[1];
     if (depth > -0.6 && Math.abs(dx * side[0] + dz * side[1]) < Math.max(depth, 0) * half + 1.4) near.push([dx * dx + dz * dz, id]);
   });
@@ -137,7 +157,7 @@ function update(state) {
   return { ids: near.map(([, id]) => id), dirty: changed };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
-const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + 40] > 0))];
+const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
 export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Percy moves before anything is drawn, so every pass agrees on where he is.
@@ -159,10 +179,12 @@ export function press(found) {
   const hit = choose(found);
   if (!hit) return undefined;
   if (hit.id === CAT) { percy.pet(); return { petted: true }; }
-  const plant = PLANTS[hit.id], pick = ripe(hit);
+  const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
+  const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
   plant.shaken = seconds();
-  if (pick) plant.picked[slot(hit)] = seconds();
+  if (pick || joy) { const which = joy ? 0 : slot(hit); plant.picked[which] = seconds(); remember(hit.id, which); }
   fill(plant, hit.id);
   dirty.add(hit.id);
-  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : plant.name === "cake" ? { wished: true } : { shaken: true };
+  if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished };
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true, wished };
 }

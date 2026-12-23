@@ -8,7 +8,7 @@ const GRID = [112, 332, 16]; // across, along, up: cells of about 15 to 20 cm
 const MIN = [-8.5, -14.6, 0], SIZE = [17, 66.4, 2.72];
 const STEP = SIZE.map((s, i) => s / GRID[i]);
 const THICKEST = 8; // light lost per metre, at the top of the map's range
-const AIRY = new Set(["corn", "raspberry", "redraspberry", "goldraspberry", "dill"]);
+const AIRY = new Set(["corn", "raspberry", "redraspberry", "goldraspberry", "blackberry", "dill"]);
 const f = (v) => v.toFixed(3);
 const list = (v) => v.map(f).join(", ");
 

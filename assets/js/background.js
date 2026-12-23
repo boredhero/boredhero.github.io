@@ -28,7 +28,7 @@ const state = {
 const auto = new AutoQuality();
 let renderer;
 let current = scenes.findIndex((s) => s.id === params.get("scene"));
-if (current < 0) current = Math.floor(Math.random() * scenes.length);
+if (current < 0) current = scenes.findIndex((s) => s.id === "garden");
 let playing = !reducedMotion.matches;
 let pointerGoal = [0, 0];
 let pointerWanted = 0;

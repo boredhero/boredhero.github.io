@@ -5,6 +5,7 @@ import art from "../garden/draw/cards.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
+import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
 export default {
@@ -187,11 +188,14 @@ vec4 beyond(vec3 rd) {
   float tufts = abs(sin(az * 21.0 + 3.0 * noise(way * 9.0))) * 0.5 + abs(sin(az * 47.0)) * 0.25;
   float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
   if (el < trees) {
-    float clump = noise(vec2(az * 38.0, el * 60.0)), crown = smoothstep(trees - 0.1, trees, el);
+    // Slow currents run through the leaves, so the whole canopy swims, not only its top
+    vec2 drift_ = vec2(noise(sky * 13.0 + vec2(uTime * 0.16, el * 16.0)), noise(sky * 13.0 + vec2(el * 16.0 + 7.0, -uTime * 0.13))) - 0.5;
+    float ripple = sin(skyAz * 23.0 - uTime * 0.8 + el * 34.0 + 5.0 * drift_.x);
+    float clump = noise(vec2(az * 38.0 + 1.5 * drift_.x, el * 60.0 + 1.7 * drift_.y)), crown = smoothstep(trees - 0.1, trees, el);
     vec3 a = seasonal(vec3(0.72, 0.8, 0.56), vec3(0.45, 0.62, 0.42), vec3(0.93, 0.58, 0.36), vec3(0.62, 0.58, 0.68));
     vec3 b = seasonal(vec3(0.97, 0.72, 0.8), vec3(0.56, 0.68, 0.42), vec3(0.95, 0.74, 0.4), vec3(0.86, 0.84, 0.95));
     paint(mix(a, b, smoothstep(0.45, 0.7, noise(way * 11.0 + 2.0))), 0.85);
-    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze);
+    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown + 0.025 * ripple) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze + 0.5 * drift_.x + 0.05 * ripple);
   }
   way = sky; az = skyAz; // clouds and stars do not sway
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
@@ -285,6 +289,35 @@ bool worm(vec2 at, float pad, float many, inout vec4 c) {
   c = vec4(0.95 - 0.3 * off / thick - 0.12 * ring * smoothstep(0.012, 0.004, pad), SKIN, 0.0, 0.0);
   paint(mix(vec3(0.98, 0.56, 0.58), vec3(1.0, 0.74, 0.66), band), 1.0);
   return true;
+}
+// Shafts of sunlight on the path, by day. Percy likes them
+const int BEAMS = ${SUNBEAMS.length};
+const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+const vec3 SUNWARD = normalize(vec3(0.42, 1.0, 0.3));
+void sunbeams(vec3 rd, float best, inout vec4 c) {
+  float day = smoothstep(0.4, 0.9, uSky.y);
+  if (day <= 0.0) return;
+  for (int i = 0; i < BEAMS; i++) {
+    vec3 w = eye - vec3(BEAM[i].x, 0.0, BEAM[i].y);
+    float ahead = -dot(w, rd);
+    if (ahead < -1.0 || ahead > 16.0) continue;
+    if (best < 1e3) { // the warm pool it makes on whatever is there
+      vec3 q = w + rd * best;
+      float pool = smoothstep(0.62, 0.34, length(q - SUNWARD * dot(q, SUNWARD))) * step(q.y, 1.2) * day;
+      if (c.y == FUR) pool *= 0.35; // enough to warm him without bleaching his stripes
+      c.x = c.x * (1.0 + 0.7 * pool) + 0.06 * pool;
+      dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.3, 1.12, 0.66), pool);
+    }
+    // The shaft itself: how close this line of sight comes to its middle
+    float b = dot(rd, SUNWARD), d = dot(rd, w), e = dot(SUNWARD, w), den = max(1.0 - b * b, 0.02);
+    float along = (e - b * d) / den, out_ = (b * e - d) / den;
+    if (along < 0.0 || along > 3.2 || out_ < 0.3 || out_ > best) continue;
+    vec3 gap = w + rd * out_ - SUNWARD * along;
+    float mote = 0.75 + 0.5 * noise(vec2(along * 5.0 - uTime * 0.12, gap.x * 9.0));
+    float shaft = (c.y == FUR ? 0.3 : 1.0) * smoothstep(0.46, 0.1, length(gap)) * smoothstep(3.2, 1.4, along) * smoothstep(0.3, 1.6, out_) * day * mote;
+    c.x += 0.26 * shaft;
+    dye.rgb = mix(dye.rgb, vec3(1.0, 0.9, 0.6), 0.6 * shaft);
+  }
 }
 vec4 scene(vec2 p) {
   eye = uEye;
@@ -464,6 +497,7 @@ vec4 scene(vec2 p) {
     vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
     relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c);
   }
+  if (c.y > 0.5 && c.y != EYE) sunbeams(rd, best, c);
   float shine = min(haze + lamp * 0.35, 0.4);
   if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.75, haze > 0.05 ? GLASS : SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
   else if (haze > 0.03 && !own) { c.x += haze * 0.5; c.z = max(c.z, haze * 1.1); }

@@ -18,7 +18,7 @@ void bib(vec2 q, vec2 at, vec2 r, inout Cat cat) {
 }
 vec3 tabby(float wave, float amount, float pad, float width) { return mix(GINGER, RUST, smoothstep(0.1, 0.75, wave) * amount * detail(width, pad)); }
 void leg(vec2 q, vec2 hip, vec2 foot, float r, float pad, inout Cat cat) {
-  vec3 rgb = mix(tabby(sin(q.y * 95.0), 0.85, pad, 0.03), CREAM, smoothstep(0.045, 0.02, q.y - foot.y + 0.02)); // rings, and white toes
+  vec3 rgb = mix(tabby(sin(q.y * 95.0), 0.85, pad, 0.03), CREAM, smoothstep(0.062, 0.042, length(q - foot))); // rings, and white toes
   lay(limb(q, hip, foot, r), rgb, 0.84, 0.5, cat);
   lay(oval(q, foot + vec2(0.008, 0.0), vec2(r * 1.25, r * 0.85)), CREAM, 0.95, 0.0, cat);
 }
@@ -32,12 +32,22 @@ void tail(vec2 q, vec2 a, vec2 b, vec2 c, float pad, inout Cat cat) { // a curve
   }
   lay(best - 0.036, tabby(sin(along * 34.0), 1.0, pad, 0.04), 0.8, 0.5, cat);
 }
+uniform vec4 uPercyLook; // where he is looking (across, up), how wide his pupils are, how far his head is tilted
+uniform vec4 uPercyMood; // happy, cross, curious, yawning: each 0 to 1
+uniform vec4 uPercyMore; // washing, ear twitch (its sign says which ear), tail swing, one eye open
+vec2 nod(vec2 h) { // tilts his head about the neck
+  float c = cos(uPercyLook.w), s = sin(uPercyLook.w);
+  h.y += 0.07;
+  return vec2(c * h.x + s * h.y, c * h.y - s * h.x) - vec2(0.0, 0.07);
+}
 void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat) {
   q /= size; pad /= size;
   float side_ = sign(q.x), x = abs(q.x);
   // Wide-set ears with pale insides
   vec2 ear = vec2(x - 0.083, q.y - 0.054);
-  float tip = ear.y / 0.084, lean = ear.x - 0.05 * tip;
+  float happy = uPercyMood.x, cross_ = uPercyMood.y, keen = uPercyMood.z, yawn = uPercyMood.w;
+  ear.y /= 1.0 + 0.12 * keen - 0.3 * cross_; // pricked up, or laid out flat
+  float tip = ear.y / 0.084, lean = ear.x - (0.05 + 0.07 * cross_) * tip + max(uPercyMore.y * side_, 0.0) * 0.045 * max(tip, 0.0);
   float edge = max(abs(lean) - 0.05 * (1.0 - tip), -ear.y - 0.03);
   if (tip < 1.0) {
     lay(edge, GINGER, 0.78, 0.5 - side_ * 0.1, cat);
@@ -54,19 +64,48 @@ void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat)
   cat.rgb = mix(cat.rgb, CREAM, 0.5 * pale); cat.lum = mix(cat.lum, 0.95, pale);
   if (length(vec2(q.x, q.y + 0.05) / vec2(0.05, 0.032)) < 1.0) { cat.rgb = CREAM; cat.lum = 1.0; } // white muzzle
   // Heavy-lidded pale green eyes
-  float open_ = max((1.0 - blink) * 0.021, blink > 0.6 ? 0.0 : pad * 1.7);
-  vec2 rim = vec2(max(0.03, pad * 1.5), max(open_, pad * 0.7));
-  if (length(eye_ / rim) < 1.0) {
-    bool slit = abs(eye_.x) < max(0.0085, pad * 0.5);
-    bool shut = blink > 0.6 || eye_.y > open_ * 0.42;
-    cat.rgb = shut ? vec3(0.5, 0.24, 0.15) : slit ? vec3(0.16, 0.16, 0.13) : vec3(0.72, 0.98, 0.6);
-    cat.lum = shut ? 0.42 : slit ? 0.1 : 1.0;
-    cat.mat = shut || slit ? FUR : SKIN;
+  if (uPercyMore.w > 0.5 && side_ > 0.0) blink = 0.25; // asleep, but keeping an eye on you
+  blink = max(blink, max(smoothstep(0.3, 0.5, yawn), smoothstep(0.4, 0.6, uPercyMore.x)));
+  if (happy > 0.5) { // squeezed shut with pleasure
+    float arc = abs(eye_.y - 0.009 + 17.0 * eye_.x * eye_.x);
+    if (abs(eye_.x) < 0.029 && arc < max(0.0058, pad * 0.75)) { cat.rgb = vec3(0.46, 0.2, 0.13); cat.lum = 0.34; cat.mat = FUR; }
+    float blush = smoothstep(1.0, 0.3, length(vec2(x - 0.084, q.y + 0.034) / vec2(0.026, 0.018)));
+    cat.rgb = mix(cat.rgb, vec3(1.0, 0.5, 0.5), 0.7 * blush * happy);
+  } else {
+    // An almond with a dark rim, tipped up at the outer corner, and a heavy lid
+    vec2 e = vec2(eye_.x, eye_.y - 0.1 * eye_.x - 0.001);
+    float u = e.x / 0.034, bow = max(1.0 - u * u, 0.0), rim = max(0.0052, pad * 0.6);
+    float top = 0.0245 * pow(bow, 0.55), low = -0.019 * pow(bow, 0.75), open_ = 1.0 - blink;
+    float lid = mix(low, top, open_ * mix(0.74, 1.04, keen)) + cross_ * open_ * (e.x * 0.42 - 0.004); // cross: slanting down to the nose
+    if (blink < 0.6) lid = max(lid, low + pad * 1.5); // from far off, still a glint of green
+    float upper = min(top, lid);
+    if (abs(u) < 1.0 && e.y > low && e.y < upper) {
+      vec2 at = (e - vec2(side_ * uPercyLook.x * 0.011, uPercyLook.y * 0.005)) / mix(vec2(0.006, 0.03), vec2(0.0145, 0.0175), uPercyLook.z);
+      float in_ = length(at), out_ = length(e / vec2(0.034, 0.022));
+      vec2 shine = vec2(side_ * e.x, e.y) - vec2(-0.0085, min(0.0075, lid - 0.006)); // on the same side of both
+      cat.mat = EYE;
+      if (length(shine) < max(0.0052, pad * 0.55) && pad < 0.012) { cat.lum = eyeChar(11); cat.rgb = vec3(1.0); }
+      else if (in_ < 1.0 || abs(e.x - side_ * uPercyLook.x * 0.011) < pad * 0.3) { cat.lum = eyeChar(0); cat.rgb = vec3(0.05, 0.08, 0.05); }
+      else {
+        bool edge_ = out_ > 0.78;
+        cat.lum = eyeChar(edge_ ? (side_ * e.x < 0.0 ? 5 : 6) : in_ < 1.6 ? 10 : 9);
+        cat.rgb = mix(vec3(0.72, 1.0, 0.34), vec3(0.16, 0.82, 0.36), smoothstep(0.35, 0.95, out_)) * (e.y > upper - 0.007 ? 0.72 : 1.08); // gold-green round the pupil, deeper at the edge, shaded by the lid
+      }
+    } else if (abs(u) < 1.0 && e.y >= upper && e.y < top) { cat.rgb = mix(GINGER, RUST, 0.55); cat.lum = 0.7; } // the lid itself
+    float line = min(abs(e.y - upper), abs(e.y - low) + rim * 0.35);
+    if (abs(u) < 1.0 && line < rim || limb(e, vec2(0.031, 0.002), vec2(0.045, 0.01), rim * 0.6) < 0.0) { cat.rgb = vec3(0.34, 0.14, 0.1); cat.lum = 0.32; cat.mat = FUR; }
   }
   vec2 nose = vec2(q.x, q.y + 0.03);
   if (nose.y < max(0.009, pad * 0.5) && nose.y > -max(0.011, pad * 0.5) && abs(nose.x) < max(0.014 + nose.y * 0.5, pad * 0.7)) { cat.rgb = PINK; cat.lum = 0.92; cat.mat = SKIN; }
   float mouth = abs(q.y + 0.05 + 0.012 * cos(x * 130.0));
-  if (x < 0.026 && mouth < pad * 0.5 && pad < 0.007) { cat.rgb = vec3(0.6, 0.32, 0.26); cat.lum = 0.45; }
+  if (x < 0.026 + 0.01 * happy && mouth < pad * (0.5 + 0.2 * happy) && pad < 0.007 + 0.003 * happy) { cat.rgb = vec3(0.6, 0.32, 0.26); cat.lum = 0.45; }
+  if (yawn > 0.15) { // wide open: a pink tongue and two small fangs
+    vec2 gape = vec2(q.x, q.y + 0.052 + 0.02 * yawn) / vec2(0.014 + 0.02 * yawn, 0.034 * yawn);
+    if (length(gape) < 1.0) {
+      bool tongue = length((gape - vec2(0.0, -0.5)) / vec2(0.72, 0.6)) < 1.0, fang = gape.y > 0.42 && abs(abs(gape.x) - 0.42) < 0.17 && pad < 0.008;
+      cat.rgb = fang ? CREAM : tongue ? vec3(1.0, 0.56, 0.6) : vec3(0.5, 0.16, 0.18); cat.lum = fang ? 1.0 : tongue ? 0.85 : 0.3; cat.mat = SKIN;
+    }
+  }
 }
 void whiskers(vec2 q, float size, float pad, inout Cat cat) {
   q /= size; pad /= size;
@@ -80,12 +119,29 @@ void whiskers(vec2 q, float size, float pad, inout Cat cat) {
   }
 }
 void hat(vec2 q, int day, bool front, float pad, inout Cat cat); // drawn in decor.js
+// Hearts when he is happy, z's when he is asleep, rising from beside his head
+void feelings(vec2 q, vec2 head, bool asleep, float pad, inout Cat cat) {
+  for (int i = 0; i < 3; i++) {
+    float f = float(i);
+    if (uPercyMood.x > 0.5) {
+      float k = fract(uTime * 0.32 + f / 3.0);
+      vec2 d = (q - head - vec2((f - 1.0) * 0.15 + 0.018 * sin(uTime * 1.6 + f * 2.0), 0.1 + 0.02 * f + 0.15 * k)) / max(0.031 * sin(3.1416 * min(1.0, k * 1.15)), 0.001);
+      float a = dot(d, d) - 1.0;
+      if (a * a * a - d.x * d.x * d.y * d.y * d.y < 0.0 && abs(d.y) < 1.3) cat = Cat(0.95, SKIN, 0.5, mix(vec3(1.0, 0.46, 0.58), vec3(1.0, 0.7, 0.76), k), true);
+    } else if (asleep && uPercyMore.w < 0.5) {
+      float k = fract(uTime * 0.15 + f / 3.0), size = 0.016 + 0.026 * k, thick = max(0.0055, pad * 0.65);
+      vec2 d = q - head - vec2(0.1 + 0.13 * k + 0.014 * sin(k * 9.0), 0.1 + 0.32 * k);
+      float z = min(min(limb(d, vec2(-size, size), vec2(size, size), thick), limb(d, vec2(size, size), vec2(-size, -size), thick)), limb(d, vec2(-size, -size), vec2(size, -size), thick));
+      if (z < 0.0) cat = Cat(0.9 * smoothstep(1.0, 0.7, k) * smoothstep(0.0, 0.12, k) + 0.05, SOLID, 0.5, vec3(0.86, 0.84, 1.0), true);
+    }
+  }
+}
 // state: which way he faces (1 or -1), blink, stride, purr
 Cat percy(vec2 q, int pose, vec4 state, float pad) {
   Cat cat = Cat(0.0, 0.0, 0.0, vec3(0), false);
   q.x *= state.x;
   float blink = state.y, step_ = state.z, purr = state.w, breath = 0.004 * sin(uTime * 1.7);
-  float lazy = 0.03 * sin(uTime * 0.9);
+  float lazy = uPercyMore.z;
   float stripe = sin(q.x * 52.0 + sin(q.y * 15.0) * 1.3);
   if (pose == 0) {
     tail(q, vec2(0.1, 0.04), vec2(0.27, 0.02), vec2(0.23 + lazy * 0.6, 0.12 + lazy), pad, cat);
@@ -93,9 +149,15 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     lay(oval(vec2(abs(q.x), q.y), vec2(0.122, 0.072), vec2(0.082, 0.077)), tabby(sin(q.y * 80.0), 0.7, pad, 0.035), 0.84, 0.4, cat);
     bib(q, vec2(0.0, 0.25), vec2(0.095, 0.115), cat);
     leg(q, vec2(-0.047, 0.17), vec2(-0.05, 0.024), 0.035, pad, cat);
-    leg(q, vec2(0.047, 0.17), vec2(0.05, 0.024), 0.035, pad, cat);
-    vec2 h = q - vec2(purr * 0.02 * sin(uTime * 2.2), 0.405 + breath);
+    float wash = uPercyMore.x;
+    if (wash < 0.05) leg(q, vec2(0.047, 0.17), vec2(0.05, 0.024), 0.035, pad, cat);
+    vec2 h = q - vec2(purr * 0.02 * sin(uTime * 2.2), 0.405 + breath - 0.028 * wash); h = nod(h);
     face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat); hat(h / 1.0, int(uHoliday + 0.5), true, pad / 1.0, cat);
+    if (wash >= 0.05) { // washing: a paw comes up to be licked
+      float lick = sin(uTime * 5.5);
+      if (wash > 0.8) lay(oval(q, vec2(0.012, 0.322 + 0.006 * lick), vec2(0.016, 0.014)), vec3(1.0, 0.56, 0.6), 0.9, 0.0, cat);
+      leg(q, mix(vec2(0.047, 0.17), vec2(0.085, 0.2), wash), mix(vec2(0.05, 0.024), vec2(0.046, 0.306 + 0.014 * lick), wash), 0.034, pad, cat);
+    }
   } else if (pose == 1) {
     tail(q, vec2(-0.27, 0.06), vec2(-0.42, 0.01), vec2(-0.47, 0.06 + lazy), pad, cat);
     lay(oval(q, vec2(-0.07, 0.132), vec2(0.24, 0.134 + breath)), tabby(stripe, 0.9, pad, 0.05), 0.8, 0.1, cat);
@@ -105,13 +167,24 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     bib(q, vec2(0.14, 0.19), vec2(0.09, 0.11), cat);
     leg(q, vec2(0.13, 0.075), vec2(0.36, 0.045), 0.031, pad, cat);
     leg(q, vec2(0.11, 0.045), vec2(0.32, 0.02), 0.032, pad, cat);
-    vec2 h = q - vec2(0.155 + purr * 0.02 * sin(uTime * 2.2), 0.315 + breath);
+    vec2 h = q - vec2(0.155 + purr * 0.02 * sin(uTime * 2.2), 0.315 + breath); h = nod(h);
     face(h, 0.98, blink, true, pad, cat); whiskers(h, 0.98, pad, cat); hat(h / 0.98, int(uHoliday + 0.5), true, pad / 0.98, cat);
   } else if (pose == 2) {
     lay(oval(q, vec2(0.0, 0.122), vec2(0.24, 0.128 + breath * 1.6)), tabby(sin(atan(q.y - 0.05, q.x) * 17.0), 0.9, pad, 0.05), 0.82, 0.1 - q.x * 0.6, cat);
     vec2 h = q - vec2(0.105, 0.105 + breath);
     face(h, 0.86, 1.0, true, pad, cat); hat(h / 0.86, int(uHoliday + 0.5), true, pad / 0.86, cat);
     tail(q, vec2(-0.2, 0.05), vec2(-0.02, -0.012), vec2(0.17, 0.05), pad, cat);
+  } else if (pose == 6) { // flat out in the sun, one paw in the air
+    tail(q, vec2(-0.25, 0.07), vec2(-0.4, 0.015), vec2(-0.47, 0.05 + lazy), pad, cat);
+    leg(q, vec2(-0.19, 0.06), vec2(-0.31, 0.024), 0.031, pad, cat);
+    lay(oval(q, vec2(-0.03, 0.108), vec2(0.265, 0.108 + breath * 1.4)), tabby(stripe, 0.9, pad, 0.05), 0.86, 0.1, cat);
+    bib(q, vec2(0.0, 0.07), vec2(0.2, 0.066), cat);
+    leg(q, vec2(-0.13, 0.07), vec2(-0.2, 0.026), 0.032, pad, cat);
+    leg(q, vec2(0.14, 0.08), vec2(0.36, 0.024), 0.03, pad, cat);
+    leg(q, vec2(0.05, 0.15), vec2(0.075 + 0.006 * sin(uTime * 0.8), 0.262), 0.029, pad, cat);
+    vec2 h = q - vec2(0.225, 0.118 + breath), lie = vec2(cos(0.62), sin(0.62));
+    h = vec2(lie.x * h.x - lie.y * h.y, lie.x * h.y + lie.y * h.x);
+    face(h, 0.92, 1.0, true, pad, cat); whiskers(h, 0.92, pad, cat); hat(h / 0.92, int(uHoliday + 0.5), true, pad / 0.92, cat);
   } else if (pose == 3) {
     float s = step_ * 6.2832;
     tail(q, vec2(-0.21, 0.27), vec2(-0.35, 0.33), vec2(-0.31 + lazy, 0.53), pad, cat);
@@ -121,7 +194,7 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
       leg(q, vec2(0.14 + dim, 0.18), vec2(0.14 + dim + 0.075 * sin(s + o + 1.9), 0.022 + 0.035 * max(0.0, cos(s + o + 1.9))), 0.032, pad, cat);
       if (i == 0) { cat.lum *= 0.6; lay(limb(q, vec2(-0.12, 0.23), vec2(0.12, 0.238), 0.128), tabby(stripe, 0.95, pad, 0.05), 0.84, 0.05, cat); }
     }
-    vec2 h = q - vec2(0.235, 0.345 + 0.008 * sin(s * 2.0));
+    vec2 h = q - vec2(0.235, 0.345 + 0.008 * sin(s * 2.0)); h = nod(h);
     face(h, 0.95, blink, true, pad, cat); whiskers(h, 0.95, pad, cat); hat(h / 0.95, int(uHoliday + 0.5), true, pad / 0.95, cat);
   } else {
     bool away = pose == 4;
@@ -134,9 +207,10 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     if (away) tail(q, vec2(sway, 0.3), vec2(0.03, 0.5), vec2(0.01 + lazy, 0.62), pad, cat);
     else {
       bib(q, vec2(sway, 0.25), vec2(0.092, 0.11), cat);
-      vec2 h = q - vec2(sway * 0.5, 0.385);
+      vec2 h = q - vec2(sway * 0.5, 0.385); h = nod(h);
       face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat); hat(h / 1.0, int(uHoliday + 0.5), true, pad / 1.0, cat);
     }
   }
+  if (pose < 3) feelings(vec2(q.x * state.x, q.y), vec2(state.x * (pose == 0 ? 0.0 : pose == 1 ? 0.155 : 0.105), pose == 0 ? 0.42 : pose == 1 ? 0.33 : 0.12), pose == 2, pad, cat);
   return cat;
 }`;

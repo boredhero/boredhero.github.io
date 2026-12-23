@@ -153,7 +153,7 @@ uniform highp sampler3D uLight;
 uniform vec4 uPercy;
 // q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
 void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, inout vec4 c) {
-  if (carded && c.y == LIGHT) return; // shines by itself
+  if (carded && (c.y == LIGHT || c.y == EYE)) return; // shines by itself, as cats' eyes do
   bool fur = c.y == FUR, petal = carded && c.y >= PETAL && c.y <= SEED;
   vec3 s = q - rd * 0.14; // just in front of the surface
   s.y = max(s.y, 0.0) + (ground ? 0.07 : 0.03);

@@ -1,7 +1,7 @@
 import { Renderer } from "./ascii/renderer.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
-import { add, picked, showBoard } from "./harvest.js";
+import { add, note, picked, showBoard } from "./harvest.js";
 import { roamInput } from "./roam.js";
 
 const SWITCH_SECONDS = 1.1;
@@ -245,6 +245,7 @@ addEventListener("click", (event) => {
   const { play } = scenes[current];
   if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
   const result = play.press(...aim(event));
+  if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
   if (result?.picked) {
     add(result, event.clientX, event.clientY);
     // The way into the game: pick something while reading, and the page falls away.

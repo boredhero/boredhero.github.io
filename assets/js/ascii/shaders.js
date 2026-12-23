@@ -38,7 +38,7 @@ vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
 const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
 // Textures, each with its own characters. See GLYPHS.
 const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
-  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0;
+  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0;
 ${NOISE}
 float cellHeight() { return uCell.y / uScale; }
 ${body}
@@ -130,7 +130,7 @@ void main() {
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 4 || (mat > 9 && mat < 14) ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 4 || (mat > 9 && mat < 14) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
@@ -172,4 +172,5 @@ export const GLYPHS = [
   " -,_^vuwVAMW", // roof
   " ,:;rsyk3S&8", // leafy
   " '\\/vYykX%KR", // leaf veins
+  " -~=/szZ3S&8", // fur
 ];

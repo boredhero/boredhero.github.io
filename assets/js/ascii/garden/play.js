@@ -1,5 +1,6 @@
 // Garden state: which plants are in view, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
+import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GLASS, PATCHES, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
@@ -7,7 +8,7 @@ export const COLUMNS = 11; // texels per plant, see pack()
 export const MOST = 110; // plants drawn in full
 const STUBS = 64; // patches further off, drawn as rows of foliage
 const CLOSE = 13; // metres
-const REGROW = 60; // seconds from picked to ripe again
+const REGROW = 240; // seconds from picked to ripe again
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
 const NOTHING = { size: 0, ripe: 0, dry: 0 };
 
@@ -101,6 +102,7 @@ export function pack(state, limit) {
   const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
   view = { eye, target };
+  percy.update({ eye, fwd, side }, state.step || 0);
   visible = [];
   // Nearest patches get real plants until the budget runs out; the rest become stubs.
   const patches = PATCHES.map((patch) => {
@@ -165,8 +167,10 @@ export function find([px, py], reach) {
   const k = (rd[0] * f[0] + rd[2] * f[2]) / flat;
   if (k < 0.05) return undefined;
   const a = (rd[0] * r[0] + rd[2] * r[2]) / k, b = rd[1] / k;
+  const cat = percy.hit(a, b, eye[1], reach / FOCAL);
   let body;
   for (const item of visible) {
+    if (cat !== undefined && item.depth > cat) return { percy: true };
     const u = a * item.depth - item.across, v = eye[1] + b * item.depth - BED.height;
     const slack = (reach * item.depth) / FOCAL;
     let best;
@@ -178,13 +182,14 @@ export function find([px, py], reach) {
     const { crop } = item.plant;
     if (!body && Math.abs(u) < crop.wide * item.size * 0.6 && v > -0.05 && v < crop.tall * item.size) body = { plant: item.plant };
   }
-  return body;
+  return cat !== undefined && !body ? { percy: true } : body;
 }
 
 // Shakes the plant, and picks the produce if it was ripe. Returns the crop picked, if any.
 export function press(point, reach) {
   const hit = find(point, reach);
   if (!hit) return undefined;
+  if (hit.percy) { percy.pet(); return { petted: true }; }
   hit.plant.shaken = seconds();
   if (hit.slot === undefined) return { shaken: true };
   hit.plant.picked[hit.slot] = seconds();

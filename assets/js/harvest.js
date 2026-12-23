@@ -29,11 +29,16 @@ export function showBoard(visible) {
 export function add({ picked: id, crop, color }, x, y) {
   counts[id] = (counts[id] || 0) + 1;
   try { sessionStorage.setItem(KEY, JSON.stringify(counts)); } catch { /* see above */ }
-  const note = document.createElement("span");
-  note.className = "picked-note";
-  note.textContent = `+1 ${crop.one}`;
-  note.style.cssText = `left:${Math.min(innerWidth - 90, Math.max(90, x))}px;top:${y}px;--crop:${color}`;
-  note.setAttribute("aria-hidden", "true");
-  document.body.append(note);
-  setTimeout(() => note.remove(), 1400);
+  note(`+1 ${crop.one}`, color, x, y);
+}
+
+// A small label that floats up from where the visitor clicked
+export function note(text, color, x, y) {
+  const label = document.createElement("span");
+  label.className = "picked-note";
+  label.textContent = text;
+  label.style.cssText = `left:${Math.min(innerWidth - 90, Math.max(90, x))}px;top:${y}px;--crop:${color}`;
+  label.setAttribute("aria-hidden", "true");
+  document.body.append(label);
+  setTimeout(() => label.remove(), 1400);
 }

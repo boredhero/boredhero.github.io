@@ -786,6 +786,15 @@ footer {
   list-style: none;
 }
 
+/* While the page is showing, just the total, so it never covers the text */
+:root:not(.bare) .harvest ul {
+  display: none;
+}
+
+:root:not(.bare) .harvest {
+  width: auto;
+}
+
 .harvest li {
   display: flex;
   gap: var(--s1);

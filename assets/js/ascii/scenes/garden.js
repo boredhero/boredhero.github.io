@@ -3,6 +3,8 @@
 import field from "../garden/draw/field.js";
 import fruiting from "../garden/draw/fruiting.js";
 import kit from "../garden/draw/kit.js";
+import percy from "../garden/draw/percy.js";
+import * as cat from "../garden/percy.js";
 import leafy from "../garden/draw/leafy.js";
 import { BED, BEDS, FENCE, GLASS, WALK } from "../garden/plan.js";
 import { COLUMNS, FOCAL, MOST, camera, find, pack, press, seasons, startRoam, stubCount, walk } from "../garden/play.js";
@@ -15,7 +17,7 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  uniforms: () => ({ uSeason: seasons(), uStubs: [stubCount()] }),
+  uniforms: () => ({ uSeason: seasons(), uStubs: [stubCount()], ...cat.uniforms() }),
   table: (state, level) => pack(state, LIMIT[level.name]),
   play: { find, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
   body: `
@@ -26,7 +28,9 @@ const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3
 const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
 const int STUB_ROW = ${MOST};
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
-uniform float uStubs;
+uniform float uStubs, uPercySize;
+uniform vec4 uPercy; // across, depth, height off the ground, pose
+uniform vec4 uPercyState;
 const float EAVES = 2.35, RIDGE = 4.0;
 uniform highp sampler2D uTable;
 uniform int uCount;
@@ -59,6 +63,8 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   if (!fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin)) fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
   return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL, ink);
 }
+
+${percy}
 
 // ---- The garden itself ----
 bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
@@ -193,7 +199,7 @@ vec4 scene(vec2 p) {
   float best = 1e4, haze = 0.0, lamp = 0.0;
   vec4 c = vec4(0);
   vec3 n;
-  bool own = false, grew = false;
+  bool own = false, grew = false, furry = false;
 
   if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
@@ -325,7 +331,15 @@ vec4 scene(vec2 p) {
   vec2 fwd = normalize(f.xz);
   float along = dot(rd.xz, fwd);
   if (along > 0.05) {
-    float a = dot(rd.xz, r.xz) / along, b = rd.y / along, limit = best * along;
+    float a = dot(rd.xz, r.xz) / along, b = rd.y / along;
+    if (uPercy.y > 0.0 && uPercy.y < best * along) {
+      vec2 q = vec2(a * uPercy.y - uPercy.x, eye.y + b * uPercy.y - uPercy.z) / uPercySize;
+      if (abs(q.x) < 0.56 && q.y > -0.02 && q.y < 0.72) {
+        Cat cat = percy(q, int(uPercy.w + 0.5), uPercyState, cell * uPercy.y / uPercySize);
+        if (cat.on) { best = uPercy.y / along; c = vec4(cat.lum, cat.mat, 0.06, cat.angle); paint(cat.rgb, 1.0); own = false; furry = true; }
+      }
+    }
+    float limit = best * along;
     for (int i = 0; i < uCount; i++) {
       vec4 at = texelFetch(uTable, ivec2(0, i), 0); // across, depth, height, half width
       if (at.y > limit) break;
@@ -347,7 +361,7 @@ vec4 scene(vec2 p) {
       }
       if (ink.c.y < 0.5) continue;
       best = at.y / along;
-      c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true;
+      c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true; furry = false;
       vec3 w = eye + rd * best;
       if (!indoors(w) && uSeason.w > 0.5 && (c.y == STROKE || c.y >= LEAFY)) { // frost, fading in and out so it does not flicker
         float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);
@@ -392,7 +406,7 @@ vec4 scene(vec2 p) {
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
     float lit = glow(q), fog = exp(-max(best - 7.0, 0.0) * 0.034);
-    c.x *= (grew && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
+    c.x *= (furry ? 0.9 * sky + 0.12 * lit : grew && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
     c.z = clamp(c.z + lit * (ground ? 0.34 : 0.22), 0.0, 0.7);
     dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - lit));
   }

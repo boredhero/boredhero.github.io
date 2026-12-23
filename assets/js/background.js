@@ -22,7 +22,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 const state = {
-  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
+  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
 };
 const auto = new AutoQuality();
 let renderer;
@@ -41,9 +41,11 @@ const level = () => {
 };
 
 // Weights for dawn, day, dusk and night from the visitor's own clock.
-function skyNow() {
+function hourNow() {
   const now = new Date();
-  const hour = params.has("hour") ? Number(params.get("hour")) : now.getHours() + now.getMinutes() / 60;
+  return params.has("hour") ? Number(params.get("hour")) : now.getHours() + now.getMinutes() / 60;
+}
+function skyFor(hour) {
   const bump = (mid, half) => Math.max(0, 1 - Math.abs(hour - mid) / half);
   const dawn = Math.min(1, bump(6.5, 1.75) * 1.6);
   const dusk = Math.min(1, bump(18.75, 2.25) * 1.6);
@@ -296,8 +298,9 @@ canvas.addEventListener("webglcontextrestored", () => { try { begin(); run(); } 
 async function boot() {
   try {
     await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"'), new Promise((r) => setTimeout(r, 1500))]);
-    state.sky = skyNow();
-    setInterval(() => { state.sky = skyNow(); }, 60_000);
+    const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
+    tell();
+    setInterval(tell, 60_000);
     state.scroll = scrollGoal();
     begin();
     label();

@@ -2,6 +2,7 @@
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
+import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, Light } from "../garden/light.js";
 import { FOCAL, camera, cards, choose, press, sizes, startRoam, uniforms, walk } from "../garden/play.js";
@@ -12,7 +13,7 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  uniforms,
+  uniforms: (state, view) => ({ ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
   light: (renderer) => new Light(renderer, sizes()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
@@ -93,6 +94,7 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
   }
 }
 
+${HEAVENS}
 vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
   return spring * uSeason.x + summer * uSeason.y + autumn * uSeason.z + winter * uSeason.w;
 }
@@ -120,6 +122,8 @@ vec4 beyond(vec3 rd) {
   float dusk = exp(-(el - trees) * 5.0) * (uSky.z + 0.55 * uSky.x);
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
   float cover = smoothstep(0.5, 0.85, drift) * (0.09 + 0.4 * uSky.y + 0.25 * uSky.z + 0.25 * uSky.x + 0.12 * uSeason.w);
+  vec4 c = vec4(0);
+  if (sunOrMoon(rd, smoothstep(0.5, 0.85, drift), c)) return c;
   if (cover + dusk * 0.35 > 0.07) { paint(mix(vec3(0.72, 0.62, 0.86), vec3(0.98, 0.6, 0.55), dusk), 0.8); return vec4(cover * 0.5 + dusk * 0.32, WATER, dusk * 0.4, 0.0); }
   vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
   float s = hash(g + 3.0);

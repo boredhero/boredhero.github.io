@@ -2,6 +2,7 @@ import { Renderer } from "./ascii/renderer.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, picked, showBoard } from "./harvest.js";
+import { roamInput } from "./roam.js";
 
 const SWITCH_SECONDS = 1.1;
 const root = document.documentElement;
@@ -62,8 +63,9 @@ function frame(now) {
   if (gap < 1000 / level().fps - 4) return;
   lastDrawn = now;
   const step = Math.min(gap, 100) / 1000;
+  if (state.roam) scenes[current].play.move(state.roam, roamInput.read(step), step, roamInput.hurry);
   if (qualitySelect.value === "auto") auto.sample(gap);
-  state.time += step;
+  if (playing) state.time += step;
   const ease = 1 - Math.exp(-step * 5);
   const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
   state.scroll += moved;
@@ -92,7 +94,7 @@ function run() {
   cancelAnimationFrame(request);
   request = 0;
   if (!renderer || document.hidden) return;
-  if (playing) {
+  if (playing || state.roam) {
     lastDrawn = performance.now();
     auto.reset();
     request = requestAnimationFrame(frame);
@@ -114,7 +116,14 @@ function setBare(value) {
   root.classList.toggle("bare", value);
   clearButton.setAttribute("aria-pressed", value);
   clearButton.textContent = value ? "Show windows" : "Hide windows";
-  if (renderer?.scene && !playing) paint();
+  const { play } = scenes[current];
+  if (value && play?.startRoam && renderer) {
+    state.roam = play.startRoam({ ...state, turn: 0 });
+    state.roam.yaw += state.turn;
+  } else state.roam = undefined;
+  state.turn = 0;
+  roamInput.enable(Boolean(state.roam));
+  run();
 }
 
 function label() {
@@ -123,7 +132,7 @@ function label() {
   clearButton.hidden = !play;
   root.classList.toggle("playable", Boolean(play));
   state.turn = play ? state.turn : 0;
-  if (!play) { setBare(false); root.classList.remove("can-pick"); }
+  if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
   showBoard(play && !small);
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
@@ -179,7 +188,7 @@ addEventListener("pointerdown", (event) => {
 const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
 const drag = { on: false, x: 0, travelled: 0, speed: 0, at: 0 };
 const widest = () => scenes[current].play?.widest || 0;
-const swing = (by) => { state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
+const swing = (by) => { if (state.roam) state.roam.yaw += by; else state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
 addEventListener("pointerdown", (event) => {
   drag.travelled = 0;
   if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
@@ -202,11 +211,6 @@ const letGo = (event) => {
 };
 addEventListener("pointerup", letGo, { passive: true });
 addEventListener("pointercancel", letGo, { passive: true });
-addEventListener("keydown", (event) => {
-  if (!widest() || !root.classList.contains("bare") || !["ArrowLeft", "ArrowRight"].includes(event.key) || event.target.matches("select")) return;
-  swing(event.key === "ArrowLeft" ? -0.12 : 0.12);
-  if (!playing) paint();
-});
 // Glide after a flick, and face forward again as you walk on.
 function look(step, moved) {
   if (!drag.on && Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
@@ -231,7 +235,7 @@ addEventListener("pointermove", (event) => {
   root.classList.toggle("can-pick", onScene(event.target) && Boolean(play.find(...aim(event))));
 }, { passive: true });
 clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
-addEventListener("keydown", (event) => { if (event.key === "Escape") setBare(false); });
+addEventListener("keydown", (event) => { if (event.key === "Escape" && root.classList.contains("bare")) setBare(false); });
 addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {

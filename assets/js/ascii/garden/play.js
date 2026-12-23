@@ -1,10 +1,12 @@
 // Garden state: which plants are in view, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
-import { BED, GLASS, PLANTS, WALK } from "./plan.js";
+import { BED, BEDS, DOOR, FENCE, GLASS, PATCHES, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
 export const COLUMNS = 11; // texels per plant, see pack()
-const MOST = 110;
+export const MOST = 110; // plants drawn in full
+const STUBS = 64; // patches further off, drawn as rows of foliage
+const CLOSE = 13; // metres
 const REGROW = 60; // seconds from picked to ripe again
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
 const NOTHING = { size: 0, ripe: 0, dry: 0 };
@@ -13,7 +15,9 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 const colors = new Map();
 const color = (hex) => colors.get(hex) || colors.set(hex, rgb(hex)).get(hex);
 const seconds = () => performance.now() / 1000;
-const table = new Float32Array(MOST * COLUMNS * 4);
+const table = new Float32Array((MOST + STUBS) * COLUMNS * 4);
+let stubs = 0;
+export const stubCount = () => stubs;
 let visible = [];
 let view;
 
@@ -33,13 +37,44 @@ export function seasons() {
   return w.map((v) => v / sum);
 }
 
-export function camera({ scroll, time, pointer, pointerOn, turn = 0, halfWidth = 2 }) {
+const lookFrom = (eye, yaw) => {
+  const target = [eye[0] + Math.sin(yaw) * 6, eye[1] - 0.44, eye[2] + Math.cos(yaw) * 6];
+  return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
+};
+export function camera({ scroll, time, pointer, pointerOn, turn = 0, halfWidth = 2, roam }) {
+  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn);
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
   const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
   const yaw = (narrow ? 0.5 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
-  const target = [eye[0] + Math.sin(yaw) * 6, 0.98, z + Math.cos(yaw) * 6];
-  return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
+  return lookFrom(eye, yaw);
+}
+
+// ---- Free roaming, once the page's windows are hidden ----
+export function startRoam(state) {
+  const { eye, target } = camera(state);
+  return { x: eye[0], z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0] };
+}
+const BODY = 0.28;
+function blocked(x, z) {
+  // Stop a pace short of the fence, so it stays in view
+  if (Math.abs(x) > FENCE.half - 0.7 || z < FENCE.from + 0.9 || z > FENCE.to - 0.9) return true;
+  if (BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width + BODY && Math.abs(z - bz) < BED.length + BODY)) return true;
+  const beside = z > GLASS.from - BODY && z < GLASS.to + BODY;
+  if (beside && Math.abs(Math.abs(x) - GLASS.half) < BODY) return true; // side walls
+  const gable = Math.min(Math.abs(z - GLASS.from), Math.abs(z - GLASS.to)) < BODY;
+  return gable && Math.abs(x) < GLASS.half && Math.abs(x) > DOOR - BODY * 0.6;
+}
+// input: [right, forward, turn], each -1 to 1. Slides along whatever it bumps into.
+export function walk(roam, [right, forward, spin], step, hurry) {
+  const size = Math.max(1, Math.hypot(right, forward)), ease = 1 - Math.exp(-step * 9);
+  roam.pace = [right, forward].map((v, i) => roam.pace[i] + ((v / size) * (hurry ? 4.2 : 2.3) - roam.pace[i]) * ease);
+  roam.yaw += spin * step * 1.7;
+  const s = Math.sin(roam.yaw), c = Math.cos(roam.yaw), [r, f] = roam.pace;
+  const dx = (r * c + f * s) * step, dz = (f * c - r * s) * step;
+  if (!blocked(roam.x + dx, roam.z)) roam.x += dx;
+  if (!blocked(roam.x, roam.z + dz)) roam.z += dz;
+  roam.stride += Math.hypot(dx, dz) * 0.62;
 }
 
 const grown = new Map();
@@ -64,19 +99,24 @@ export function pack(state, limit) {
   const side = [fwd[1], -fwd[0]];
   const facing = Math.atan2(side[1], side[0]);
   const half = (state.halfWidth || 2.4) / FOCAL;
-  const inGlass = (z) => z > GLASS.from && z < GLASS.to;
   view = { eye, target };
   visible = [];
-  for (const plant of PLANTS) {
-    const dx = plant.x - eye[0], dz = plant.z - eye[2];
-    const depth = dx * fwd[0] + dz * fwd[1], across = dx * side[0] + dz * side[1];
-    if (depth < 1.15 || depth > 15 || Math.abs(across) > depth * half + 1) continue;
-    const stage = growth(plant);
-    if (stage.size > 0) visible.push({ plant, depth, across, stage, order: depth + (inGlass(plant.z) === inGlass(eye[2]) ? 0 : 2) });
+  // Nearest patches get real plants until the budget runs out; the rest become stubs.
+  const patches = PATCHES.map((patch) => {
+    const dx = patch.x - eye[0], dz = patch.z - eye[2];
+    return { patch, away: Math.hypot(dx, dz), depth: dx * fwd[0] + dz * fwd[1], across: Math.abs(dx * side[0] + dz * side[1]), stage: growth(patch) };
+  }).filter(({ depth, across, stage }) => stage.size > 0 && depth > -2.2 && across < Math.max(depth, 0) * half + 3.2)
+    .sort((p, q) => p.away - q.away);
+  const distant = [];
+  for (const item of patches) {
+    if (item.away > CLOSE || distant.length || visible.length + item.patch.plants.length > Math.min(limit, MOST)) { distant.push(item); continue; }
+    for (const plant of item.patch.plants) {
+      const dx = plant.x - eye[0], dz = plant.z - eye[2];
+      const depth = dx * fwd[0] + dz * fwd[1], across = dx * side[0] + dz * side[1];
+      if (depth > 0.95 && Math.abs(across) < depth * half + 1) visible.push({ plant, depth, across, stage: item.stage });
+    }
   }
-  visible.sort((a, b) => a.order - b.order);
-  visible.length = Math.min(visible.length, limit, MOST);
-  visible.sort((a, b) => a.depth - b.depth);
+  visible.sort((p, q) => p.depth - q.depth);
   const now = seconds();
   table.fill(0);
   visible.forEach((item, row) => {
@@ -100,7 +140,15 @@ export function pack(state, limit) {
       return fruit;
     });
   });
-  return { array: table, width: COLUMNS, height: MOST, count: visible.length };
+  stubs = Math.min(distant.length, STUBS);
+  distant.slice(0, STUBS).forEach(({ patch, stage }, i) => {
+    const { crop } = patch, at = (MOST + i) * COLUMNS * 4;
+    table.set([patch.x, patch.z, patch.half, crop.tall * stage.size * 1.2], at);
+    table.set([...color(crop.leaf), stage.dry], at + 4);
+    table.set([...color(crop.color || crop.colors[0]), stage.ripe], at + 8);
+    table.set([...color(crop.color || crop.colors[1]), crop.shape], at + 12);
+  });
+  return { array: table, width: COLUMNS, height: MOST + STUBS, count: visible.length };
 }
 
 // Finds what is under a point given in scene units. reach is a forgiving radius in the same units.

@@ -161,10 +161,10 @@ export class Renderer {
   // A scene can pass extra uniforms and one table of floats, read with texelFetch.
   sceneInputs(program, view, level) {
     const gl = this.gl;
+    const table = this.scene.table?.(view, level);
     for (const [name, value] of Object.entries(this.scene.uniforms?.(view) || {})) {
       gl[`uniform${value.length}f`](program.at[name], ...value);
     }
-    const table = this.scene.table?.(view, level);
     if (!table) return;
     gl.activeTexture(gl.TEXTURE3);
     if (!this.textures.table) {

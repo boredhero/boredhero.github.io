@@ -667,6 +667,92 @@ footer {
   user-select: none;
 }
 
+/* The page stays put while you roam */
+.bare {
+  overflow: hidden;
+}
+
+.bare body {
+  touch-action: none;
+}
+
+.roam-hint {
+  position: fixed;
+  z-index: 8;
+  bottom: 5rem;
+  left: 50%;
+  margin: 0;
+  padding: 0.5rem var(--s3);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transform: translateX(-50%);
+}
+
+.pad {
+  position: fixed;
+  z-index: 8;
+  bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 6rem);
+  left: max(1rem, env(safe-area-inset-left));
+  display: grid;
+  grid-template-areas: ". up ." "left down right";
+  gap: 0.35rem;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.pad button {
+  display: grid;
+  place-items: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  color: var(--cream);
+  background: rgb(27 16 29 / 0.82);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.pad button:active {
+  color: var(--ink);
+  background: var(--accent);
+}
+
+.pad button::before {
+  width: 1rem;
+  height: 0.9rem;
+  content: "";
+  background: currentcolor;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.pad [data-walk="forward"] { grid-area: up; }
+.pad [data-walk="left"] { grid-area: left; }
+.pad [data-walk="back"] { grid-area: down; }
+.pad [data-walk="right"] { grid-area: right; }
+.pad [data-walk="left"]::before { transform: rotate(-90deg); }
+.pad [data-walk="back"]::before { transform: rotate(180deg); }
+.pad [data-walk="right"]::before { transform: rotate(90deg); }
+
+.pad[hidden],
+.roam-hint[hidden] {
+  display: none;
+}
+
+/* Touch screens get the pad, everything else gets the hint */
+@media (hover: hover) and (pointer: fine) {
+  .pad {
+    display: none;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .roam-hint {
+    display: none;
+  }
+}
+
 .harvest {
   position: fixed;
   z-index: 8;
@@ -886,6 +972,8 @@ footer {
   #ascii,
   .bar,
   .harvest,
+  .pad,
+  .roam-hint,
   .scene-controls {
     display: none;
   }

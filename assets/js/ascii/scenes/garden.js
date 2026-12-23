@@ -1,7 +1,7 @@
 // A kitchen garden at night. Scrolling walks the path between the beds and through
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
-import { BED, BEDS, GLASS, WALK } from "../garden/plan.js";
-import { COLUMNS, FOCAL, camera, find, pack, press, seasons } from "../garden/play.js";
+import { BED, BEDS, FENCE, GLASS, WALK } from "../garden/plan.js";
+import { COLUMNS, FOCAL, MOST, camera, find, pack, press, seasons, startRoam, stubCount, walk } from "../garden/play.js";
 
 const LIMIT = { light: 40, medium: 76, full: 110 };
 
@@ -11,15 +11,18 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  uniforms: () => ({ uSeason: seasons() }),
+  uniforms: () => ({ uSeason: seasons(), uStubs: [stubCount()] }),
   table: (state, level) => pack(state, LIMIT[level.name]),
-  play: { find, press, focal: FOCAL, widest: 1.3, walk: WALK.to - WALK.from },
+  play: { find, press, focal: FOCAL, widest: 1.3, walk: WALK.to - WALK.from, startRoam, move: walk },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length}, COLUMNS = ${COLUMNS};
 const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
 const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
 const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
+const int STUB_ROW = ${MOST};
+const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
+uniform float uStubs;
 const float EAVES = 2.35, RIDGE = 4.0;
 uniform highp sampler2D uTable;
 uniform int uCount;
@@ -46,11 +49,12 @@ void leaf(vec2 q, vec2 from, float dir, float len, float rise, float droop, floa
   ink.front = near;
   float lum = 0.46 + 0.34 * smoothstep(-0.9, 0.9, d) + 0.2 * near;
   if (abs(d) < 0.13) lum += 0.24; // midrib
-  ink.c = vec4(lum, STROKE, 0.0, atan(slope + d * (cut > 0.5 ? 1.4 : 0.35)) / 3.14159 + 1.0);
+  bool blade = wide > 0.04 && cut < 0.5 && abs(d) > 0.2 && abs(d) < 0.78 && th > pad * 5.0; // big leaves up close show their veins
+  ink.c = vec4(lum, blade ? VEIN : STROKE, 0.0, atan(slope + d * (cut > 0.5 ? 1.4 : 0.35)) / 3.14159 + 1.0);
   ink.rgb = rgb * (0.86 + 0.28 * hash(from * 31.0 + dir));
 }
 // A broad lobed leaf held flat towards the viewer.
-void pad_(vec2 q, vec2 at, float r, float lobes, float tilt, float near, vec3 rgb, inout Ink ink) {
+void pad_(vec2 q, vec2 at, float r, float lobes, float tilt, float near, float pad, vec3 rgb, inout Ink ink) {
   vec2 d = (q - at) / vec2(1.0, 0.72);
   float len = length(d);
   if (len > r * 1.25 || near < ink.front) return;
@@ -59,7 +63,8 @@ void pad_(vec2 q, vec2 at, float r, float lobes, float tilt, float near, vec3 rg
   if (len > edge) return;
   ink.front = near;
   float vein = smoothstep(0.93, 1.0, abs(cos(a * lobes * 0.5)));
-  ink.c = vec4(0.4 + 0.32 * smoothstep(-r, r, d.y) + 0.26 * vein + 0.1 * smoothstep(0.7, 1.0, len / edge), STROKE, 0.0, 0.5 - a / 3.14159 + 2.0);
+  bool line_ = vein > 0.3 || len / edge > 0.86 || r < pad * 7.0; // veins and rim are strokes, the blade is texture
+  ink.c = vec4(0.4 + 0.32 * smoothstep(-r, r, d.y) + 0.26 * vein + 0.1 * smoothstep(0.7, 1.0, len / edge), line_ ? STROKE : LEAFY, 0.0, 0.5 - a / 3.14159 + 2.0);
   ink.rgb = rgb * (0.85 + 0.3 * hash(at * 19.0));
 }
 void stem(vec2 q, float x, float w, float top, float pad, vec3 rgb, float lean, inout Ink ink) {
@@ -81,7 +86,7 @@ Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry)
       if (abs(q.x - up * a - up * up * a * 1.6) < max(0.012, pad * 0.55)) { ink.c = vec4(0.66, STROKE, 0.1, 0.5 - a * 0.3); ink.rgb = vec3(0.95, 0.82, 0.55); }
     }
   } else if (kind == 1) { // tomato on a stake
-    if (abs(q.x - 0.06) < max(0.016, pad * 0.6) && q.y < h * 1.08) { ink.c = vec4(0.6, SOLID, 0.1, 0.0); ink.rgb = vec3(0.82, 0.68, 0.58); ink.front = -0.2; }
+    if (abs(q.x - 0.06) < max(0.016, pad * 0.6) && q.y < h * 1.08) { ink.c = vec4(0.6, WOOD, 0.1, 0.0); ink.rgb = vec3(0.82, 0.68, 0.58); ink.front = -0.2; }
     stem(q, 0.04 * sin(q.y * 5.0 + row), 0.018, h * 0.92, pad, rgb, 0.0, ink);
     for (int i = 0; i < 12; i++) {
       float f = float(i), r = hash(vec2(f, row)), k = f / 11.0;
@@ -135,7 +140,7 @@ Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry)
       vec2 at = vec2(cos(d - turn) * (0.24 + 0.32 * r), h * (0.42 + 0.44 * hash(vec2(row, f)) - 0.12 * near));
       float k = q.y / at.y;
       if (k > 0.0 && k < 1.0 && abs(q.x - at.x * k * k) < max(0.012, pad * 0.6) && ink.front < near - 0.3) { ink.c = vec4(0.4, STROKE, 0.0, 0.5 - at.x * 0.4); ink.rgb = rgb; }
-      pad_(q, at, 0.165 + 0.06 * r, 5.0, (r - 0.5) * 1.2, near, rgb, ink);
+      pad_(q, at, 0.165 + 0.06 * r, 5.0, (r - 0.5) * 1.2, near, pad, rgb, ink);
     }
   } else if (kind == 9) { // raspberry: arching canes
     for (int i = 0; i < 6; i++) {
@@ -152,7 +157,7 @@ Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry)
     for (int i = 0; i < 8; i++) {
       float f = float(i), d = row + f * 2.4, near = -sin(d - turn);
       vec2 at = vec2(cos(d - turn) * 0.23, h * (0.55 + 0.3 * hash(vec2(f, row)) - 0.12 * near));
-      pad_(q, at, 0.085, 3.0, 0.0, near, rgb, ink);
+      pad_(q, at, 0.085, 3.0, 0.0, near, pad, rgb, ink);
     }
   } else if (kind == 11 || kind == 12) { // peas and cucumbers climbing twine
     float broad = kind == 12 ? 1.0 : 0.0;
@@ -161,8 +166,8 @@ Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry)
     for (int i = 0; i < 13; i++) {
       float f = float(i), r = hash(vec2(f, row)), k = f / 12.0, d = row + f * 2.4, near = -sin(d - turn);
       vec2 at = vec2(cos(d - turn) * (0.13 + 0.05 * r), h * (0.07 + 0.9 * k));
-      if (broad > 0.5) pad_(q, at, 0.125 - 0.035 * k, 5.0, (r - 0.5), near, rgb, ink);
-      else pad_(q, at, 0.066, 1.0, 1.57 * sign(cos(d - turn)), near, rgb, ink);
+      if (broad > 0.5) pad_(q, at, 0.125 - 0.035 * k, 5.0, (r - 0.5), near, pad, rgb, ink);
+      else pad_(q, at, 0.066, 1.0, 1.57 * sign(cos(d - turn)), near, pad, rgb, ink);
     }
   } else if (kind == 13) { // kale: frilled leaves on a thick stalk
     stem(q, 0.0, 0.026, h * 0.55, pad, vec3(0.82, 0.86, 0.72), 0.0, ink);
@@ -234,7 +239,9 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
     rgb = mix(mix(rgb, rgb * vec3(0.78, 0.6, 0.72), rim), vec3(1.0, 0.95, 0.86), spot * 0.55);
     lum = max(lum, spot);
   }
-  ink.c = vec4(lum * (0.72 + 0.28 * ripe), leafy ? STROKE : LIGHT, 0.12 * ripe, 0.5 - k.x * 0.18);
+  float skin = kind == 9 || kind == 15 ? PETAL : kind == 4 ? BERRY : kind == 5 || kind == 11 ? SEED : SKIN;
+  if (kind == 15 && length(k) < 0.44) skin = SEED;
+  ink.c = vec4(lum * (0.72 + 0.28 * ripe), leafy ? VEIN : skin, 0.12 * ripe, 0.5 - k.x * 0.18);
   ink.rgb = rgb;
   return true;
 }
@@ -304,7 +311,7 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
       bool sill = q.y < 0.5; // low brick wall under the glass
       float run = i < 2 ? q.x : q.z, course = floor(q.y * 9.0);
       vec2 j = abs(fract(vec2(run * 4.0 + 0.5 * mod(course, 2.0), q.y * 9.0)) - 0.5);
-      c = vec4(sill ? (j.x > 0.45 || j.y > 0.4 ? 0.1 : 0.26 + 0.2 * hash(vec2(floor(run * 4.0 + 0.5 * mod(course, 2.0)), course))) : 0.6, SOLID, sill ? 0.0 : 0.3, 0.0);
+      c = vec4(sill ? (j.x > 0.45 || j.y > 0.4 ? 0.1 : 0.26 + 0.2 * hash(vec2(floor(run * 4.0 + 0.5 * mod(course, 2.0)), course))) : 0.6, sill ? BRICK : WOOD, sill ? 0.0 : 0.3, 0.0);
       paint(sill ? vec3(0.86, 0.54, 0.5) : vec3(1.0, 0.9, 0.82), sill ? 0.9 : 0.7);
     }
     else if (pane) haze += indoors(eye) ? 0.012 : smoothstep(0.4, 6.0, t) * (0.1 + 0.09 * smoothstep(3.6, 1.2, q.y) + 0.06 * step(0.72, noise(vec2(q.x + q.z, q.y * 0.6 + q.x) * 1.4)));
@@ -372,14 +379,15 @@ vec4 scene(vec2 p) {
   float best = 1e4, haze = 0.0, lamp = 0.0;
   vec4 c = vec4(0);
   vec3 n;
-  bool own = false;
+  bool own = false, grew = false;
 
   if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
   // String lights over the path outside, grow lamps inside
-  float first = floor((eye.z + 0.3) / 1.15);
-  for (int i = 1; i < 13; i++) {
-    float z = (first + float(i) + 0.5) * 1.15; // spacing matches glow()
+  float ahead = f.z < 0.0 ? -1.0 : 1.0, first = floor(eye.z / 1.15);
+  for (int i = 0; i < 16; i++) {
+    float z = (first + ahead * float(i) + 0.5) * 1.15; // spacing matches glow()
+    if (z < 0.0 || z > 48.0) continue;
     bool in_ = z > GLASS_FROM - 0.4 && z < GLASS_TO + 0.4;
     for (int j = 0; j < 2; j++) {
       vec3 at = in_ ? vec3(j == 0 ? -2.15 : 2.15, 2.22, z) : vec3(j == 0 ? -1.05 : 1.05, 2.3 - 0.16 * abs(sin(z * 1.366)), z);
@@ -404,13 +412,16 @@ vec4 scene(vec2 p) {
     bool post = abs(fract(q.z / 2.3) - 0.5) * 2.3 > 1.15 - max(0.02, pad * 0.5 * length(rd.xz) / max(abs(rd.x), 0.05)) && q.y < 2.36 && q.y > 0.0 && mod(floor(q.z / 2.3 + 0.5), 2.0) < 0.5;
     if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.6 : 0.42, SOLID, 0.2, 0.0); paint(vec3(0.86, 0.72, 0.66), 0.8); own = true; }
   }
+  bool strung = own;
+  float before = best;
   greenhouse(rd, cell, best, c, haze);
-  if (c.y == SOLID) own = false;
+  if (best < before) own = false; else own = strung;
 
   // Raised beds
   for (int i = 0; i < BEDS; i++) {
     vec2 b = BED[i];
-    if (b.y < eye.z - 2.2 || b.y > eye.z + 24.0) continue;
+    vec2 to = b - eye.xz;
+    if (dot(to, rd.xz) < -2.5) continue;
     if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
     vec3 q = eye + rd * best;
     own = false;
@@ -420,12 +431,12 @@ vec4 scene(vec2 p) {
       vec2 rim = BED_HALF.xz - abs(q.xz - b);
       bool edge = min(rim.x, rim.y) < 0.06;
       float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.3, 0.55, noise(q.xz * 3.0));
-      c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), SOLID, 0.0, 0.0);
+      c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
       paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.9, 0.9, 1.0), edge ? snow * 0.8 : cover), 0.9);
     } else {
       float along = abs(n.x) > 0.5 ? q.z : q.x, board = fract(q.y / 0.15);
       float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
-      c = vec4((board < 0.12 ? 0.12 : 0.46 + 0.42 * grain) * (abs(n.x) > 0.5 ? 1.0 : 0.8), SOLID, 0.0, 0.0);
+      c = vec4((board < 0.12 ? 0.12 : 0.46 + 0.42 * grain) * (abs(n.x) > 0.5 ? 1.0 : 0.8), WOOD, 0.0, 0.0);
       paint(mix(vec3(0.84, 0.62, 0.52), vec3(0.74, 0.58, 0.62), hash(vec2(float(i), floor(q.y / 0.15)))), 0.85);
     }
   }
@@ -436,21 +447,69 @@ vec4 scene(vec2 p) {
     vec2 w = vec2(abs(abs(q.x) - 2.1), q.y - 1.45);
     own = true;
     if (w.x < 0.55 && abs(w.y) < 0.5) { bool sash = w.x < 0.05 || abs(w.y) < 0.05; c = vec4(sash ? 0.3 : 0.95, sash ? SOLID : LIGHT, 0.8, 0.0); paint(vec3(1.0, 0.82, 0.55), 0.6); }
-    else if (abs(q.x) < 0.55 && q.y < 2.1) { c = vec4(0.6, SOLID, 0.2, 0.0); paint(vec3(0.9, 0.52, 0.5), 0.9); }
-    else { c = vec4(0.26 + 0.2 * step(0.2, fract(q.y * 4.0)), SOLID, 0.1, 0.0); paint(vec3(0.82, 0.68, 0.76), 0.8); }
+    else if (abs(q.x) < 0.55 && q.y < 2.1) { c = vec4(0.4 + 0.3 * step(0.12, abs(fract(q.x * 3.0) - 0.5)), WOOD, 0.2, 0.0); paint(vec3(0.9, 0.52, 0.5), 0.9); }
+    else { c = vec4(0.26 + 0.2 * step(0.2, fract(q.y * 4.0)), WOOD, 0.1, 0.0); paint(vec3(0.82, 0.68, 0.76), 0.8); }
   }
   float gable = (52.3 - eye.z) / rd.z;
   if (gable > 0.0 && gable < best + 2.0) {
     vec3 q = eye + rd * gable;
     float ridge = 4.7 - abs(q.x) * 0.56;
-    if (q.y > 2.6 && q.y < ridge && abs(q.x) < 3.8) { best = min(best, gable); c = vec4(0.3 + 0.24 * step(0.5, fract(q.y * 3.0 + 0.5 * mod(floor(q.x * 2.0), 2.0))), SOLID, 0.0, 0.0); own = true; paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.9, 0.9, 1.0), uSeason.w * 0.85), 0.9); }
+    if (q.y > 2.6 && q.y < ridge && abs(q.x) < 3.8) { best = min(best, gable); c = vec4(0.3 + 0.24 * step(0.5, fract(q.y * 3.0 + 0.5 * mod(floor(q.x * 2.0), 2.0))), ROOF, 0.0, 0.0); own = true; paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.9, 0.9, 1.0), uSeason.w * 0.85), 0.9); }
+  }
+
+  // Picket fence all the way round
+  for (int i = 0; i < 4; i++) {
+    bool ends = i < 2;
+    float wall = i == 0 ? FENCE_FROM : i == 1 ? FENCE_TO : i == 2 ? -FENCE_HALF : FENCE_HALF;
+    float t = ends ? (wall - eye.z) / rd.z : (wall - eye.x) / rd.x;
+    if (t < 0.05 || t > best) continue;
+    vec3 q = eye + rd * t;
+    float run = ends ? q.x : q.z, pad = cell * t;
+    if (q.y < 0.0 || q.y > 1.05 || ends && abs(q.x) > FENCE_HALF || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
+    float slat = abs(fract(run / 0.24) - 0.5) * 0.24, tip = 1.0 - slat * 1.3;
+    bool blurred = pad > 0.07;
+    bool rail = abs(q.y - 0.3) < max(0.035, pad * 0.6) || abs(q.y - 0.75) < max(0.035, pad * 0.6);
+    if (!(slat < 0.065 && q.y < tip) && !rail && !blurred) continue;
+    if (blurred && hash(floor(vec2(run * 3.0, q.y * 9.0))) < 0.35) continue;
+    best = t; own = false;
+    c = vec4((rail && slat > 0.065 ? 0.34 : 0.62) + 0.12 * hash(vec2(floor(run / 0.24), 3.0)), WOOD, 0.0, 0.0);
+    paint(mix(vec3(0.88, 0.78, 0.84), vec3(0.94, 0.94, 1.0), uSeason.w * step(tip - 0.09, q.y)), 0.85);
+  }
+
+  // Beds too far off for real plants: a row of foliage in the crop's own colours
+  for (int i = 0; i < int(uStubs); i++) {
+    vec4 at = texelFetch(uTable, ivec2(0, STUB_ROW + i), 0); // x, z, half length, height
+    vec3 half_ = vec3(BED_HALF.x - 0.08, at.w * 0.5, at.z), mid = vec3(at.x, BED_HALF.y * 2.0 + half_.y, at.y);
+    float t = best;
+    if (!box(rd, mid, half_, t, n)) continue;
+    vec3 q = eye + rd * t;
+    float run = q.x * 1.9 + q.z * 2.3, y = (q.y - BED_HALF.y * 2.0) / at.w;
+    float clump = noise(vec2(run * 1.7, float(i))), shape = 0.5 + 0.34 * clump + 0.16 * noise(vec2(run * 7.0, 3.0));
+    if (n.y < 0.5 && y > shape) { // over the shoulder of the row: try the plane down its middle
+      bool lengthwise = abs(rd.x) > abs(rd.z);
+      t = lengthwise ? (at.x - eye.x) / rd.x : (at.y - eye.z) / rd.z;
+      q = eye + rd * t;
+      if (t < 0.0 || t > best || abs(q.x - at.x) > half_.x || abs(q.z - at.y) > half_.z) continue;
+      run = q.x * 1.9 + q.z * 2.3 + 5.0; y = (q.y - BED_HALF.y * 2.0) / at.w;
+      if (y < 0.0 || y > 0.5 + 0.34 * noise(vec2(run * 1.7, float(i))) + 0.16 * noise(vec2(run * 7.0, 3.0))) continue;
+    } else if (n.y > 0.5) continue;
+    vec4 leaf_ = texelFetch(uTable, ivec2(1, STUB_ROW + i), 0), crop_ = texelFetch(uTable, ivec2(2, STUB_ROW + i), 0), alt = texelFetch(uTable, ivec2(3, STUB_ROW + i), 0);
+    float tuft = noise(vec2(run * 9.0, q.y * 11.0)), snow = indoors(q) ? 0.0 : uSeason.w;
+    best = t; own = false; grew = true;
+    c = vec4(0.2 + 0.5 * tuft * (0.45 + 0.75 * y) + 0.12 * clump, hash(floor(vec2(run * 12.0, q.y * 9.0))) > 0.45 ? LEAFY : STROKE, 0.0, 0.5 + 0.9 * (tuft - 0.5));
+    paint(mix(mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), leaf_.w * 0.8), vec3(0.9, 0.92, 1.0), snow * step(0.62, tuft)), 0.92);
+    vec2 g = floor(vec2(run * 3.4, q.y * 5.5));
+    bool low = alt.w > 5.5 && alt.w < 8.5 || alt.w == 4.0, high = alt.w > 13.5; // roots and squash sit low, flowers high
+    float want = (low ? step(y, 0.3) : high ? step(0.42, y) : 1.0) * crop_.w;
+    if (hash(g + float(i)) < 0.34 * want && length(fract(vec2(run * 3.4, q.y * 5.5)) - 0.5) < 0.36) {
+      c = vec4(0.62 + 0.3 * tuft, high ? PETAL : SKIN, 0.1, 0.0);
+      paint(mix(crop_.rgb, alt.rgb, step(0.5, hash(g + 7.0))), 0.95);
+    }
   }
 
   // Plants, nearest first, so the first one hit is the one you see
   vec2 fwd = normalize(f.xz);
   float along = dot(rd.xz, fwd);
-  vec3 plantRgb;
-  bool grew = false;
   if (along > 0.05) {
     float a = dot(rd.xz, r.xz) / along, b = rd.y / along, limit = best * along;
     for (int i = 0; i < uCount; i++) {
@@ -470,13 +529,13 @@ vec4 scene(vec2 p) {
         if (float(j) >= it.w) break;
         vec4 fr = texelFetch(uTable, ivec2(5 + j, i), 0);
         if (fr.z <= pad * 0.5) continue; // too far away to make out
-        if (produce(q - fr.xy, fr.z, int(tone.w + 0.5), fr.w, ripe.rgb, ripe.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink) && ink.c.y == LIGHT) break;
+        if (produce(q - fr.xy, fr.z, int(tone.w + 0.5), fr.w, ripe.rgb, ripe.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink) && ink.c.y >= PETAL && ink.c.y <= SEED) break;
       }
       if (ink.c.y < 0.5) continue;
       best = at.y / along;
       c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true;
       vec3 w = eye + rd * best;
-      if (!indoors(w) && uSeason.w > 0.5 && c.y == STROKE && noise(vec2(q.x * 26.0, q.y * 26.0)) > 0.66) { paint(vec3(0.9, 0.92, 1.0), 0.9); c.x += 0.2; } // frost
+      if (!indoors(w) && uSeason.w > 0.5 && (c.y == STROKE || c.y >= LEAFY) && noise(vec2(q.x * 26.0, q.y * 26.0)) > 0.66) { paint(vec3(0.9, 0.92, 1.0), 0.9); c.x += 0.2; if (c.y >= LEAFY) c.y = SNOW; } // frost
       break;
     }
   }
@@ -494,15 +553,15 @@ vec4 scene(vec2 p) {
         vec2 j = abs(fract(k) - 0.5);
         float pad = cell * t * 7.0 / max(-rd.y, 0.1);
         bool gap = pad < 0.8 && (j.x > 0.45 || j.y > 0.38);
-        c = vec4(gap ? 0.08 : 0.32 + 0.3 * hash(floor(k)), SOLID, 0.0, 0.0);
+        c = vec4(gap ? 0.08 : 0.32 + 0.3 * hash(floor(k)), BRICK, 0.0, 0.0);
         paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.88, 0.88, 1.0), snow * 0.55 * step(0.35, noise(q.xz * 2.0))), 0.9);
       } else {
         float blade = noise(q.xz * vec2(9.0, 5.0));
-        c = vec4(mix(0.2 + 0.4 * blade, 0.3 + 0.34 * blade, snow), snow > 0.5 && blade < 0.6 ? SOLID : STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
+        c = vec4(mix(0.2 + 0.4 * blade, 0.3 + 0.34 * blade, snow), snow > 0.5 && blade < 0.6 ? SNOW : STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
         paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)), 0.88);
         vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
         float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
-        bool here = abs(d.x) < max(0.13, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));
+        bool here = abs(d.x) < max(0.045, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));
         if (here && s < (0.1 + 0.5 * border) * (1.0 - 0.95 * uSeason.w)) {
           float pick_ = hash(g + 9.0);
           vec3 bloom = pick_ < 0.3 ? vec3(1.0, 0.62, 0.76) : pick_ < 0.55 ? vec3(1.0, 0.82, 0.42) : pick_ < 0.8 ? vec3(0.78, 0.64, 1.0) : vec3(1.0, 0.95, 0.9);
@@ -514,13 +573,13 @@ vec4 scene(vec2 p) {
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
-    float lit = glow(q), fog = exp(-max(best - 6.0, 0.0) * 0.06);
-    c.x *= (grew && c.y == LIGHT ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
+    float lit = glow(q), fog = exp(-max(best - 7.0, 0.0) * 0.034);
+    c.x *= (grew && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
     c.z = clamp(c.z + lit * (ground ? 0.34 : 0.22), 0.0, 0.7);
     dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - lit));
   }
   float shine = min(haze + lamp * 0.35, 0.4);
-  if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.6, SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
+  if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.75, haze > 0.05 ? GLASS : SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
   else if (haze > 0.03 && !own) { c.x += haze * 0.5; c.z = max(c.z, haze * 1.1); }
   return c;
 }`,

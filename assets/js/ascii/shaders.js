@@ -34,6 +34,9 @@ layout(location = 0) out vec4 outCell;
 layout(location = 1) out vec4 outDye;
 vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
 const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
+// Textures, each with its own characters. See GLYPHS.
+const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
+  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0;
 ${NOISE}
 float cellHeight() { return uCell.y / uScale; }
 ${body}
@@ -53,10 +56,10 @@ void main() {
   float lamp = uPointerOn * exp(-dot(p - uPointer, p - uPointer) * 9.0);
   if (c.y > 0.5) {
     c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
-    c.z = max(c.z, lamp * 0.75 * step(c.y, 3.5));
+    c.z = max(c.z, lamp * 0.75 * (c.y == LIGHT || c.y == SPARK ? 0.0 : 1.0));
   }
   outDye = clamp(dye, 0.0, 1.0);
-  outCell = vec4(pow(clamp(c.x, 0.0, 1.0), 0.72), c.y / 8.0, clamp(c.z, 0.0, 1.0), fract(c.w));
+  outCell = vec4(pow(clamp(c.x, 0.0, 1.0), 0.72), c.y / 32.0, clamp(c.z, 0.0, 1.0), fract(c.w));
 }`;
 
 // Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.
@@ -95,7 +98,7 @@ void main() {
   ivec2 last = textureSize(uNow, 0) - 1;
   ivec2 i = min(ivec2(f / uCell), last);
   vec4 c = cellAt(i);
-  int mat = int(c.g * 8.0 + 0.5);
+  int mat = int(c.g * 32.0 + 0.5);
   vec2 uv = f / uCell / grid;
   vec4 far = soft(uv, 4.0);
   vec3 color = uAccent * far.b * far.r * 0.2 + mix(uSolidLo, uFlowLo, 0.5) * far.r * 0.14;
@@ -110,14 +113,14 @@ void main() {
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
   if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
-    int row = mat == 1 ? 0 : mat == 2 ? 4 : mat - 2;
+    int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat - 1;
     float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r);
     float g = floor(clamp(c.r + jitter, 0.0, 0.999) * STEPS);
     if (edge > 0.1) g = floor(hash(vec2(i) + floor(uTime * 9.0)) * STEPS);
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 4 ? 0.42 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 4 || (mat > 9 && mat < 14) ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
@@ -125,7 +128,7 @@ void main() {
       ivec2 n = i + ivec2(x, y);
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
       vec4 s = cellAt(n);
-      if (int(s.g * 8.0 + 0.5) != 2 || s.r < 0.05) continue;
+      if (int(s.g * 32.0 + 0.5) != 2 || s.r < 0.05) continue;
       vec2 z = vec2(n);
       vec2 mid = (z + 0.5 + vec2(hash(z) - 0.5, hash(z + 9.0) - 0.5) * 0.9) * uCell;
       float a = (s.a + (hash(z + 5.0) - 0.5) * 0.14) * 3.14159;
@@ -146,4 +149,17 @@ export const GLYPHS = [
   " .:+oo0O08#@", // light
   "...++**+***+", // spark
   " .,'`/|/|/Y|", // strokes on the light quality level
+  // Textures, ordered by how much ink each character really has in this font
+  " -_=][uEUHDB", // brick
+  " .',:;~s&%@$", // soil
+  " -!|iTlIF1HN", // wood
+  " .':><|()\\/X", // glass
+  " ^v*YwV&%@MW", // petals
+  " coeaC698@gQ", // berries
+  " :cuoCGO08@Q", // smooth skin
+  " :;*xzZX#%8@", // seeds and kernels
+  " .'\"+*xo#&%@", // snow
+  " -,_^vuwVAMW", // roof
+  " ,:;rsyk3S&8", // leafy
+  " '\\/vYykX%KR", // leaf veins
 ];

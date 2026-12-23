@@ -22,7 +22,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 const state = {
-  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, sky: [0, 0, 0, 1], turn: 0, ripples: new Float32Array(12).fill(-1),
+  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
 };
 const auto = new AutoQuality();
 let renderer;
@@ -69,6 +69,7 @@ function frame(now) {
   const step = Math.min(gap, 100) / 1000;
   if (state.roam) scenes[current].play.move(state.roam, roamInput.read(step), step, roamInput.hurry);
   if (qualitySelect.value === "auto") auto.sample(gap);
+  state.step = step;
   if (playing) state.time += step;
   const ease = 1 - Math.exp(-step * 5);
   const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
@@ -105,6 +106,7 @@ function run() {
     request = requestAnimationFrame(frame);
   } else {
     renderer.mix = 1;
+    state.step = 0;
     paint();
   }
 }
@@ -126,7 +128,10 @@ function setBare(value) {
   if (value && play?.startRoam && renderer) {
     state.roam = play.startRoam({ ...state, turn: 0 });
     state.roam.yaw += state.turn;
-  } else state.roam = undefined;
+  } else {
+    state.roam = undefined;
+    state.pitch = 0;
+  }
   state.turn = 0;
   roamInput.enable(Boolean(state.roam));
   label();
@@ -138,7 +143,7 @@ function label() {
   const small = innerWidth < 1000 || compact.matches;
   clearButton.hidden = !play;
   root.classList.toggle("playable", Boolean(play));
-  state.turn = play ? state.turn : 0;
+  if (!play) state.turn = state.pitch = 0;
   if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
   showBoard(play && !small);
   countLabel.textContent = `${picked()} picked`;
@@ -195,20 +200,24 @@ addEventListener("pointerdown", (event) => {
 }, { passive: true });
 // Drag or swipe sideways to look around. Vertical swipes are left to the browser.
 const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
-const drag = { on: false, x: 0, travelled: 0, speed: 0, at: 0 };
+const drag = { on: false, x: 0, y: 0, travelled: 0, speed: 0, at: 0 };
 const widest = () => scenes[current].play?.widest || 0;
 const swing = (by) => { if (state.roam) state.roam.yaw += by; else state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
 addEventListener("pointerdown", (event) => {
   drag.travelled = 0;
   if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
-  Object.assign(drag, { on: true, x: event.clientX, speed: 0, at: event.timeStamp });
+  Object.assign(drag, { on: true, x: event.clientX, y: event.clientY, speed: 0, at: event.timeStamp });
 }, { passive: true });
 addEventListener("pointermove", (event) => {
   if (!drag.on) return;
+  const { focal, highest } = scenes[current].play;
   const by = event.clientX - drag.x;
-  const angle = (-by * renderer.dpr) / renderer.scale / scenes[current].play.focal;
+  // On touch screens up and down belongs to scrolling, unless the page is out of the way
+  const rise = event.pointerType === "touch" && !state.roam ? 0 : event.clientY - drag.y;
+  const angle = (-by * renderer.dpr) / renderer.scale / focal;
+  state.pitch = Math.max(-highest, Math.min(highest, state.pitch + (rise * renderer.dpr) / renderer.scale / focal));
   drag.speed = angle / Math.max(0.008, (event.timeStamp - drag.at) / 1000);
-  Object.assign(drag, { x: event.clientX, at: event.timeStamp, travelled: drag.travelled + Math.abs(by) });
+  Object.assign(drag, { x: event.clientX, y: event.clientY, at: event.timeStamp, travelled: drag.travelled + Math.abs(by) + Math.abs(rise) });
   root.classList.toggle("looking", drag.travelled > 6);
   swing(angle);
   if (!playing) paint();
@@ -223,7 +232,10 @@ addEventListener("pointercancel", letGo, { passive: true });
 // Glide after a flick, and face forward again as you walk on.
 function look(step, moved) {
   if (!drag.on && Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
-  if (!drag.on) state.turn *= Math.exp(-Math.abs(moved) * (scenes[current].play?.walk || 0) * 0.45);
+  if (drag.on) return;
+  const settle = Math.exp(-Math.abs(moved) * (scenes[current].play?.walk || 0) * 0.45);
+  state.turn *= settle;
+  if (!state.roam) state.pitch *= settle;
 }
 
 // Playing in a scene. A click, unlike a touch, never fires for a scroll.

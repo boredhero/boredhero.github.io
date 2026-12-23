@@ -27,6 +27,8 @@ export const sceneShader = (body) => `#version 300 es
 precision highp float;
 uniform vec2 uCell, uCenter, uPointer;
 uniform float uScale, uTime, uScroll, uPointerOn;
+uniform sampler2D uPast, uPastDye; // the previous frame
+uniform float uKeep; // how much of it to keep
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
 uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
@@ -59,7 +61,15 @@ void main() {
     c.z = max(c.z, lamp * 0.75 * (c.y == LIGHT || c.y == SPARK ? 0.0 : 1.0));
   }
   outDye = clamp(dye, 0.0, 1.0);
-  outCell = vec4(pow(clamp(c.x, 0.0, 1.0), 0.72), c.y / 32.0, clamp(c.z, 0.0, 1.0), fract(c.w));
+  float level = pow(clamp(c.x, 0.0, 1.0), 0.72);
+  if (uKeep > 0.0) { // ease towards the new brightness, so small sways do not flicker
+    ivec2 i = ivec2(gl_FragCoord.xy);
+    vec4 past = texelFetch(uPast, i, 0), pastDye = texelFetch(uPastDye, i, 0);
+    float same = abs(past.g - c.y / 32.0) < 0.01 ? uKeep : uKeep * 0.65;
+    level = mix(level, past.r, same);
+    outDye.rgb = mix(outDye.rgb, pastDye.rgb, same * step(0.01, outDye.a) * step(0.01, pastDye.a));
+  }
+  outCell = vec4(level, c.y / 32.0, clamp(c.z, 0.0, 1.0), fract(c.w));
 }`;
 
 // Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.

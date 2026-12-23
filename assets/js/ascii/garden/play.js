@@ -37,17 +37,17 @@ export function seasons() {
   return w.map((v) => v / sum);
 }
 
-const lookFrom = (eye, yaw) => {
-  const target = [eye[0] + Math.sin(yaw) * 6, eye[1] - 0.44, eye[2] + Math.cos(yaw) * 6];
+const lookFrom = (eye, yaw, pitch) => {
+  const target = [eye[0] + Math.sin(yaw) * 6, eye[1] + Math.tan(pitch - 0.073) * 6, eye[2] + Math.cos(yaw) * 6];
   return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
 };
-export function camera({ scroll, time, pointer, pointerOn, turn = 0, halfWidth = 2, roam }) {
-  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn);
+export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, halfWidth = 2, roam }) {
+  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn, pitch);
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
   const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
   const yaw = (narrow ? 0.5 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
-  return lookFrom(eye, yaw);
+  return lookFrom(eye, yaw, pitch);
 }
 
 // ---- Free roaming, once the page's windows are hidden ----
@@ -98,7 +98,8 @@ export function pack(state, limit) {
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
   const side = [fwd[1], -fwd[0]];
   const facing = Math.atan2(side[1], side[0]);
-  const half = (state.halfWidth || 2.4) / FOCAL;
+  const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
+  const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
   view = { eye, target };
   visible = [];
   // Nearest patches get real plants until the budget runs out; the rest become stubs.

@@ -122,6 +122,7 @@ export class Renderer {
     const sizeKey = [width, height, ...this.cell, open].join();
     if (sizeKey === this.sizeKey) return;
     this.sizeKey = sizeKey;
+    this.fresh = true;
     this.canvas.width = width;
     this.canvas.height = height;
     if (this.atlasKey !== this.cell.join()) {
@@ -130,7 +131,7 @@ export class Renderer {
     }
     this.cols = Math.ceil(width / this.cell[0]);
     this.rows = Math.ceil(height / this.cell[1]);
-    for (const key of ["now", "before"]) {
+    for (const key of ["now", "before", "past"]) {
       const old = this.textures[key];
       if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteFramebuffer(old.fb); }
       this.textures[key] = this.target();
@@ -147,6 +148,7 @@ export class Renderer {
   }
 
   show(scene, instant) {
+    this.fresh = true; // no earlier frame of this scene to ease from
     this.sceneProgram(scene); // compile before committing to the switch
     if (this.scene && !instant) {
       [this.textures.now, this.textures.before] = [this.textures.before, this.textures.now];
@@ -181,7 +183,8 @@ export class Renderer {
     const gl = this.gl;
     const scene = this.sceneProgram(this.scene);
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
-    const { now, before, atlas } = this.textures;
+    [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
+    const { now, before, past, atlas } = this.textures;
     gl.useProgram(scene.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, now.fb);
     gl.viewport(0, 0, this.cols, this.rows);
@@ -199,6 +202,14 @@ export class Renderer {
     }
     gl.uniform4f(scene.at.uSky, ...state.sky);
     gl.uniform3fv(scene.at.uRipples, state.ripples);
+    gl.activeTexture(gl.TEXTURE6);
+    gl.bindTexture(gl.TEXTURE_2D, past.t);
+    gl.activeTexture(gl.TEXTURE7);
+    gl.bindTexture(gl.TEXTURE_2D, past.dye);
+    gl.uniform1i(scene.at.uPast, 6);
+    gl.uniform1i(scene.at.uPastDye, 7);
+    gl.uniform1f(scene.at.uKeep, this.fresh || !state.step ? 0 : Math.exp(-state.step * 13));
+    this.fresh = false;
     this.sceneInputs(scene, state, level);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 

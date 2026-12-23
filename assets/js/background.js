@@ -140,6 +140,7 @@ function setBare(value) {
 
 function label() {
   const { play } = scenes[current];
+  document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
   clearButton.hidden = !play;
   root.classList.toggle("playable", Boolean(play));

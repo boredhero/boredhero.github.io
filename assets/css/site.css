@@ -157,6 +157,11 @@ h3 {
   opacity: 1;
 }
 
+/* No WebGL2: a still of the garden, fetched only when it is needed */
+.no-ascii body {
+  background: var(--base) url("../images/site/garden-still.webp") 62% 50% / cover fixed no-repeat;
+}
+
 /* Windows */
 .window {
   background: var(--window);

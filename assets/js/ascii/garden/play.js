@@ -160,11 +160,23 @@ const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
 export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
 
+// Plants stir as he pushes past
+function rustle() {
+  const at = percy.rustling(), t = seconds();
+  if (at) GROWN.forEach((plant, id) => {
+    if (Math.abs(plant.x - at[0]) > 0.5 || Math.abs(plant.z - at[1]) > 0.5 || t - plant.shaken < 1.4) return;
+    plant.shaken = t;
+    fill(plant, id);
+    dirty.add(id);
+  });
+}
+
 // Percy moves before anything is drawn, so every pass agrees on where he is.
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0);
+  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] });
+  rustle();
   return { uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }
 
@@ -178,11 +190,12 @@ export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || fou
 export function press(found) {
   const hit = choose(found);
   if (!hit) return undefined;
-  if (hit.id === CAT) { percy.pet(); return { petted: true }; }
+  if (hit.id === CAT) { return { petted: percy.pet() }; }
   const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
   const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
   plant.shaken = seconds();
   if (pick || joy) { const which = joy ? 0 : slot(hit); plant.picked[which] = seconds(); remember(hit.id, which); }
+  if (pick || joy) percy.noticed([plant.x, plant.z]);
   fill(plant, hit.id);
   dirty.add(hit.id);
   if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished };

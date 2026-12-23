@@ -1,29 +1,45 @@
 // Where Percy is and what he is up to. He keeps loosely to wherever the visitor is.
-import { BED, FENCE } from "./plan.js";
+import { BED, BEDS, FENCE } from "./plan.js";
 
 const SIZE = 1.18; // a little larger than life, so he reads as himself from across the garden
-const SIT = 0, STRETCH = 1, SLEEP = 2, PASSING = 3, AWAY = 4, TOWARDS = 5;
+const SIT = 0, STRETCH = 1, SLEEP = 2, PASSING = 3, AWAY = 4, TOWARDS = 5, SUNNING = 6;
 const SPOTS = [ // x, z, height, pose
   [0.42, 2.9, 0, SIT], [1.03, 5.12, BED.height, SIT], [-0.4, 5.75, 0, STRETCH], [-1.03, 9.8, BED.height, SIT], [0.4, 10.45, 0, STRETCH],
   [-0.62, 15.6, 0, SIT], [0.66, 21.65, 0, SLEEP], [-0.66, 26.35, 0, SLEEP], [1.03, 22.4, BED.height, SIT],
   [0.6, 33.2, 0, SIT], [-0.4, 38.15, 0, STRETCH], [1.03, 37.5, BED.height, SIT], [0.4, 42.85, 0, STRETCH], [0.62, 50.9, 0, SIT],
   [-0.42, -3.9, 0, STRETCH], [1.03, -4.4, BED.height, SIT], [-0.5, -8.4, 0, SIT], [0.42, -12.6, 0, SLEEP],
+  // In among the plants
+  [1.75, 4.3, BED.height, SIT], [-1.8, 2.4, BED.height, SIT], [1.8, 13.7, BED.height, SIT], [-1.75, 7.4, BED.height, SLEEP], [1.7, 23.2, BED.height, SIT],
+  [-1.7, 29.6, BED.height, SIT], [1.75, 36.6, BED.height, SLEEP], [-1.8, 41.4, BED.height, SIT], [1.75, 44.4, BED.height, SIT], [-1.75, -1.9, BED.height, SIT],
 ];
+export const SUNBEAMS = [[-0.42, 4.2], [0.4, 11.6], [-0.4, 20.4], [0.42, 28.1], [-0.4, 36.2], [0.4, 44.1], [0.4, -2.6]]; // x, z: only by day
+SUNBEAMS.forEach(([x, z]) => SPOTS.push([x, z, 0, SUNNING]));
+const inBed = (x, z) => BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width && Math.abs(z - bz) < BED.length);
 const PACE = 0.62, TROT = 1.7; // metres a second
 const params = new URLSearchParams(location.search);
 const now = () => performance.now() / 1000;
 
 const cat = { x: SPOTS[0][0], z: SPOTS[0][1], y: SPOTS[0][2], pose: SIT, stride: 0, facing: 1, heading: [0, 0], until: 0, route: [], spot: 0, petted: -99, pets: 0, blinkAt: 5 };
+// How he feels. Each eases towards what the moment calls for.
+const mood = { happy: 0, cross: 0, keen: 0, yawn: 0, wash: 0, tilt: 0, look: [0, 0], pupil: 0, swing: 0 };
+const next = { yawn: 14, wash: 24, ear: 4, glance: 2 }; // when each happens again
+const act = { yawn: -99, wash: -99, ear: -99, side: 1, glance: [0, 0], tilt: 0, crossUntil: 0, keenUntil: 0, peekUntil: 0, playUntil: 0, boredUntil: 0, metUntil: 0, met: false, seen: null };
+const YAWN = 2.4, WASH = 5.5, EAR = 0.45;
+const clamp = (v, most) => Math.max(-most, Math.min(most, v));
+const FOCAL = 1.95; // as in play.js
 let place; // where he is on screen, if anywhere
 
 function settle(index) {
   const [x, z, y, pose] = SPOTS[index];
-  Object.assign(cat, { x, z, y, pose, spot: index, route: [], facing: x > 0 ? -1 : 1, until: now() + (pose === SLEEP ? 40 : 16) + Math.random() * 14 });
+  Object.assign(cat, { x, z, y, pose, spot: index, route: [], facing: x > 0 ? -1 : 1, until: now() + (pose === SLEEP || pose === SUNNING ? 40 : 16) + Math.random() * 14 });
 }
 // A spot a few steps ahead of the visitor, other than the one he is on; failing that, the nearest
+let sunny = false;
 function choose(eye, fwd) {
-  const options = SPOTS.map(([x, z], i) => ({ i, ahead: (x - eye[0]) * fwd[0] + (z - eye[2]) * fwd[1], away: Math.hypot(x - eye[0], z - eye[2]) })).filter(({ i }) => i !== cat.spot);
+  const options = SPOTS.map(([x, z], i) => ({ i, ahead: (x - eye[0]) * fwd[0] + (z - eye[2]) * fwd[1], away: Math.hypot(x - eye[0], z - eye[2]) })).filter(({ i }) => i !== cat.spot && (sunny || SPOTS[i][3] !== SUNNING));
   const good = options.filter(({ ahead }) => ahead > 2.5 && ahead < 11);
+  const warm = good.filter(({ i }) => SPOTS[i][3] === SUNNING);
+  if (warm.length && Math.random() < 0.35) return warm[Math.floor(Math.random() * warm.length)].i;
   return good.length ? good[Math.floor(Math.random() * good.length)].i : options.sort((a, b) => a.away - b.away)[0].i;
 }
 function setOff(index) {
@@ -32,8 +48,9 @@ function setOff(index) {
   cat.route = [[lane, cat.z], [lane, z], [x, z]];
 }
 
-export function update({ eye, fwd, side }, step) {
-  if (!cat.until) settle(0);
+export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn = 0, night = 0, day = 0 } = {}) {
+  sunny = day > 0.6;
+  if (!cat.until) settle(Number(params.get("percyspot") || 0));
   const dx = cat.x - eye[0], dz = cat.z - eye[2];
   const depth = dx * fwd[0] + dz * fwd[1], away = Math.hypot(dx, dz), t = now();
   // Left behind and out of sight: he trots up from behind. He never appears or vanishes in view.
@@ -53,8 +70,8 @@ export function update({ eye, fwd, side }, step) {
       const across = (gx * side[0] + gz * side[1]) / left, along = (gx * fwd[0] + gz * fwd[1]) / left;
       cat.pose = Math.abs(across) > 0.45 ? PASSING : along > 0 ? AWAY : TOWARDS;
       if (cat.pose === PASSING) cat.facing = Math.sign(across);
-      const perch = SPOTS[cat.spot][2]; // hop down at the start, up at the end
-      cat.y += ((cat.route.length === 1 && left < 0.3 ? perch : 0) - cat.y) * Math.min(1, step * 9);
+      const ahead = 0.12; // he hops up as he reaches a bed, and down as he leaves it
+      cat.y += ((inBed(cat.x + (gx / left) * ahead, cat.z + (gz / left) * ahead) ? BED.height : 0) - cat.y) * Math.min(1, step * 9);
     }
   } else if (step > 0 && t > cat.until && t - cat.petted > 6) {
     setOff(choose(eye, fwd));
@@ -64,25 +81,95 @@ export function update({ eye, fwd, side }, step) {
   place = undefined;
   const d = (cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1];
   if (d > 0.3 && d < 45) place = { across: (cat.x - eye[0]) * side[0] + (cat.z - eye[2]) * side[1], depth: d };
+  feel({ away, night, pointer, pointerOn, side, fwd }, step);
 }
+
+function feel({ away, night, pointer, pointerOn, side }, step) {
+  const t = now(), asleep = cat.pose === SLEEP || cat.pose === SUNNING, still = !cat.route.length, cross = t < act.crossUntil, happy = !cross && t - cat.petted < 5;
+  // Where he is on screen, to tell what the pointer is doing from his side
+  const at = place && [(place.across * FOCAL) / place.depth, ((cat.y + (asleep ? 0.12 : 0.48) - 1.42) * FOCAL) / place.depth + 0.14];
+  const to = at && [pointer[0] - at[0], pointer[1] - at[1]];
+  // A pointer close by catches his eye, but not for long, and then he has better things to do
+  const close = Boolean(to) && pointerOn > 0.5 && Math.hypot(...to) < 0.34;
+  if (close && t > act.boredUntil) { act.playUntil = t + 1.8 + Math.random() * 2.6; act.boredUntil = act.playUntil + 7 + Math.random() * 12; }
+  if (away < 1.7 && !act.met && still) act.metUntil = t + 3; // someone has come up to him
+  act.met = away < (act.met ? 2.6 : 1.7);
+  const pointed = close && t < act.playUntil;
+  const keen = !asleep && !cross && !happy && (pointed || t < act.keenUntil || t < act.metUntil);
+  if (keen && mood.keen < 0.1) act.tilt = Math.random() < 0.7 ? (Math.random() < 0.5 ? -1 : 1) * 0.2 : 0;
+
+  const calm = still && !keen && !cross && !happy, free = calm && t > act.yawn + YAWN && t > act.wash + WASH;
+  if (free && !asleep && t > next.yawn) { act.yawn = t; next.yawn = t + 28 + Math.random() * 30; }
+  else if (free && cat.pose === SIT && t > next.wash) { act.wash = t; next.wash = t + 26 + Math.random() * 26; }
+  if (!calm) act.wash = -99;
+  if (t > next.ear) { act.ear = t; act.side = Math.random() < 0.5 ? -1 : 1; next.ear = t + 3 + Math.random() * 7; }
+  if (t > next.glance) { act.glance = [[0, 0], [0, 0], [0.8, 0], [-0.8, 0.1], [0.4, 0.6]][Math.floor(Math.random() * 5)]; next.glance = t + 1.4 + Math.random() * 3; }
+
+  let look = still ? act.glance : [cat.pose === PASSING ? 0.6 * cat.facing : 0, 0];
+  if (t < act.keenUntil && act.seen) look = [clamp(((act.seen[0] - cat.x) * side[0] + (act.seen[1] - cat.z) * side[1]) * 1.2, 1), -0.3];
+  else if (pointed) look = [clamp(to[0] * 2.4, 1), clamp(to[1] * 2.4, 1)];
+  const ease = (from, goal, rate) => from + (goal - from) * (step > 0 ? 1 - Math.exp(-step * rate) : 1);
+  mood.happy = ease(mood.happy, happy ? 1 : 0, 9);
+  mood.cross = ease(mood.cross, cross ? 1 : 0, 10);
+  mood.keen = ease(mood.keen, keen ? 1 : 0, 8);
+  mood.wash = ease(mood.wash, t - act.wash < WASH ? 1 : 0, 6);
+  mood.tilt = ease(mood.tilt, keen ? act.tilt : happy ? 0.09 * Math.sin(t * 2.2) : 0, 7);
+  mood.look = mood.look.map((v, i) => ease(v, look[i], 12));
+  mood.pupil = ease(mood.pupil, Math.min(1, 0.1 + 0.45 * night + (keen ? 0.5 : 0) - (cross ? 0.4 : 0)), 5);
+  const gape = (t - act.yawn) / YAWN;
+  mood.yawn = gape < 1 ? Math.sin(gape * Math.PI) ** 0.7 : 0;
+  // His tail says it all: a slow sway, a lively one, or an angry thump
+  const [wide, fast] = cross ? [0.075, 11] : keen ? [0.05, 3.2] : happy ? [0.045, 2.2] : asleep ? [0.006, 0.7] : [0.03, 0.9];
+  mood.swing += fast * step;
+  mood.reach = ease(mood.reach ?? wide, wide, 4);
+}
+// Something was picked nearby. at: x, z
+export function noticed(at) {
+  if (cat.pose === SLEEP || cat.pose === SUNNING || Math.hypot(at[0] - cat.x, at[1] - cat.z) > 5) return;
+  Object.assign(act, { seen: at, keenUntil: now() + 2.6 });
+}
+// ?percyspot=N sends him straight to a spot. ?percymood=happy, cross, curious, yawn, wash or peek holds one for testing
+const calm_ = { happy: 0, cross: 0, keen: 0, yawn: 0, wash: 0, tilt: 0, look: [0, 0], pupil: 0.1 };
+const held = { calm: {}, happy: { happy: 1 }, cross: { cross: 1, swing: 1.2, reach: 0.07 }, curious: { keen: 1, tilt: 0.2, pupil: 0.8, look: [0.7, 0.3] }, yawn: { yawn: 1 }, wash: { wash: 1 }, peek: { peek: 1 } }[params.get("percymood")];
 
 export function uniforms() {
   const t = now(), purr = Math.max(0, 1 - (t - cat.petted) / 5);
+  const m = held ? { ...mood, ...calm_, ...held } : mood, ear = (t - act.ear) / EAR;
   const slow = t > cat.blinkAt ? Math.sin(Math.min(1, (t - cat.blinkAt) / 0.35) * Math.PI) : 0;
   return {
     uPercy: [cat.x, cat.y, cat.z, cat.pose],
-    uPercyState: [cat.facing, Math.max(slow, Math.min(1, purr * 3)), cat.stride, purr],
+    uPercyState: [cat.facing, slow, cat.stride, purr],
     uPercySize: [SIZE],
+    uPercyLook: [m.look[0] * cat.facing, m.look[1], m.pupil, m.tilt * cat.facing],
+    uPercyMood: [m.happy, m.cross, m.keen, m.yawn],
+    uPercyMore: [m.wash, ear < 1 ? act.side * Math.sin(ear * Math.PI * 4) * (1 - ear) : 0, Math.sin(m.swing) * (m.reach ?? 0.03), (m.peek ?? 0) || (t < act.peekUntil ? 1 : 0)],
   };
 }
 
 export const visible = () => Boolean(place);
+// Where he is pushing through plants, if he is
+export const rustling = () => (cat.route.length && cat.y > 0.15 ? [cat.x, cat.z] : undefined);
 export const distance = (eye) => Math.hypot(cat.x - eye[0], cat.z - eye[2]);
+// Returns how he took it
 export function pet() {
   const t = now();
   cat.pets = t - cat.petted < 12 ? cat.pets + 1 : 1;
+  if (t < act.crossUntil) { // he did warn you
+    act.crossUntil = t + 5;
+    if (++act.ignored < 3 || cat.route.length) return "is not amused";
+    cat.pets = 0;
+    setOff((cat.spot + 1) % SPOTS.length);
+    return "has had enough";
+  }
+  if ((cat.pose === SLEEP || cat.pose === SUNNING) && !cat.route.length && cat.pets < 3) {
+    Object.assign(cat, { petted: cat.pets === 1 ? -99 : t, until: Math.max(cat.until, t + 12) });
+    if (cat.pets === 1) { cat.petted = t - 5.1; act.peekUntil = t + 2.2; return "opens one eye"; }
+    return "purrs";
+  }
   cat.petted = t;
-  if (cat.route.length) { cat.route = []; cat.y = 0; cat.pose = SIT; cat.facing = 1; }
+  if (cat.pets > 7) { Object.assign(act, { crossUntil: t + 6, ignored: 0 }); return "is not amused"; }
+  if (cat.route.length) { cat.route = []; cat.y = inBed(cat.x, cat.z) ? BED.height : 0; cat.pose = SIT; cat.facing = 1; }
   if (cat.pets >= 3 && cat.pose === SIT && cat.y === 0) cat.pose = STRETCH; // enough petting and he flops over
   cat.until = Math.max(cat.until, t + 12);
+  return "purrs";
 }

@@ -1,7 +1,7 @@
 // Every crop in the garden: how it looks, where its produce hangs, and when it grows.
 // season: [sprouts, full size, ripe from, ripe until, gone], in months from January = 0.
 // Values past 12 run into the next year. colors: one per plant, in turn; leaves goes with them.
-// bySize: ripe when big, not when it changes colour. small: how many more little ones
+// bears: the share of plants with fruit, for vines grown thickly enough to cover the bed. bySize: ripe when big, not when it changes colour. small: how many more little ones
 // hang below, drawn and ripening in draw/fruiting.js. whole: a click anywhere takes the plant with
 // all its produce, and a seedling follows. shape and fruit are drawn in scenes/garden.js.
 const TAU = Math.PI * 2;
@@ -28,7 +28,7 @@ export const CROPS = {
     at: () => [[0, 0.045, 0, 0.075]] },
   carrot: { whole: true, one: "carrot", many: "carrots", shape: 7, tall: 0.55, wide: 0.36, gap: 0.36, cols: 5, leaf: "#a5e070", fruit: 10, colors: ["#ffa24f", "#b070c4", "#ffd95c", "#f06c58", "#f8ecd0", "#ffa24f"], season: [3.5, 6, 6.2, 13.5, 14],
     at: () => [[0, 0.03, 0, 0.05]] },
-  zucchini: { bySize: true, one: "zucchini", many: "zucchini", shape: 40, tall: 0.7, wide: 0.95, gap: 0.9, cols: 1, leaf: "#80c96c", fruit: 7, colors: ["#6fb548", "#f4cc50"], season: [4.4, 5.6, 5.8, 8.9, 9.5],
+  zucchini: { bySize: true, one: "zucchini", many: "zucchini", shape: 40, tall: 0.7, wide: 0.95, gap: 0.8, cols: 2, leaf: "#80c96c", fruit: 7, colors: ["#6fb548", "#f4cc50"], season: [4.4, 5.6, 5.8, 8.9, 9.5],
     at: (s) => ring(3, (i) => around(0.8 + i * 2.1 + s * 0.5, 0.42, 0.07 + 0.07 * i, 0.075)) },
   raspberry: { one: "black raspberry", many: "black raspberries", shape: 9, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#93cf7c", fruit: 4, color: "#9468bc", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
     at: berries(0.039) },
@@ -51,9 +51,9 @@ export const CROPS = {
     at: (s) => ring(2, (i) => around(s * 40 + 0.7 + i * 2.9, 0.1, 1.0 + 0.32 * i, 0.075)) },
   cucumber: { bySize: true, one: "cucumber", many: "cucumbers", shape: 12, tall: 2.0, wide: 0.55, gap: 0.6, cols: 2, leaf: "#80d070", fruit: 14, colors: ["#83bd5c", "#83bd5c", "#e8e08c"], season: [4.4, 5.8, 6, 8.9, 9.5],
     at: (s) => ring(4, (i) => around(s * 5 + i * 2.1, 0.17, 0.5 + 0.34 * i, 0.055)) },
-  pumpkin: { one: "pumpkin", many: "pumpkins", shape: 42, tall: 0.62, wide: 1.1, gap: 1.6, cols: 1, leaf: "#7cbd5c", fruit: 8, colors: ["#ff9a48", "#f07850", "#a0c8c0"], season: [5, 7.6, 8.2, 10.9, 11.4],
+  pumpkin: { one: "pumpkin", many: "pumpkins", shape: 42, tall: 0.62, wide: 1.1, gap: 0.6, cols: 3, bears: 0.3, leaf: "#7cbd5c", fruit: 8, colors: ["#ff9a48", "#f07850", "#a0c8c0"], season: [5, 7.6, 8.2, 10.9, 11.4],
     at: (s) => ring(2, (i) => around(0.8 + i * Math.PI + s * 0.4, 0.55, 0.18 + 0.045 * i, 0.2 + 0.05 * i)) },
-  squash: { one: "squash", many: "squash", shape: 41, tall: 0.6, wide: 1.0, gap: 1.4, cols: 1, leaf: "#8ec160", fruit: 41, colors: ["#ecb572", "#ea9450"], season: [5, 7.4, 8, 10.9, 11.4],
+  squash: { one: "squash", many: "squash", shape: 41, tall: 0.6, wide: 1.0, gap: 0.55, cols: 3, bears: 0.4, leaf: "#8ec160", fruit: 41, colors: ["#ecb572", "#ea9450"], season: [5, 7.4, 8, 10.9, 11.4],
     at: (s) => ring(3, (i) => around(0.8 + i * 2.1 + s * 0.4, 0.5, 0.15 + 0.03 * i, 0.105)) },
   garlic: { whole: true, one: "head of garlic", many: "heads of garlic", shape: 4, tall: 0.55, wide: 0.32, gap: 0.36, cols: 5, leaf: "#a2dcae", fruit: 12, colors: ["#f4e8da", "#f4e8da", "#e4c0dc"], season: [9.3, 10.6, 10.8, 18.3, 18.6],
     at: () => [[0, 0.04, 0, 0.056]] },
@@ -73,7 +73,7 @@ export const CROPS = {
     at: (s) => ring(6, (i) => around(s * 6 + i * 2.4, 0.17, 0.45 + 0.27 * i, 0.055)) },
   greenbean: { bySize: true, one: "green bean", many: "green beans", shape: 52, tall: 0.55, wide: 0.5, gap: 0.5, cols: 4, leaf: "#84cc66", fruit: 52, colors: ["#a6dc6c", "#a6dc6c", "#f4dc6c"], season: [4.5, 5.8, 6, 9.2, 9.8],
     at: (s) => ring(5, (i) => around(s * 7 + i * 2.4, 0.18, 0.24 + 0.04 * i, 0.045)) },
-  sweetpotato: { whole: true, one: "sweet potato", many: "sweet potatoes", shape: 53, tall: 0.35, wide: 0.7, gap: 0.58, cols: 2, leaf: "#9cd07a", fruit: 53, colors: ["#e8875a", "#b070b0", "#f0d8a8"], season: [5, 7.6, 8, 10.9, 11.3],
+  sweetpotato: { whole: true, one: "sweet potato", many: "sweet potatoes", shape: 53, tall: 0.35, wide: 0.7, gap: 0.45, cols: 4, leaf: "#9cd07a", fruit: 53, colors: ["#e8875a", "#b070b0", "#f0d8a8"], season: [5, 7.6, 8, 10.9, 11.3],
     at: () => [[-0.14, 0.045, -0.17, 0.09], [0.15, 0.035, 0.16, 0.075]] },
   onion: { whole: true, one: "onion", many: "onions", shape: 54, tall: 0.6, wide: 0.32, gap: 0.36, cols: 5, leaf: "#9ad8a8", fruit: 54, colors: ["#f0c070", "#c8709c", "#f4ecdc"], season: [2.2, 5, 5.6, 12.6, 13],
     at: () => [[0, 0.075, 0, 0.085]] },
@@ -87,7 +87,7 @@ export const CROPS = {
     at: (s) => ring(6, (i) => around(s * 8 + i * 1.9, 0.2, 0.3 + 0.075 * i, 0.034 + 0.011 * ((i * 0.618 + s * 5) % 1))) },
   leek: { whole: true, one: "leek", many: "leeks", shape: 59, tall: 0.75, wide: 0.42, gap: 0.42, cols: 4, leaf: "#86c4a8", fruit: 59, color: "#eef4dc", season: [3, 8, 8.4, 15.2, 16],
     at: () => [[0, 0.1, 0, 0.05]] },
-  whitepumpkin: { one: "mini white pumpkin", many: "mini white pumpkins", shape: 60, tall: 0.45, wide: 0.8, gap: 1.05, cols: 2, leaf: "#80b868", fruit: 60, color: "#f6efe2", season: [5, 7.6, 8.2, 10.9, 11.4],
+  whitepumpkin: { one: "mini white pumpkin", many: "mini white pumpkins", shape: 60, tall: 0.45, wide: 0.8, gap: 0.48, cols: 4, bears: 0.32, leaf: "#80b868", fruit: 60, color: "#f6efe2", season: [5, 7.6, 8.2, 10.9, 11.4],
     at: (s) => ring(3, (i) => around(0.8 + i * 2.1 + s * 0.4, 0.36, 0.09, 0.11)) },
   grape: { one: "bunch of grapes", many: "bunches of grapes", shape: 61, tall: 2.0, wide: 0.95, gap: 1.1, cols: 1, leaf: "#8cc068", fruit: 61, colors: ["#8f62b8", "#aedc58", "#dc6880"], season: [3, 5.5, 7.8, 9.8, 14],
     at: (s) => ring(5, (i) => [i % 2 ? 0.07 : -0.07, i % 2 ? 1.46 : 0.8, (i - 2) * 0.21 + 0.08 * (s - 0.5), 0.12]) }, // under the wires, which run along z
@@ -115,9 +115,9 @@ export const CROPS = {
     at: () => [[0, 0.1, 0, 0.092]] },
   scallion: { whole: true, one: "bunch of green onions", many: "bunches of green onions", shape: 82, tall: 0.42, wide: 0.22, gap: 0.22, cols: 7, leaf: "#8cd884", fruit: 82, colors: ["#f4f6e4", "#f4f6e4", "#d878a4"], season: [2, 3.6, 3.8, 13.4, 14],
     at: () => [[0, 0.06, 0, 0.045]] },
-  watermelon: { one: "watermelon", many: "watermelons", shape: 83, tall: 0.46, wide: 1.0, gap: 1.2, cols: 2, leaf: "#84b47c", fruit: 83, colors: ["#acd07c", "#5a9460", "#ccdcaa"], season: [4.6, 6.6, 7, 9.2, 9.8],
+  watermelon: { one: "watermelon", many: "watermelons", shape: 83, tall: 0.46, wide: 1.0, gap: 0.5, cols: 4, bears: 0.22, leaf: "#84b47c", fruit: 83, colors: ["#acd07c", "#5a9460", "#ccdcaa"], season: [4.6, 6.6, 7, 9.2, 9.8],
     at: (s) => ring(2, (i) => around(0.9 + i * 2.9 + s * 0.4, 0.36, 0.14, 0.18)) },
-  melon: { one: "melon", many: "melons", shape: 84, tall: 0.4, wide: 0.9, gap: 0.95, cols: 2, leaf: "#90c078", fruit: 84, colors: ["#e8c888", "#d0e4a0", "#f4d860"], season: [4.6, 6.4, 6.7, 9.2, 9.8],
+  melon: { one: "melon", many: "melons", shape: 84, tall: 0.4, wide: 0.9, gap: 0.45, cols: 4, bears: 0.32, leaf: "#90c078", fruit: 84, colors: ["#e8c888", "#d0e4a0", "#f4d860"], season: [4.6, 6.4, 6.7, 9.2, 9.8],
     at: (s) => ring(3, (i) => around(0.8 + i * 2.1 + s * 0.4, 0.34, 0.1, 0.12)) },
   fava: { bySize: true, one: "fava bean", many: "fava beans", shape: 85, tall: 0.95, wide: 0.45, gap: 0.42, cols: 4, leaf: "#94c0a0", fruit: 85, colors: ["#bce870"], season: [1.8, 3.8, 4.2, 7.2, 7.8],
     at: (s) => ring(6, (i) => around(s * 7 + i * 2.4, 0.1, 0.22 + 0.075 * i, 0.06)) },

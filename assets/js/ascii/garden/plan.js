@@ -30,6 +30,7 @@ const ROWS = [
 
 export const BEDS = [];
 export const PLANTS = [];
+let along = 0; // vines at the side of a bed so far
 const planted = {}; // how many of each crop so far
 const random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 
@@ -50,13 +51,14 @@ for (const [z, ...sides] of ROWS) {
         const across = cols === 1 ? 0 : (c / (cols - 1) - 0.5) * 2 * (BED.width - 0.24);
         const kind = mix[Math.floor((r * 1.7 + c) / 1.6) % mix.length], crop = CROPS[kind];
         const count = (planted[kind] = (planted[kind] ?? -1) + 1), tone = crop.colors ? Math.floor(((count * 0.618034) % 1) * crop.colors.length) : 0; // neighbours differ
+        const rim = c === 0 || c === cols - 1; // vines fruit along the sides of the bed, where it can be seen and reached
         PLANTS.push({
           crop, name: kind, inside, seed,
           x: x + across + (random() - 0.5) * 0.1,
           z: start + ((r + 0.5) / rows) * room + (random() - 0.5) * 0.12,
           scale: 1.08 + 0.28 * random(),
           color: crop.colors?.[tone] ?? crop.color, leaf: crop.leaves?.[tone] ?? crop.leaf,
-          slots: crop.at(seed), picked: [], shaken: -99,
+          slots: crop.bears && (!rim || (along++ * 0.618034) % 1 >= (crop.bears * cols) / 2) ? [] : crop.at(seed), picked: [], shaken: -99,
         });
       }
     });

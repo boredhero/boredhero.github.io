@@ -28,7 +28,9 @@ const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
 // Textures, each with its own characters. See GLYPHS.
 const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
   SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0,
-  DAB = 19.0; // brush strokes, for the few plants whose leaves are painted`;
+  DAB = 19.0, // brush strokes, for the few plants whose leaves are painted
+  EYE = 20.0; // each character is picked by its place in the row, see eyeChar()
+float eyeChar(int place) { return pow((float(place) + 0.5) / 12.0, 1.0 / 0.72); }`;
 
 export const sceneShader = (body) => `#version 300 es
 precision highp float;
@@ -136,14 +138,14 @@ void main() {
   if (!uRich && dabbed(mat)) mat = 17; // the light level has letters only
   if (painted) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.3; } // a wash of colour under the dabs
   else if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
-    int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat - 1;
-    float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r);
+    int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat == 20 ? 18 : mat - 1;
+    float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r) * (mat == 20 ? 0.0 : 1.0);
     float g = floor(clamp(c.r + jitter, 0.0, 0.999) * STEPS);
     if (edge > 0.1) g = floor(hash(vec2(i) + floor(uTime * 9.0)) * STEPS);
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 20 ? 0.75 : mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
@@ -210,4 +212,5 @@ export const GLYPHS = [
   " ,:;rsyk3S&8", // leafy
   " '\\/vYykX%KR", // leaf veins
   " -~=/szZ3S&8", // fur
+  " .-_~()co0O@", // eyes: pupil, lids, the two sides of the iris, iris, highlight
 ];

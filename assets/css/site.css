@@ -887,7 +887,7 @@ footer {
   }
 }
 
-/* Picking something starts the game, so while reading this button only shows itself to
+/* Picking something or petting Percy starts the game, so while reading this button only shows itself to
    keyboard users. It comes back as "Show windows" during play. */
 #scene-clear[aria-pressed="false"]:not(:focus-visible) {
   position: absolute;

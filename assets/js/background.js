@@ -247,12 +247,10 @@ addEventListener("click", (event) => {
   if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
   const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
-  if (result?.picked) {
-    add(result, event.clientX, event.clientY);
-    // The way into the game: pick something while reading, and the page falls away.
-    if (play.startRoam && !root.classList.contains("bare")) setBare(true);
-    else label();
-  }
+  if (result?.picked) add(result, event.clientX, event.clientY);
+  // The way into the game: pick something or pet Percy while reading, and the page falls away.
+  if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);
+  else if (result?.picked) label();
   if (result && !playing) paint();
 });
 let looked = 0;

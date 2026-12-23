@@ -27,6 +27,7 @@ export const sceneShader = (body) => `#version 300 es
 precision highp float;
 uniform vec2 uCell, uCenter, uPointer;
 uniform float uScale, uTime, uScroll, uPointerOn;
+uniform vec3 uEye, uTarget; // camera, for scenes that define a path
 uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
 out vec4 outCell;

@@ -498,7 +498,7 @@ figcaption {
 /* About */
 .about {
   display: grid;
-  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.58fr) minmax(0, 1fr);
   width: min(100% - 2 * var(--gutter), 74rem);
   margin: 0 auto var(--view);
 }

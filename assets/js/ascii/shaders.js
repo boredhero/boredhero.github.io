@@ -30,6 +30,7 @@ const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERR
   SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0,
   DAB = 19.0, // brush strokes, for the few plants whose leaves are painted
   EYE = 20.0; // each character is picked by its place in the row, see eyeChar()
+const float FLOW = 21.0, FLOW_SKY = 22.0, FLOW_GRASS = 23.0; // strokes that travel. Their angle is a whole turn, so they know which way they are going
 float eyeChar(int place) { return pow((float(place) + 0.5) / 12.0, 1.0 / 0.72); }`;
 
 export const sceneShader = (body) => `#version 300 es
@@ -86,14 +87,14 @@ void main() {
 export const TEXT = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore;
+uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore, uMarks;
 uniform vec2 uCell, uSize;
-uniform float uPx, uMix, uTime, uMist, uHorizon, uSun;
+uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uDream;
 uniform bool uRich;
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
 ${NOISE}
-const float STEPS = 12.0;
+const float STEPS = 12.0, MARKS = 20.0, MARK_SIZE = 40.0;
 vec4 cellAt(ivec2 i) {
   if (uMix >= 1.0) return texelFetch(uNow, i, 0);
   float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
@@ -112,6 +113,7 @@ vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
   vec3 own = mix(mix(lo, hi, c.r), dye.rgb * (0.4 + 0.6 * c.r), dye.a);
   return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
+bool flows(int mat) { return mat > 20 && mat < 24; }
 bool dabbed(int mat) { return mat == 19; } // painted, not lettered
 void main() {
   vec2 f = gl_FragCoord.xy;
@@ -131,12 +133,15 @@ void main() {
               + noise(m * vec2(5.0, 14.0) - vec2(uTime * 0.05, 0.0)) * 0.35;
     color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-pow((uv.y - uHorizon) * 7.0, 2.0));
   }
-  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : 0.26); } // sunlight fills in between the characters
+  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 : 0.26); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
   bool painted = uRich && dabbed(mat);
+  bool flowing = flows(mat);
+  if (!uRich && flowing) mat = 2;
   if (!uRich && dabbed(mat)) mat = 17; // the light level has letters only
   if (painted) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.3; } // a wash of colour under the dabs
+  else if (uRich && flowing) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.09; } // a thin underpainting: the strokes are the point
   else if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
     int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat == 20 ? 18 : mat - 1;
     float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r) * (mat == 20 ? 0.0 : 1.0);
@@ -157,6 +162,7 @@ void main() {
       vec4 s = cellAt(n);
       int by = int(s.g * 32.0 + 0.5);
       if (mat != 3 && by == 3 || mat == 5 && by == 14) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * (by == 3 ? 0.5 : 0.42 + 0.26 * uSun), air.a); } // sky, or snow behind a flake
+      if (flows(by)) flowing = true;
       vec2 z = vec2(n);
       if (dabbed(by) && s.r > 0.05) { // broken colour, as the Impressionists laid it: no two dabs quite alike
         float h1 = hash(z + 3.0), h2 = hash(z + 11.0), h3 = hash(z + 23.0);
@@ -186,11 +192,68 @@ void main() {
       if (ink > 0.01) color = max(color, ink * tint(s, uFlowLo, uFlowHi, dyeAt(n)));
     }
     color = mix(color, max(color * 0.35, dab.rgb), dab.a);
+    if (flowing) { // each stroke slides along the current, fades, and begins again
+      for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
+        ivec2 n = i + ivec2(x, y);
+        if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
+        vec4 s = cellAt(n);
+        if (!flows(int(s.g * 32.0 + 0.5))) continue;
+        vec2 z = vec2(n);
+        float h1 = hash(z + 3.0), h2 = hash(z + 11.0), a = s.a * 6.28318 + (h1 - 0.5) * 0.35;
+        float life = fract(uTime * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
+        vec2 way = vec2(cos(a), sin(a)), mid = (z + 0.5 + (vec2(h2, h1) - 0.5) * 0.9) * uCell + way * (life - 0.5) * uCell.y * (0.9 + 0.45 * uDream);
+        float reach = uCell.y * (0.5 + 0.4 * h2) * (0.55 + 0.45 * shown), t = dot(f - mid, way) / reach;
+        if (abs(t) > 1.0) continue;
+        float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + uTime * 0.9)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
+        float ink = smoothstep(thick + 0.5 * uPx, thick - 0.4 * uPx, off) * shown;
+        if (ink < 0.03) continue;
+        vec4 own = dyeAt(n);
+        own.rgb *= mix(vec3(0.88, 0.98, 1.16), vec3(1.14, 1.04, 0.86), h2); // broken colour, as in the painted leaves
+        s.r = clamp(s.r * (0.95 + 0.45 * h1) + 0.06, 0.0, 1.0);
+        color = max(color, ink * tint(s, uFlowLo, uFlowHi, own));
+      }
+      // Among the strokes, whole characters ride the current, turning as it turns: big ones, then small over them
+      for (int layer = 0; layer < 2; layer++) {
+        bool big = layer == 0;
+        vec2 block = uCell * (big ? vec2(9.0, 5.0) : vec2(4.0, 2.4)), home = floor(f / block);
+        vec4 mark = vec4(0);
+        float top = -1.0, seed = big ? 200.0 : 71.0;
+        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+          vec2 z = home + vec2(x, y);
+          float h1 = hash(z + seed), h2 = hash(z + seed + 12.0), h3 = hash(z + seed + 26.0);
+          if (h3 < (big ? 0.3 : 0.45) || h3 < top) continue;
+          vec2 seat = (z + 0.5 + (vec2(h1, h2) - 0.5) * 0.8) * block;
+          ivec2 n = ivec2(seat / uCell);
+          if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
+          vec4 s = cellAt(n);
+          int kind = int(s.g * 32.0 + 0.5);
+          if (!flows(kind)) continue;
+          float beat = uTime * (big ? 0.07 + 0.05 * h2 : 0.1 + 0.08 * h2) * (0.5 + 0.5 * uDream) + h1 * 9.0, life = fract(beat), shown = smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.75, life);
+          float a = s.a * 6.28318 + (h2 - 0.5) * 0.4, size = uCell.y * (big ? 2.6 + 2.2 * h1 * h1 + 1.0 * s.r : 1.2 + 0.7 * h1 + 0.6 * s.r) * (0.75 + 0.25 * shown);
+          vec2 way = vec2(cos(a), sin(a)), d = (f - seat - way * (life - 0.5) * uCell.y * (big ? 2.4 : 1.6) * (0.6 + 0.4 * uDream)) / size;
+          d = kind == 23 ? vec2(d.x * way.y - d.y * way.x, dot(d, way)) : vec2(dot(d, way), d.y * way.x - d.x * way.y); // grass stands along its current, the rest reads along it
+          if (kind != 23 && way.x < 0.0) d = -d; // never upside down
+          if (max(abs(d.x), abs(d.y)) > 0.5) continue;
+          float pick_ = floor(hash(z + seed + floor(beat) * 7.0) * MARKS); // a new character each time round
+          float ink = textureLod(uMarks, vec2((pick_ + d.x + 0.5) / MARKS, (float(kind - 21) + 0.5 - d.y) / 3.0), log2(max(MARK_SIZE / size, 1.0))).r * shown;
+          if (ink < 0.05) continue;
+          vec4 own = dyeAt(n);
+          own.rgb *= mix(vec3(0.9, 1.02, 1.2), vec3(1.18, 1.06, 0.88), h2);
+          s.r = clamp(s.r * (big ? 1.1 : 1.35) + (big ? 0.08 : 0.14), 0.0, 1.0);
+          mark = vec4(tint(s, uFlowLo, uFlowHi, own), ink * (big ? 0.85 : 1.0));
+          top = h3;
+        }
+        color = mix(color, max(color * 0.3, mark.rgb), min(mark.a * 1.2, 1.0));
+      }
+    }
     if (mat != 3 && behind.a > 0.0) color += behind.rgb / max(behind.a, 4.0) * (mat == 4 ? 0.3 : 1.0); // the sky shows through thin things
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);
 }`;
 
+// Large characters that ride the currents: a row each for trees, sky and grass
+export const MARKS = ["&%§@8SQ{}G∂$∞↺↻∑╭╯ßæ", "~≈∞∫°oO*↺↻()╭╮╯╰+◊∂«", "/|(){}lJfjt!∫√╱╲╯╰Y¡"];
+export const MARK_SIZE = 40;
 // One row per upright material, darkest to brightest. Must all exist in the bundled font.
 export const GLYPHS = [
   " .:;=+ixnXH#", // solid

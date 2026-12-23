@@ -1,4 +1,5 @@
 import { Renderer } from "./ascii/renderer.js";
+import { MARKS } from "./ascii/shaders.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
@@ -23,7 +24,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 const state = {
-  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
+  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
 };
 const auto = new AutoQuality();
 let renderer;
@@ -351,7 +352,7 @@ canvas.addEventListener("webglcontextrestored", async () => { try { await begin(
 
 async function boot() {
   try {
-    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"'), new Promise((r) => setTimeout(r, 1500))]);
+    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"', `A${MARKS.join("")}`), new Promise((r) => setTimeout(r, 1500))]);
     const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
     tell();
     setInterval(tell, 60_000);

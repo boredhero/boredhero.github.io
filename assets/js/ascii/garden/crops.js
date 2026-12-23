@@ -8,13 +8,13 @@ const around = (angle, reach, y, r) => [Math.cos(angle) * reach, y, Math.sin(ang
 const LEAF = "#9cc47c";
 export const CROPS = {
   roma: { one: "Roma tomato", many: "Roma tomatoes", shape: 1, tall: 1.75, wide: 0.75, gap: 0.95, cols: 2, leaf: "#86d36a", fruit: 1, color: "#ff6a58", season: [4.3, 6.3, 6.6, 9.3, 9.8],
-    at: (s) => ring(6, (i) => around(s * 9 + i * 2.2, 0.25, 0.42 + 0.22 * i, 0.062)) },
+    at: (s) => ring(6, (i) => around(s * 9 + Math.floor(i / 2) * 2.2 + (i % 2) * 0.42, 0.25 - 0.05 * (i % 2), 0.46 + 0.46 * Math.floor(i / 2) - 0.09 * (i % 2), 0.058)) },
   cherry: { one: "cherry tomato", many: "cherry tomatoes", shape: 1, tall: 1.9, wide: 0.75, gap: 0.95, cols: 2, leaf: "#8fd662", fruit: 0, color: "#ff8452", season: [4.3, 6.2, 6.3, 9.4, 9.9],
-    at: (s) => ring(6, (i) => around(s * 7 + Math.floor(i / 2) * 2.3 + (i % 2) * 0.35, 0.27, 0.55 + 0.42 * Math.floor(i / 2) - 0.1 * (i % 2), 0.047)) },
+    at: (s) => ring(6, (i) => around(s * 37 + 1.8 + Math.floor(i / 3) * 2.6 + ((i % 3) - 1) * 0.1, 0.22 + 0.035 * Math.abs((i % 3) - 1), 1.9 * (0.44 + 0.33 * Math.floor(i / 3)) + 0.035 - 0.052 * (i % 3), 0.034)) },
   banana: { one: "banana pepper", many: "banana peppers", shape: 2, tall: 0.95, wide: 0.62, gap: 0.7, cols: 3, leaf: "#7fce5e", fruit: 2, color: "#ffdc6a", season: [4.5, 6.4, 6.6, 9.3, 9.8],
-    at: (s) => ring(5, (i) => around(s * 8 + i * 1.9, 0.24, 0.44 + 0.085 * i, 0.05)) },
+    at: (s) => ring(5, (i) => around(s * 8 + i * 1.9, 0.24, 0.46 + 0.085 * i, 0.04)) },
   bell: { one: "bell pepper", many: "bell peppers", shape: 2, tall: 0.9, wide: 0.62, gap: 0.72, cols: 3, leaf: "#70bf5c", fruit: 3, color: "#ff9450", season: [4.5, 6.6, 6.8, 9.3, 9.8],
-    at: (s) => ring(4, (i) => around(s * 6 + i * 1.9, 0.23, 0.36 + 0.11 * i, 0.08)) },
+    at: (s) => ring(4, (i) => around(s * 6 + i * 1.9, 0.23, 0.36 + 0.11 * i, 0.07)) },
   beet: { one: "beet", many: "beets", shape: 6, tall: 0.5, wide: 0.42, gap: 0.42, cols: 4, leaf: "#9a8f74", fruit: 10, color: "#e0608f", season: [3.5, 5.8, 6, 13, 13.6],
     at: () => [[0, 0.055, -0.05, 0.085]] },
   carrot: { one: "carrot", many: "carrots", shape: 7, tall: 0.55, wide: 0.36, gap: 0.36, cols: 5, leaf: "#a5e070", fruit: 10, color: "#ffa24f", season: [3.5, 6, 6.2, 13.5, 14],
@@ -22,9 +22,12 @@ export const CROPS = {
   zucchini: { one: "zucchini", many: "zucchini", shape: 40, tall: 0.7, wide: 0.95, gap: 1.35, cols: 1, leaf: "#80c96c", fruit: 7, color: "#6fb548", season: [4.4, 5.6, 5.8, 8.9, 9.5],
     at: (s) => ring(3, (i) => around(0.8 + i * 2.1 + s * 0.5, 0.42, 0.07 + 0.07 * i, 0.075)) },
   raspberry: { one: "black raspberry", many: "black raspberries", shape: 9, tall: 1.6, wide: 0.95, gap: 1.05, cols: 1, leaf: "#93cf7c", fruit: 4, color: "#b57cd0", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
-    at: (s) => ring(6, (i) => around(s * 5 + i * 1.35, 0.42 + 0.06 * (i % 3), 0.7 + 0.13 * i, 0.055)) },
+    at: (s) => ring(6, (i) => { // hung from the canes drawn in draw/fruiting.js
+      const m = 0.7 + 0.12 * (i % 3), bow = (m * 1.02 - 0.62) / 0.62;
+      return around(s * 37 + i * 1.35, 0.68 * m, 1.6 * (0.86 + 0.12 * Math.sin(s * 111 + i * 2.1)) * (1 - bow * bow * 1.5) - 0.085, 0.05);
+    }) },
   strawberry: { one: "strawberry", many: "strawberries", shape: 10, tall: 0.32, wide: 0.42, gap: 0.5, cols: 4, leaf: "#8ad666", fruit: 5, color: "#ff6f78", season: [2, 4, 4.6, 6.2, 14],
-    at: (s) => ring(4, (i) => around(-1.57 + (i - 1.5) * 0.75 + s, 0.25, 0.1 + 0.035 * (i % 2), 0.045)) },
+    at: (s) => ring(4, (i) => around(-1.57 + (i - 1.5) * 0.75 + s, 0.27, 0.09 + 0.035 * (i % 2), 0.042)) },
   pea: { one: "pea pod", many: "pea pods", shape: 11, tall: 1.55, wide: 0.42, gap: 0.5, cols: 2, leaf: "#9fe0a0", fruit: 6, color: "#c3e38f", season: [2.5, 4.5, 4.7, 6.3, 6.8],
     at: (s) => ring(5, (i) => around(s * 6 + i * 2.4, 0.16, 0.42 + 0.22 * i, 0.055)) },
   corn: { one: "ear of corn", many: "ears of corn", shape: 0, tall: 2.35, wide: 1.0, gap: 0.72, cols: 3, leaf: "#a6db64", fruit: 11, color: "#f7da83", season: [4.4, 6.6, 6.7, 8.8, 11],

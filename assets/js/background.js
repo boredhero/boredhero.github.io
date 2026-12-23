@@ -233,7 +233,12 @@ addEventListener("click", (event) => {
   const { play } = scenes[current];
   if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
   const result = play.press(...aim(event));
-  if (result?.picked) { add(result, event.clientX, event.clientY); label(); }
+  if (result?.picked) {
+    add(result, event.clientX, event.clientY);
+    // The way into the game: pick something while reading, and the page falls away.
+    if (play.startRoam && !root.classList.contains("bare")) setBare(true);
+    else label();
+  }
   if (result && !playing) paint();
 });
 let looked = 0;

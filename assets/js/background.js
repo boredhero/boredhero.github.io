@@ -276,6 +276,7 @@ addEventListener("click", (event) => {
   if (!play) { setBare(!root.classList.contains("bare")); return; } // nothing to pick here: a tap clears the view, another brings the page back
   const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
+  if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY);
   if (result?.picked) add(result, event.clientX, event.clientY);
   // The way into the game: pick something or pet Percy while reading, and the page falls away.
   if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);

@@ -146,7 +146,7 @@ bool fireworks(float az, float el, inout vec4 c) {
       if (along < 0.0 || along > 1.0 || abs(fract(spoke) - 0.5) > wide) continue;
       float fade = smoothstep(2.6, 0.9, t) * (1.0 - 0.75 * along);
       if (fade < 0.06) continue;
-      vec3 hue = uHoliday > 4.5 ? mix(vec3(1.0, 0.8, 0.36), vec3(0.94, 0.94, 1.0), step(0.55, tint)) : tint < 0.36 ? vec3(1.0, 0.34, 0.34) : tint < 0.68 ? vec3(0.45, 0.6, 1.0) : vec3(1.0, 0.96, 0.9);
+      vec3 hue = uHoliday > 5.5 ? 0.62 + 0.38 * cos(6.28318 * (tint + vec3(0.0, 0.33, 0.67))) : uHoliday > 4.5 ? mix(vec3(1.0, 0.8, 0.36), vec3(0.94, 0.94, 1.0), step(0.55, tint)) : tint < 0.36 ? vec3(1.0, 0.34, 0.34) : tint < 0.68 ? vec3(0.45, 0.6, 1.0) : vec3(1.0, 0.96, 0.9);
       if (ring == 1) hue = uHoliday > 4.5 ? vec3(1.0, 0.62, 0.72) : vec3(1.0, 0.95, 0.86);
       c = vec4(fade, along < 0.18 ? LIGHT : STROKE, 0.12 * fade, fract(a * 2.0));
       dye = vec4(mix(hue, vec3(1.0, 0.98, 0.9), 0.6 * exp(-3.0 * t)), 1.0);

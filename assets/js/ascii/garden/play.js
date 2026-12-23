@@ -82,7 +82,7 @@ export function walk(roam, [right, forward, spin], step, hurry) {
 const grown = new Map();
 let grownFor = -1;
 function growth(plant) {
-  if (plant.crop.holiday) return plant.crop.holiday === holiday(chosen) ? GREENHOUSE : NOTHING;
+  if (plant.crop.holiday) return [plant.crop.holiday].flat().includes(holiday(chosen)) ? GREENHOUSE : NOTHING;
   if (plant.inside) return GREENHOUSE;
   const m = month();
   if (Math.abs(m - grownFor) > 0.01) { grown.clear(); grownFor = m; }
@@ -164,5 +164,5 @@ export function press(found) {
   if (pick) plant.picked[slot(hit)] = seconds();
   fill(plant, hit.id);
   dirty.add(hit.id);
-  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true };
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : plant.name === "cake" ? { wished: true } : { shaken: true };
 }

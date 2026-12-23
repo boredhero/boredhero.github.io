@@ -415,6 +415,45 @@ void yearSign(vec2 q, float h, float seed, float pad, inout Ink ink) {
   } else if (tube < thick + 0.07 && board < -line * 1.2) { float halo = smoothstep(0.07, 0.0, tube - thick); ink.rgb = mix(ink.rgb, vec3(0.9, 0.6, 0.4), 0.5 * halo); ink.c.z = 0.1 * halo; }
 }
 
+// HAPPY BIRTHDAY in bulbs, seven rows of dots to a letter
+const int HAPPY[35] = int[35](17, 17, 17, 31, 17, 17, 17, 14, 17, 17, 31, 17, 17, 17, 15, 17, 17, 15, 1, 1, 1, 15, 17, 17, 15, 1, 1, 1, 17, 17, 10, 4, 4, 4, 4);
+const int BIRTHDAY[56] = int[56](15, 17, 17, 15, 17, 17, 15, 31, 4, 4, 4, 4, 4, 31, 15, 17, 17, 15, 5, 9, 17, 31, 4, 4, 4, 4, 4, 4, 17, 17, 17, 31, 17, 17, 17, 15, 17, 17, 17, 17, 17, 15, 14, 17, 17, 31, 17, 17, 17, 17, 17, 10, 4, 4, 4, 4);
+void banner(vec2 q, float h, float pad, inout Ink ink) {
+  float d = boxed(q, vec2(0.0, h * 0.5), vec2(1.72, h * 0.5));
+  if (d > 0.0) return;
+  ink.c = vec4(d > -max(0.03, pad) ? 0.8 : 0.16, WOOD, 0.0, 0.0);
+  ink.rgb = d > -max(0.03, pad) ? vec3(1.0, 0.8, 0.44) : vec3(0.42, 0.28, 0.5);
+  bool upper = q.y > h * 0.5;
+  float letters = upper ? 5.0 : 8.0, dotted = 0.066;
+  vec2 at = vec2(q.x / dotted + letters * 3.0 - 0.5, (upper ? h - 0.08 - q.y : h * 0.5 - 0.02 - q.y) / dotted);
+  int n = int(floor(at.x / 6.0)), col = int(floor(at.x)) - n * 6, line = int(floor(at.y));
+  if (at.x < 0.0 || n >= int(letters) || col > 4 || at.y < 0.0 || line > 6) return;
+  if ((((upper ? HAPPY[n * 7 + line] : BIRTHDAY[n * 7 + line]) >> col) & 1) == 0) return;
+  if (length(fract(at) - 0.5) > max(0.5, pad / dotted * 1.2)) return;
+  ink.c = vec4(0.92 + 0.08 * sin(uTime * 1.4 + float(n) * 0.9), LIGHT, 0.2, 0.0);
+  ink.rgb = festive(float(n) + (upper ? 0.0 : 2.0));
+}
+// A birthday cake on a little table: two tiers, dripping icing and candles
+void cake(vec2 q, float pad, inout Ink ink) {
+  put(min(boxed(vec2(abs(q.x), q.y), vec2(0.26, 0.14), vec2(0.022, 0.14)), 9.0), 0.02, vec3(0.8, 0.56, 0.42), 0.6, WOOD, 0.0, ink);
+  float hem = 0.21 + 0.025 * cos(q.x * 42.0);
+  put(max(abs(q.x) - 0.37, max(hem - q.y, q.y - 0.31)), 0.02, vec3(1.0, 0.95, 0.98), 0.8, SKIN, 0.0, ink); // cloth
+  for (int tier = 0; tier < 2; tier++) {
+    float t = float(tier), base = 0.31 + 0.2 * t, half_ = 0.27 - 0.1 * t, top_ = base + 0.2, x = q.x / half_;
+    float d = max(abs(q.x) - half_, max(base - q.y, q.y - top_));
+    put(d, 0.03, tier == 0 ? vec3(1.0, 0.66, 0.78) : vec3(0.72, 0.84, 1.0), 0.8 - 0.25 * x * x, SKIN, 0.0, ink);
+    float drip = top_ - 0.045 - 0.03 * (0.5 + 0.5 * cos(x * 13.0 + t * 2.0)) - 0.012 * cos(x * 29.0);
+    if (d < 0.0 && q.y > drip) { ink.c = vec4(0.98 - 0.2 * x * x, SKIN, 0.0, 0.0); ink.rgb = vec3(1.0, 0.98, 0.94); }
+    vec2 bead = vec2((fract(x * 3.5) - 0.5) / 3.5 * half_, q.y - base - 0.035);
+    if (d < 0.0 && length(bead) < max(0.017, pad * 0.7)) { ink.c = vec4(1.0, SKIN, 0.0, 0.0); ink.rgb = festive(floor(x * 3.5) + 4.0 + t); }
+  }
+  for (int i = 0; i < 5; i++) {
+    float f = float(i), x = (f - 2.0) * 0.064, sway = 0.004 * sin(uTime * 2.1 + f * 1.7);
+    put(boxed(q, vec2(x, 0.765), vec2(max(0.009, pad * 0.6), 0.055)), 0.004, mix(vec3(1.0), festive(f), striped(q.y * 34.0, 0.015, pad)), 0.95, SKIN, 0.0, ink);
+    vec2 fl = (q - vec2(x + sway, 0.853)) / vec2(max(0.013, pad * 0.7), 0.032 + 0.003 * sin(uTime * 3.0 + f * 2.3));
+    shines(length(vec2(fl.x * (1.0 + 0.6 * max(fl.y, 0.0)), fl.y)) - 1.0, mix(vec3(1.0, 0.95, 0.7), vec3(1.0, 0.62, 0.22), smoothstep(0.2, 1.0, length(fl))), 1.0, 0.3, ink);
+  }
+}
 void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout Ink ink) {
   if (kind == 100) jackOLantern(q, h, seed, pad, ink);
   else if (kind == 101) ghost(q, seed, pad, ink);
@@ -430,6 +469,8 @@ void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout In
   else if (kind == 111) balloons(q, h, seed, pad, tone, ink);
   else if (kind == 112) sparkler(q, h, seed, pad, ink);
   else if (kind == 113) yearSign(q, h, seed, pad, ink);
+  else if (kind == 114) cake(q, pad, ink);
+  else if (kind == 115) banner(q, h, pad, ink);
 }
 
 // ---- Percy's hats ----
@@ -477,7 +518,7 @@ void hat(vec2 q, int day, bool front, float pad, inout Cat cat) {
       cat.rgb = mix(cat.rgb, vec3(1.0), star); cat.lum += 0.4 * star;
     }
     sew(oval(q, vec2(0.0, 0.088 + 0.5 * q.x * q.x), vec2(0.142, max(0.0175, pad * 0.9))), 0.01, FLAG_BLUE, 1.0, SKIN, cat);
-  } else if (day == 5) { // a party hat
+  } else { // a party hat
     vec2 p = vec2(q.x + 0.12 * (q.y - 0.08), q.y);
     float s = (q.y - 0.078) / 0.215, cone = max(abs(p.x) - 0.083 * (1.0 - s), max(0.078 - q.y + 1.4 * p.x * p.x - 0.008, q.y - 0.3));
     float gold = striped((q.y + p.x * 0.55) / 0.075, 0.037, pad);

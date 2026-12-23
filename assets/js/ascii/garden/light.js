@@ -62,6 +62,7 @@ vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
   if (day == 2) return n == 0 ? vec3(1.0, 0.3, 0.28) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.95, 0.45) : vec3(0.42, 0.62, 1.0);
   if (day == 3) return n == 0 ? vec3(1.0, 0.66, 0.8) : n == 1 ? vec3(0.66, 0.95, 0.76) : n == 2 ? vec3(1.0, 0.92, 0.6) : vec3(0.76, 0.7, 1.0);
   if (day == 4) return n == 0 ? vec3(1.0, 0.32, 0.32) : n == 2 ? vec3(0.4, 0.55, 1.0) : vec3(1.0, 0.97, 0.94);
+  if (day == 6) return n == 0 ? vec3(1.0, 0.45, 0.7) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.8, 1.0) : vec3(0.7, 0.5, 1.0);
   return n % 2 == 0 ? vec3(1.0, 0.8, 0.36) : vec3(1.0, 0.96, 0.9);
 }
 // What a bulb casts. Coloured ones are deepened, or neighbours would blend back to white, at the same strength

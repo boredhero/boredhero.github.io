@@ -1,8 +1,8 @@
 // Holidays: which one it is, and the decorations that come out for it.
 import { DOOR, FENCE, GLASS } from "./plan.js";
 
-export const HALLOWEEN = 1, CHRISTMAS = 2, EASTER = 3, FOURTH = 4, NEW_YEAR = 5;
-const NAMES = ["none", "halloween", "christmas", "easter", "fourth", "newyear"];
+export const HALLOWEEN = 1, CHRISTMAS = 2, EASTER = 3, FOURTH = 4, NEW_YEAR = 5, BIRTHDAY = 6;
+const NAMES = ["none", "halloween", "christmas", "easter", "fourth", "newyear", "birthday"];
 const BY_MONTH = { 0: NEW_YEAR, 3: EASTER, 6: FOURTH, 9: HALLOWEEN, 11: CHRISTMAS };
 
 function easterSunday(year) { // the anonymous Gregorian method
@@ -15,6 +15,7 @@ function easterSunday(year) { // the anonymous Gregorian method
 export function onDate(date) {
   const day = (date.getMonth() + 1) * 100 + date.getDate();
   if (day >= 1231 || day <= 101) return NEW_YEAR;
+  if (day === 124) return BIRTHDAY;
   if (day >= 1201) return CHRISTMAS;
   if (day >= 1017 && day <= 1101) return HALLOWEEN;
   if (day >= 701 && day <= 705) return FOURTH;
@@ -38,8 +39,10 @@ export const DECOR = {
   bunny: { holiday: EASTER, shape: 108, tall: 0.55, wide: 0.32 },
   flag: { holiday: FOURTH, shape: 109, tall: 0.75, wide: 0.36 },
   pinwheel: { holiday: FOURTH, shape: 110, tall: 0.7, wide: 0.24 },
-  balloons: { holiday: NEW_YEAR, shape: 111, tall: 1.9, wide: 0.55, colors: ["#ffd878", "#e8e4f4", "#f4b8a0"] },
-  sparkler: { holiday: NEW_YEAR, shape: 112, tall: 0.6, wide: 0.24 },
+  balloons: { holiday: [NEW_YEAR, BIRTHDAY], shape: 111, tall: 1.9, wide: 0.55, colors: ["#ffd878", "#e8e4f4", "#f4b8a0"] },
+  sparkler: { holiday: [NEW_YEAR, BIRTHDAY], shape: 112, tall: 0.6, wide: 0.24 },
+  cake: { holiday: BIRTHDAY, shape: 114, tall: 0.92, wide: 0.42 },
+  banner: { holiday: BIRTHDAY, shape: 115, tall: 1.16, wide: 1.55 },
   year: { holiday: NEW_YEAR, shape: 113, tall: 0.86, wide: 1.1 }, // its seed is the year itself
 };
 
@@ -64,6 +67,8 @@ for (const side of [-1, 1]) { // either side of the greenhouse and cottage doors
   for (const [z, x] of [[GLASS.from - 0.75, DOOR + 0.75], [FENCE.to + 0.2, 1.5]]) for (const name of ["tree", "jack", "balloons", "basket"]) put(name, side * x, z);
 }
 [2.3, 4.6, 7.1, 9.4, 11.8, 14, 34.6, 37, 39.6, 41.8, 44.4, 46.6].forEach((z, i) => put("jack", i % 2 ? 1.06 : -1.06, z, 0.34)); // on the bed rims, all along the path
+for (const [x, z] of [[1.38, 5.62], [-1.75, 1.05], [-1.7, 15.5], [1.38, 38.02]]) put("cake", x, z);
+put("banner", 0, GLASS.from - 0.1, 2.4);
 put("wreath", 0, FENCE.to + 0.95, 1.3);
 const next = new Date(Date.now() + 200 * 864e5).getFullYear(); // from mid-June on, the year to come
 put("year", 0, GLASS.from - 0.1, 2.45, next);
@@ -77,5 +82,5 @@ for (let i = 0; i < 46; i++) {
 }
 export const decorations = places.map(({ name, x, z, y, seed }, i) => {
   const crop = DECOR[name], own = seed ?? (i * 0.569840) % 1;
-  return { crop, name, x, z, y, inside: false, seed: own, scale: seed || name === "wreath" ? 1 : 0.92 + 0.2 * ((i * 0.381966) % 1), color: crop.colors?.[i % crop.colors.length] ?? "#ffffff", leaf: "#ffffff", slots: name === "egg" ? [[0, 0, 0, 0]] : [], picked: [], shaken: -99 };
+  return { crop, name, x, z, y, inside: false, seed: own, scale: seed || name === "wreath" || name === "banner" ? 1 : 0.92 + 0.2 * ((i * 0.381966) % 1), color: crop.colors?.[i % crop.colors.length] ?? "#ffffff", leaf: "#ffffff", slots: name === "egg" ? [[0, 0, 0, 0]] : [], picked: [], shaken: -99 };
 });

@@ -21,7 +21,8 @@ Then open <http://localhost:8000>.
 scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing
 things (plants, Percy the cat) in a scene with depth sorting and exact click detection. Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
-and `?debug` (shows the frame rate). The garden's beds and crops are in `assets/js/ascii/garden/`.
+`?holiday=halloween|christmas|easter|fourth|newyear` and `?debug` (shows the frame rate). The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
+When releasing, raise the `?v=` numbers in `index.html` so browsers do not mix old and new files.
 
 ## Credits
 

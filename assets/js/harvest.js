@@ -1,6 +1,8 @@
 // The garden's scoreboard: what has been picked since this tab was opened.
-import { CROPS } from "./ascii/garden/crops.js";
+import { CROPS as GROWN } from "./ascii/garden/crops.js";
+import { DECOR } from "./ascii/garden/holidays.js";
 
+const CROPS = { ...GROWN, egg: DECOR.egg };
 const KEY = "harvest";
 const board = document.querySelector("#harvest");
 const list = board.querySelector("ul");

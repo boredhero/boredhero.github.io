@@ -79,6 +79,7 @@ void whiskers(vec2 q, float size, float pad, inout Cat cat) {
     else cat = Cat(0.75, STROKE, sign(q.x) * (f * 0.1 - 0.1) + 1.0, CREAM, true);
   }
 }
+void hat(vec2 q, int day, bool front, float pad, inout Cat cat); // drawn in decor.js
 // state: which way he faces (1 or -1), blink, stride, purr
 Cat percy(vec2 q, int pose, vec4 state, float pad) {
   Cat cat = Cat(0.0, 0.0, 0.0, vec3(0), false);
@@ -94,7 +95,7 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     leg(q, vec2(-0.047, 0.17), vec2(-0.05, 0.024), 0.035, pad, cat);
     leg(q, vec2(0.047, 0.17), vec2(0.05, 0.024), 0.035, pad, cat);
     vec2 h = q - vec2(purr * 0.02 * sin(uTime * 2.2), 0.405 + breath);
-    face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat);
+    face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat); hat(h / 1.0, int(uHoliday + 0.5), true, pad / 1.0, cat);
   } else if (pose == 1) {
     tail(q, vec2(-0.27, 0.06), vec2(-0.42, 0.01), vec2(-0.47, 0.06 + lazy), pad, cat);
     lay(oval(q, vec2(-0.07, 0.132), vec2(0.24, 0.134 + breath)), tabby(stripe, 0.9, pad, 0.05), 0.8, 0.1, cat);
@@ -105,11 +106,11 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     leg(q, vec2(0.13, 0.075), vec2(0.36, 0.045), 0.031, pad, cat);
     leg(q, vec2(0.11, 0.045), vec2(0.32, 0.02), 0.032, pad, cat);
     vec2 h = q - vec2(0.155 + purr * 0.02 * sin(uTime * 2.2), 0.315 + breath);
-    face(h, 0.98, blink, true, pad, cat); whiskers(h, 0.98, pad, cat);
+    face(h, 0.98, blink, true, pad, cat); whiskers(h, 0.98, pad, cat); hat(h / 0.98, int(uHoliday + 0.5), true, pad / 0.98, cat);
   } else if (pose == 2) {
     lay(oval(q, vec2(0.0, 0.122), vec2(0.24, 0.128 + breath * 1.6)), tabby(sin(atan(q.y - 0.05, q.x) * 17.0), 0.9, pad, 0.05), 0.82, 0.1 - q.x * 0.6, cat);
     vec2 h = q - vec2(0.105, 0.105 + breath);
-    face(h, 0.86, 1.0, true, pad, cat);
+    face(h, 0.86, 1.0, true, pad, cat); hat(h / 0.86, int(uHoliday + 0.5), true, pad / 0.86, cat);
     tail(q, vec2(-0.2, 0.05), vec2(-0.02, -0.012), vec2(0.17, 0.05), pad, cat);
   } else if (pose == 3) {
     float s = step_ * 6.2832;
@@ -121,12 +122,12 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
       if (i == 0) { cat.lum *= 0.6; lay(limb(q, vec2(-0.12, 0.23), vec2(0.12, 0.238), 0.128), tabby(stripe, 0.95, pad, 0.05), 0.84, 0.05, cat); }
     }
     vec2 h = q - vec2(0.235, 0.345 + 0.008 * sin(s * 2.0));
-    face(h, 0.95, blink, true, pad, cat); whiskers(h, 0.95, pad, cat);
+    face(h, 0.95, blink, true, pad, cat); whiskers(h, 0.95, pad, cat); hat(h / 0.95, int(uHoliday + 0.5), true, pad / 0.95, cat);
   } else {
     bool away = pose == 4;
     float s = step_ * 6.2832, sway = 0.012 * sin(s);
     if (!away) tail(q, vec2(0.02, 0.33), vec2(0.07, 0.47), vec2(0.1 + lazy, 0.6), pad, cat);
-    if (away) face(q - vec2(-sway, 0.4), 0.95, 0.0, false, pad, cat);
+    if (away) { vec2 h = q - vec2(-sway, 0.4); face(h, 0.95, 0.0, false, pad, cat); hat(h / 0.95, int(uHoliday + 0.5), false, pad / 0.95, cat); }
     leg(q, vec2(-0.07, 0.15), vec2(-0.066, 0.022 + 0.04 * max(0.0, sin(s))), 0.036, pad, cat);
     leg(q, vec2(0.07, 0.15), vec2(0.066, 0.022 + 0.04 * max(0.0, -sin(s))), 0.036, pad, cat);
     lay(oval(q, vec2(sway, 0.235), vec2(0.17, 0.155)), tabby(sin(abs(q.x - sway) * 66.0), 0.9, pad, 0.045), 0.84, 0.5 - q.x, cat);
@@ -134,7 +135,7 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     else {
       bib(q, vec2(sway, 0.25), vec2(0.092, 0.11), cat);
       vec2 h = q - vec2(sway * 0.5, 0.385);
-      face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat);
+      face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat); hat(h / 1.0, int(uHoliday + 0.5), true, pad / 1.0, cat);
     }
   }
   return cat;

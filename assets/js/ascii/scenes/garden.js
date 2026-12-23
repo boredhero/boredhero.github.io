@@ -4,8 +4,8 @@ import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
-import { LIGHT_IN_SCENE, Light } from "../garden/light.js";
-import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, uniforms, walk } from "../garden/play.js";
+import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
+import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
 export default {
   id: "garden",
@@ -15,7 +15,8 @@ export default {
   mist: 0.13,
   uniforms: (state, view) => ({ ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
-  light: (renderer) => new Light(renderer, sizes()),
+  shaders: LIGHT_SHADERS,
+  light: (renderer) => new Light(renderer, sizes(), today()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
@@ -121,6 +122,56 @@ vec2 heaped(float az, float el) {
   }
   return best.xy;
 }
+// Fireworks over the garden, a new one every second or so. az, el: where we look
+bool fireworks(float az, float el, inout vec4 c) {
+  for (int i = 0; i < 5; i++) {
+    float f = float(i), beat = uTime / 5.5 + f * 0.2, n = floor(beat), t = fract(beat) * 5.5;
+    vec2 id = vec2(n, f * 7.0), at = vec2((hash(id + 1.0) - 0.5) * 1.5, 0.23 + 0.12 * hash(id + 5.0));
+    float size = 0.085 + 0.05 * hash(id + 9.0), tint = hash(id + 13.0);
+    vec2 d = vec2(az, el) - at;
+    if (abs(d.x) > size * 1.3) continue;
+    if (t < 0.9) { // on its way up
+      float tip = mix(0.0, at.y, 1.0 - (1.0 - t / 0.9) * (1.0 - t / 0.9)), tail = (tip - el) / 0.05;
+      if (tail > 0.0 && tail < 1.0 && abs(d.x) < cellHeight() / FOCAL * 0.45) { c = vec4(0.9 * (1.0 - tail), STROKE, 0.0, 0.5); dye = vec4(1.0, 0.86, 0.6, 1.0); return true; }
+      continue;
+    }
+    t -= 0.9;
+    if (t > 2.6) continue;
+    d.y += 0.012 * t * t; // sinking
+    float r = length(d) / size, reach = 1.0 - exp(-2.6 * t), a = atan(d.y, d.x) / 6.28318 + 0.5, many = 14.0 + floor(8.0 * tint);
+    if (r > reach * 1.05) continue;
+    for (int ring = 0; ring < 2; ring++) { // an outer burst and a smaller one within
+      float g = float(ring), spoke = a * many + g * 0.5, s = hash(vec2(floor(spoke), g) + id), out_ = reach * (ring == 0 ? 0.82 + 0.18 * s : 0.48 + 0.1 * s);
+      float along = (out_ - r) / (0.16 + 0.4 * exp(-1.6 * t)), wide = max(0.11, cellHeight() / FOCAL * 0.4 / size / max(r, 0.05) * many / 6.28318);
+      if (along < 0.0 || along > 1.0 || abs(fract(spoke) - 0.5) > wide) continue;
+      float fade = smoothstep(2.6, 0.9, t) * (1.0 - 0.75 * along);
+      if (fade < 0.06) continue;
+      vec3 hue = uHoliday > 4.5 ? mix(vec3(1.0, 0.8, 0.36), vec3(0.94, 0.94, 1.0), step(0.55, tint)) : tint < 0.36 ? vec3(1.0, 0.34, 0.34) : tint < 0.68 ? vec3(0.45, 0.6, 1.0) : vec3(1.0, 0.96, 0.9);
+      if (ring == 1) hue = uHoliday > 4.5 ? vec3(1.0, 0.62, 0.72) : vec3(1.0, 0.95, 0.86);
+      c = vec4(fade, along < 0.18 ? LIGHT : STROKE, 0.12 * fade, fract(a * 2.0));
+      dye = vec4(mix(hue, vec3(1.0, 0.98, 0.9), 0.6 * exp(-3.0 * t)), 1.0);
+      return true;
+    }
+  }
+  return false;
+}
+// Bats, flapping across the sky
+bool bats(float az, float el, inout vec4 c) {
+  for (int i = 0; i < 6; i++) {
+    float f = float(i), way_ = mod(f, 2.0) * 2.0 - 1.0, size = 0.02 + 0.012 * hash(vec2(f, 3.0));
+    vec2 at = vec2(way_ * (mod(uTime * (0.035 + 0.02 * hash(vec2(f, 5.0))) + f * 0.71, 2.6) - 1.3), 0.23 + 0.17 * hash(vec2(f, 7.0)) + 0.02 * sin(uTime * 0.9 + f * 2.0));
+    vec2 d = (vec2(az, el) - at) / size;
+    float x = abs(d.x);
+    if (x > 2.0 || abs(d.y) > 1.6) continue;
+    float flap = sin(uTime * 7.0 + f * 1.9), top = 0.35 * sin(min(x, 1.9) * 1.65) * (0.7 + 0.5 * flap) + flap * 0.28 * x, under = top - 0.62 * (1.0 - x * 0.45) + 0.2 * abs(sin(x * 4.7));
+    bool body = length(d / vec2(0.26, 0.5)) < 1.0 || x > 0.06 && x < 0.24 && d.y > 0.0 && d.y < 0.72 - 1.3 * abs(x - 0.15);
+    if (!body && (d.y > top || d.y < under)) continue;
+    c = vec4(0.5, SOLID, 0.0, 0.0);
+    dye = vec4(mix(vec3(0.5, 0.36, 0.72), vec3(0.16, 0.1, 0.22), 1.0 - uSky.w), 0.95);
+    return true;
+  }
+  return false;
+}
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
@@ -146,6 +197,9 @@ vec4 beyond(vec3 rd) {
   float puff = smoothstep(0.5, 0.85, drift), high = smoothstep(0.1, 0.6, el);
   vec4 c = vec4(0);
   float day = 1.0 - uSky.w;
+  int today = int(uHoliday + 0.5);
+  if (today == 1 && bats(az, el, c)) return c;
+  if (today > 3 && day < 0.6 && fireworks(az, el, c)) return c;
   vec2 heap = day > 0.05 ? heaped(az, el) : vec2(0);
   if (heap.x * day < 0.4 && sunOrMoon(rd, day > 0.5 ? 0.0 : puff, c)) return c;
   float bright = dot(uSky.xyz, vec3(0.42, 0.76, 0.42)); // black at night, blue by day, warm at dawn and dusk
@@ -220,7 +274,11 @@ vec4 scene(vec2 p) {
       float pad = cell * deep * 2.0, size = in_ ? 0.1 : 0.05;
       float k = in_ ? max(abs(d.x) / 0.36, abs(d.y) / max(0.032, pad * 0.5)) : length(d) / max(size, pad * 0.6);
       if (in_ && deep < best && abs(d.x) < 0.4 && d.y > 0.0 && d.y < 0.1 && k >= 1.0) { best = deep; c = vec4(0.5, SOLID, 0.2, 0.0); paint(vec3(0.8, 0.72, 0.76), 0.8); own = true; }
-      if (k < 1.0 && deep < best) { best = deep; c = vec4(1.0 - 0.25 * k, LIGHT, 0.85, 0.0); paint(vec3(1.0, 0.86, 0.66), 0.5); own = true; }
+      if (k < 1.0 && deep < best) {
+        vec3 bulb = bulbColor(z, j == 0 ? -1.0 : 1.0);
+        float twinkle = uHoliday > 0.5 && !in_ ? 0.88 + 0.12 * sin(uTime * 1.3 + z * 5.0 + float(j) * 2.0) : 1.0;
+        best = deep; c = vec4((1.0 - 0.25 * k) * twinkle, LIGHT, uHoliday > 0.5 && !in_ ? 0.3 : 0.85, 0.0); paint(bulb, uHoliday > 0.5 && !in_ ? 0.95 : 0.5); own = true;
+      }
       lamp += 0.012 / (0.02 + dot(d, d) * 9.0) * (in_ ? 0.4 : 1.0) / (1.0 + deep * 0.1);
     }
   }

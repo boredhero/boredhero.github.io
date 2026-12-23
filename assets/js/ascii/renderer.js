@@ -1,9 +1,10 @@
 // Draws a scene at one sample per character, then draws the characters.
-import { Cards } from "./cards.js";
+import { Cards, cardShaders } from "./cards.js";
 import { VERTEX, TEXT, GLYPHS, sceneShader } from "./shaders.js";
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
+const pause = () => new Promise((r) => setTimeout(r, 25));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const mixColor = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const paletteOf = (scene) =>
@@ -19,11 +20,13 @@ export class Renderer {
     const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
+    this.parallel = gl.getExtension("KHR_parallel_shader_compile");
+    this.built = new Map();
+    this.text = undefined;
     this.programs = new Map();
     this.textures = {};
     this.atlasKey = "";
     this.sizeKey = "";
-    this.text = this.program(TEXT);
     this.mix = 1;
     this.vao = gl.createVertexArray();
     gl.bindVertexArray(this.vao);
@@ -31,26 +34,56 @@ export class Renderer {
     this.lights = new Map();
   }
 
-  program(fragment, vertex = VERTEX) {
-    const gl = this.gl;
-    const p = gl.createProgram();
-    const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
-      const shader = gl.createShader(type);
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      gl.attachShader(p, shader);
-      return shader;
-    });
-    gl.linkProgram(p);
+  // Compiling can take seconds the first time. compile() only starts it, and the driver carries on
+  // in the background; program() needs the result, so it waits if it is not done.
+  compile(fragment, vertex = VERTEX) {
+    const gl = this.gl, key = vertex + fragment;
+    if (!this.built.has(key)) {
+      const p = gl.createProgram();
+      const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        gl.attachShader(p, shader);
+        return shader;
+      });
+      gl.linkProgram(p);
+      this.built.set(key, { p, shaders });
+    }
+    return this.built.get(key);
+  }
+  program(fragment, vertex) {
+    const gl = this.gl, made = this.compile(fragment, vertex), { p, shaders } = made;
+    if (made.at) return made;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       throw new Error([gl.getProgramInfoLog(p), ...shaders.map((s) => gl.getShaderInfoLog(s))].join("\n"));
     }
-    const at = {};
+    made.at = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
-      at[name] = gl.getUniformLocation(p, name);
+      made.at[name] = gl.getUniformLocation(p, name);
     }
-    return { p, at };
+    return made;
+  }
+  // Resolves once everything a scene needs has been compiled, without holding up the page
+  async ready(scene) {
+    const gl = this.gl, families = scene.cards?.present() || [];
+    const sources = [[TEXT], [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...families.map((f) => cardShaders(scene, f))];
+    const fresh = sources.filter(([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at);
+    if (!fresh.length) return;
+    const programs = fresh.map((s) => this.compile(...s).p);
+    if (this.parallel) while (!gl.isContextLost() && !programs.every((p) => gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) await pause();
+    await this.settled();
+    if (gl.isContextLost()) return;
+    for (const s of fresh) this.program(...s);
+    if (families.length) { this.cardsOf(scene).warm(families); await this.settled(); }
+  }
+  // Waits for the graphics card to catch up. Asking it anything else directly would freeze the page until it had.
+  async settled() {
+    const gl = this.gl, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await pause();
+    gl.deleteSync(sync);
   }
 
   sceneProgram(scene) {
@@ -229,7 +262,7 @@ export class Renderer {
     this.lightOf(this.scene)?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const text = this.text;
+    const text = (this.text ||= this.program(TEXT));
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, before.t);
     gl.activeTexture(gl.TEXTURE2);

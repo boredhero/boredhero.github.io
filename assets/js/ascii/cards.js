@@ -6,11 +6,15 @@
 //   data: { array, width, height }   floats, one row per card, kept on the GPU
 //   art: GLSL defining  void place(int id, vec2 corner, out vec3 world, out vec2 q)   (vertex)
 //        and            bool draw(vec2 q, float pad, out vec4 ink, out vec3 rgb, out int part)
+//   families, family(id)             one big program takes seconds to compile, so each family of cards
+//                                    has its own: the art is compiled with FAMILY defined as its number
+//   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 import { MATERIALS, NOISE } from "./shaders.js";
 
 const NEAR = 0.3; // metres
-const HEAD = `#version 300 es
+const head = (family) => `#version 300 es
+#define FAMILY ${family}
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -21,8 +25,8 @@ uniform vec2 uCell, uCenter, uGrid;
 uniform vec3 uEye, uTarget;
 uniform float uScale, uTime, uNow, uFocal;
 `;
-const vertex = (scene) => `${HEAD}
-in float aId;
+const vertex = (scene, family) => `${head(family)}
+layout(location = 0) in float aId;
 out vec2 vQ;
 flat out int vId;
 #define SHARED flat out
@@ -37,7 +41,7 @@ void main() {
   vec2 p = vec2(dot(v, r), dot(v, cross(f, r))) * uFocal;
   gl_Position = vec4((p * uScale + uCenter * deep) / (uCell * uGrid) * 2.0 - deep, deep - ${(2 * NEAR).toFixed(2)}, deep);
 }`;
-const fragment = (scene) => `${HEAD}
+const fragment = (scene, family) => `${head(family)}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
@@ -54,6 +58,7 @@ void main() {
   outDye = vec4(rgb, 1.0);
   outWho = vec4(float(vId & 255), float(vId >> 8), float(part), 255.0) / 255.0;
 }`;
+export const cardShaders = (scene, family) => [fragment(scene, family), vertex(scene, family)];
 // For the scene pass: the distance along ray rd to the card in this character, or a very large number.
 export const CARDS_IN_SCENE = `
 uniform highp sampler2D uCardInk, uCardDye, uCardDepth;
@@ -69,7 +74,8 @@ export class Cards {
     const { gl } = renderer;
     this.renderer = renderer;
     this.scene = scene;
-    this.program = renderer.program(fragment(scene), vertex(scene));
+    this.programs = []; // by family
+    this.batches = Array.from({ length: scene.cards.families }, () => []);
     const { data } = scene.cards;
     this.table = renderer.texture();
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, data.width, data.height);
@@ -80,10 +86,8 @@ export class Cards {
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, this.ids.byteLength, gl.DYNAMIC_DRAW);
-    const at = gl.getAttribLocation(this.program.p, "aId");
-    gl.enableVertexAttribArray(at);
-    gl.vertexAttribPointer(at, 1, gl.FLOAT, false, 0, 0);
-    gl.vertexAttribDivisor(at, 1);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribDivisor(0, 1);
     gl.bindVertexArray(renderer.vao);
   }
 
@@ -101,40 +105,72 @@ export class Cards {
     this.out = { cols, rows, textures, fb };
   }
 
-  draw(view, camera, uniforms) {
-    const { renderer, program } = this, { gl } = renderer, { at } = program;
+  program(family) { return (this.programs[family] ||= this.renderer.program(...cardShaders(this.scene, family))); }
+  // Draws one of each family, unseen: drivers finish compiling a program on its first use
+  warm(families) {
+    const { gl } = this.renderer;
     this.resize();
-    const { ids, dirty } = this.scene.cards.update(view);
-    gl.activeTexture(gl.TEXTURE3);
-    gl.bindTexture(gl.TEXTURE_2D, this.table);
-    const { array, width } = this.scene.cards.data;
-    for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, width, 1, gl.RGBA, gl.FLOAT, array, row * width * 4);
+    this.begin();
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([0]));
+    gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+    for (const family of families) {
+      gl.useProgram(this.program(family).p);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
+    }
+    this.end();
+  }
+  begin() {
+    const { gl, cols, rows } = this.renderer;
     // Let go of last frame's results before drawing into them again
     for (let i = 8; i < 11; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
-    gl.useProgram(program.p);
-    gl.uniform1i(at.uCards, 3);
-    gl.uniform2f(at.uCell, ...renderer.cell);
-    gl.uniform2f(at.uCenter, ...renderer.center);
-    gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
-    gl.uniform1f(at.uScale, renderer.scale);
-    gl.uniform1f(at.uTime, view.time);
-    gl.uniform1f(at.uNow, performance.now() / 1000);
-    gl.uniform1f(at.uFocal, this.scene.cards.focal);
-    gl.uniform3f(at.uEye, ...camera.eye);
-    gl.uniform3f(at.uTarget, ...camera.target);
-    renderer.setUniforms(program, uniforms);
-    this.ids.set(ids);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, this.table);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.out.fb);
-    gl.viewport(0, 0, renderer.cols, renderer.rows);
+    gl.viewport(0, 0, cols, rows);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, ids.length);
+  }
+  end() {
+    const { gl, vao } = this.renderer;
     gl.disable(gl.DEPTH_TEST);
-    gl.bindVertexArray(renderer.vao);
+    gl.bindVertexArray(vao);
+  }
+
+  draw(view, camera, uniforms) {
+    const { renderer, batches } = this, { gl } = renderer, { data, family, focal, update } = this.scene.cards;
+    this.resize();
+    const { ids, dirty } = update(view);
+    this.begin();
+    for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
+    for (const batch of batches) batch.length = 0;
+    for (const id of ids) batches[family(id)].push(id);
+    let first = 0;
+    for (const batch of batches) { this.ids.set(batch, first); first += batch.length; }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
+    first = 0;
+    batches.forEach((batch, number) => {
+      if (!batch.length) return;
+      const program = this.program(number), { at } = program;
+      gl.useProgram(program.p);
+      gl.uniform1i(at.uCards, 3);
+      gl.uniform2f(at.uCell, ...renderer.cell);
+      gl.uniform2f(at.uCenter, ...renderer.center);
+      gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
+      gl.uniform1f(at.uScale, renderer.scale);
+      gl.uniform1f(at.uTime, view.time);
+      gl.uniform1f(at.uNow, performance.now() / 1000);
+      gl.uniform1f(at.uFocal, focal);
+      gl.uniform3f(at.uEye, ...camera.eye);
+      gl.uniform3f(at.uTarget, ...camera.target);
+      renderer.setUniforms(program, uniforms);
+      gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.length);
+      first += batch.length;
+    });
+    this.end();
     this.answer();
   }
 

@@ -2,7 +2,7 @@
 export const LEVELS = [
   { name: "light", fps: 30, maxDpr: 1, rich: false, cell: [8, 13], smallCell: [7, 11] },
   { name: "medium", fps: 60, maxDpr: 1.5, rich: true, cell: [5.4, 9.4], smallCell: [5, 8.7] },
-  { name: "full", fps: 60, maxDpr: 2, rich: true, cell: [4, 7.33], smallCell: [3.5, 6.5] },
+  { name: "full", fps: 60, maxDpr: 2, rich: true, cell: [3.34, 6], smallCell: [3.3, 6] },
 ];
 const WINDOW = 75;
 

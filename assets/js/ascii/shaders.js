@@ -30,7 +30,9 @@ uniform float uScale, uTime, uScroll, uPointerOn;
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
 uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
-out vec4 outCell;
+layout(location = 0) out vec4 outCell;
+layout(location = 1) out vec4 outDye;
+vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
 const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
 ${NOISE}
 float cellHeight() { return uCell.y / uScale; }
@@ -53,6 +55,7 @@ void main() {
     c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
     c.z = max(c.z, lamp * 0.75 * step(c.y, 3.5));
   }
+  outDye = clamp(dye, 0.0, 1.0);
   outCell = vec4(pow(clamp(c.x, 0.0, 1.0), 0.72), c.y / 8.0, clamp(c.z, 0.0, 1.0), fract(c.w));
 }`;
 
@@ -60,7 +63,7 @@ void main() {
 export const TEXT = `#version 300 es
 precision highp float;
 precision highp int;
-uniform sampler2D uNow, uBefore, uAtlas;
+uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore;
 uniform vec2 uCell, uSize;
 uniform float uPx, uMix, uTime, uMist, uHorizon;
 uniform bool uRich;
@@ -73,12 +76,18 @@ vec4 cellAt(ivec2 i) {
   float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
   return turn < uMix * 1.02 ? texelFetch(uNow, i, 0) : texelFetch(uBefore, i, 0);
 }
+vec4 dyeAt(ivec2 i) {
+  if (uMix >= 1.0) return texelFetch(uDye, i, 0);
+  float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
+  return turn < uMix * 1.02 ? texelFetch(uDye, i, 0) : texelFetch(uDyeBefore, i, 0);
+}
 vec4 soft(vec2 uv, float lod) {
   vec4 now = textureLod(uNow, uv, lod);
   return uMix >= 1.0 ? now : mix(textureLod(uBefore, uv, lod), now, uMix);
 }
-vec3 tint(vec4 c, vec3 lo, vec3 hi) {
-  return mix(mix(lo, hi, c.r), uAccent, c.b) * (0.45 + 0.55 * c.r);
+vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
+  vec3 own = mix(mix(lo, hi, c.r), dye.rgb * (0.4 + 0.6 * c.r), dye.a);
+  return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
 void main() {
   vec2 f = gl_FragCoord.xy;
@@ -107,7 +116,9 @@ void main() {
     if (edge > 0.1) g = floor(hash(vec2(i) + floor(uTime * 9.0)) * STEPS);
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
-    color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi) : tint(c, uSolidLo, uSolidHi));
+    vec4 own = dyeAt(i);
+    color += own.rgb * own.a * c.r * (mat == 4 ? 0.42 : 0.07); // coloured cells get a soft fill
+    color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
@@ -122,7 +133,7 @@ void main() {
       float along = dot(w, dir), reach = uCell.y * (0.36 + 0.34 * hash(z + 2.0));
       float across = abs(dot(w, vec2(-dir.y, dir.x)) - along * along * 0.012 / uPx);
       float ink = smoothstep(0.95 * uPx, 0.25 * uPx, across) * smoothstep(reach, reach * 0.6, abs(along));
-      color = max(color, ink * tint(s, uFlowLo, uFlowHi));
+      if (ink > 0.01) color = max(color, ink * tint(s, uFlowLo, uFlowHi, dyeAt(n)));
     }
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);

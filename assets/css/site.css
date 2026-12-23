@@ -626,6 +626,119 @@ footer p {
   clip-path: polygon(0 0, 33% 0, 33% 100%, 67% 100%, 67% 0, 100% 0, 100% 100%, 0 100%);
 }
 
+/* Playing in the garden */
+.playable body {
+  touch-action: pan-y pinch-zoom; /* sideways swipes look around instead */
+}
+
+.playable body > main {
+  cursor: grab;
+}
+
+.playable .window {
+  cursor: auto;
+}
+
+.looking,
+.looking body,
+.looking body > main {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.can-pick:not(.looking),
+.can-pick:not(.looking) body,
+.can-pick:not(.looking) body > main {
+  cursor: pointer;
+}
+
+main,
+footer {
+  transition: opacity 0.35s, visibility 0.35s;
+}
+
+.bare main,
+.bare footer {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.bare body {
+  user-select: none;
+}
+
+.harvest {
+  position: fixed;
+  z-index: 8;
+  top: calc(var(--bar) + 1rem);
+  left: 1rem;
+  width: 14rem;
+  max-height: calc(100vh - var(--bar) - 2rem);
+  overflow-y: auto;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.harvest[hidden] {
+  display: none;
+}
+
+.harvest .window-title {
+  padding: 0.4rem var(--s2);
+}
+
+.harvest .window-title b {
+  margin-left: auto;
+  color: var(--accent);
+}
+
+.harvest ul {
+  margin: 0;
+  padding: var(--s1) var(--s2);
+  list-style: none;
+}
+
+.harvest li {
+  display: flex;
+  gap: var(--s1);
+  align-items: center;
+  line-height: 1.75;
+}
+
+.harvest li::before {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  content: "";
+  background: var(--crop);
+  border-radius: 50%;
+}
+
+.harvest li b {
+  margin-left: auto;
+}
+
+.picked-note {
+  position: fixed;
+  z-index: 8;
+  padding: 0.2rem 0.6rem;
+  color: var(--ink);
+  background: var(--crop);
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -140%);
+  animation: picked 1.4s ease-out forwards;
+}
+
+@keyframes picked {
+  70% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -330%); }
+}
+
 @media (max-width: 1000px) {
   .bar-links {
     display: none;
@@ -739,14 +852,21 @@ footer p {
     scroll-behavior: auto;
   }
 
-  #ascii {
+  #ascii,
+  main,
+  footer {
     transition: none;
+  }
+
+  .picked-note {
+    animation-name: none;
   }
 }
 
 @media print {
   #ascii,
   .bar,
+  .harvest,
   .scene-controls {
     display: none;
   }

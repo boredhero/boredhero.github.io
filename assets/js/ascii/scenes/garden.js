@@ -1,38 +1,245 @@
-// A vegetable garden at night: corn, staked tomatoes, peppers, a cucumber
-// A-frame and herbs in raised beds, under one warm grow light.
-import { orbit } from "../path.js";
+// A kitchen garden at night. Scrolling walks the path between the beds and through
+// a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
+import { BED, BEDS, GLASS, WALK } from "../garden/plan.js";
+import { COLUMNS, FOCAL, camera, find, pack, press, seasons } from "../garden/play.js";
 
-const FOCAL = 3.3;
+const LIMIT = { light: 40, medium: 76, full: 110 };
 
 export default {
   id: "garden",
   name: "Garden",
-  colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffd0a0" },
-  camera: orbit({ center: [0.15, 0.2], aim: 1.35, radius: 9.6, height: 2.1, lift: 0.3, focal: FOCAL }),
-  mist: 0.2,
+  colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
+  camera,
+  mist: 0.13,
+  uniforms: () => ({ uSeason: seasons() }),
+  table: (state, level) => pack(state, LIMIT[level.name]),
+  play: { find, press, focal: FOCAL, widest: 1.3, walk: WALK.to - WALK.from },
   body: `
-const float FOCAL = ${FOCAL.toFixed(2)};
-const vec3 LAMP = vec3(0.0, 2.72, 0.1);
-vec3 eye; vec2 side, toward; // horizontal screen axis, and the direction to the camera
+const float FOCAL = ${FOCAL.toFixed(3)};
+const int BEDS = ${BEDS.length}, COLUMNS = ${COLUMNS};
+const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
+const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
+const float EAVES = 2.35, RIDGE = 4.0;
+uniform highp sampler2D uTable;
+uniform int uCount;
+uniform vec4 uSeason; // spring, summer, autumn, winter
+vec3 eye; float turn; // turn: the way the view faces, for leaves
 
-// x, z, height, kind: 0 corn, 1 tomato, 2 pepper, 3 basil, 4 chives, 5 rosemary (+10 = in a pot)
-const int PLANTS = 27;
-const vec4 PLANT[PLANTS] = vec4[PLANTS](
-  vec4(-3.7, 2.0, 2.45, 0.0), vec4(-2.95, 2.65, 2.7, 0.0), vec4(-2.35, 1.95, 2.3, 0.0), vec4(-3.4, 3.1, 2.5, 0.0),
-  vec4(2.3, 2.7, 2.55, 0.0), vec4(3.0, 2.1, 2.35, 0.0), vec4(3.65, 2.75, 2.65, 0.0), vec4(3.9, 1.95, 2.3, 0.0),
-  vec4(-1.1, 0.1, 1.85, 1.0), vec4(0.0, 0.1, 2.0, 1.0), vec4(1.1, 0.1, 1.8, 1.0),
-  vec4(-3.3, -1.0, 1.0, 2.0), vec4(-2.6, -1.35, 1.1, 2.0), vec4(-1.95, -0.95, 0.95, 2.0),
-  vec4(-1.05, -2.3, 0.55, 3.0), vec4(-0.5, -2.35, 0.6, 4.0), vec4(0.05, -2.25, 0.5, 3.0), vec4(0.6, -2.35, 0.62, 5.0), vec4(1.1, -2.3, 0.52, 4.0),
-  vec4(-0.7, 2.75, 0.62, 5.0), vec4(-0.05, 2.7, 0.55, 3.0), vec4(0.65, 2.75, 0.65, 4.0),
-  vec4(2.05, -2.55, 0.5, 13.0), vec4(-2.15, -2.75, 0.62, 15.0), vec4(-4.45, 0.35, 0.9, 12.0), vec4(4.35, 0.5, 0.55, 14.0), vec4(1.75, 1.4, 0.5, 13.0)
-);
-// Raised beds: centre x, centre z, half width, half depth
-const int BEDS = 7;
-const vec4 BED[BEDS] = vec4[BEDS](
-  vec4(-3.05, 2.5, 1.15, 0.95), vec4(3.1, 2.4, 1.15, 0.85), vec4(0.0, 0.1, 1.65, 0.5), vec4(-2.65, -1.15, 1.05, 0.55),
-  vec4(2.9, -0.75, 1.15, 0.7), vec4(0.05, -2.3, 1.5, 0.36), vec4(0.0, 2.75, 1.15, 0.36)
-);
+vec3 WARM = vec3(1.0, 0.80, 0.58);
+void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
 
+// ---- Leaves and stems. q is in metres, from the foot of the plant. ----
+struct Ink { vec4 c; vec3 rgb; float front; };
+
+void leaf(vec2 q, vec2 from, float dir, float len, float rise, float droop, float wide, float pad, vec3 rgb, inout Ink ink, float cut) {
+  float e = cos(dir - turn) * len, near = -sin(dir - turn);
+  if (abs(e) < 0.12 * len) e = e < 0.0 ? -0.12 * len : 0.12 * len;
+  float s = (q.x - from.x) / e;
+  if (s <= 0.0 || s >= 1.0 || near < ink.front) return;
+  float slope = (rise - 2.0 * droop * s) / e;
+  float th = max(wide * 2.3 * sqrt(s) * (1.0 - s * s), pad) * min(sqrt(1.0 + slope * slope), 2.4);
+  float d = (q.y - from.y - rise * s + droop * s * s) / th;
+  if (abs(d) > 1.0) return;
+  float notch = cut > 0.5 ? abs(sin((s + abs(d) * 0.06) * cut * 3.14159)) : 1.0; // leaflets either side of the rib
+  if (abs(d) > 0.12 && abs(d) > notch * 1.25 - 0.1) return;
+  ink.front = near;
+  float lum = 0.46 + 0.34 * smoothstep(-0.9, 0.9, d) + 0.2 * near;
+  if (abs(d) < 0.13) lum += 0.24; // midrib
+  ink.c = vec4(lum, STROKE, 0.0, atan(slope + d * (cut > 0.5 ? 1.4 : 0.35)) / 3.14159 + 1.0);
+  ink.rgb = rgb * (0.86 + 0.28 * hash(from * 31.0 + dir));
+}
+// A broad lobed leaf held flat towards the viewer.
+void pad_(vec2 q, vec2 at, float r, float lobes, float tilt, float near, vec3 rgb, inout Ink ink) {
+  vec2 d = (q - at) / vec2(1.0, 0.72);
+  float len = length(d);
+  if (len > r * 1.25 || near < ink.front) return;
+  float a = atan(d.x, d.y) + tilt;
+  float edge = r * (0.86 + 0.16 * cos(a * lobes) + 0.04 * cos(a * lobes * 3.0));
+  if (len > edge) return;
+  ink.front = near;
+  float vein = smoothstep(0.93, 1.0, abs(cos(a * lobes * 0.5)));
+  ink.c = vec4(0.4 + 0.32 * smoothstep(-r, r, d.y) + 0.26 * vein + 0.1 * smoothstep(0.7, 1.0, len / edge), STROKE, 0.0, 0.5 - a / 3.14159 + 2.0);
+  ink.rgb = rgb * (0.85 + 0.3 * hash(at * 19.0));
+}
+void stem(vec2 q, float x, float w, float top, float pad, vec3 rgb, float lean, inout Ink ink) {
+  if (q.y < top && q.y > 0.0 && abs(q.x - x) < max(w, pad * 0.7)) { ink.c = vec4(0.5, STROKE, 0.0, 0.5 + lean); ink.rgb = rgb; }
+}
+
+Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
+  Ink ink = Ink(vec4(0), rgb, -2.0);
+  float row = seed * 37.0;
+  if (kind == 0) { // corn
+    stem(q, 0.0, 0.026, h, pad, rgb, 0.0, ink);
+    for (int i = 0; i < 9; i++) {
+      float f = float(i), r = hash(vec2(f, row));
+      leaf(q, vec2(0.0, h * (0.08 + f * 0.09)), row + f * 3.14159 + (r - 0.5) * 1.1, h * (0.4 - 0.018 * abs(f - 4.0)), h * (0.26 + 0.02 * f), h * (0.4 + 0.1 * r - 0.012 * f), 0.042, pad * 0.75, rgb, ink, 0.0);
+    }
+    float up = q.y - h * 0.97;
+    if (up > 0.0 && up < 0.36) for (int i = 0; i < 5; i++) {
+      float a = (float(i) - 2.0) * 0.3;
+      if (abs(q.x - up * a - up * up * a * 1.6) < max(0.012, pad * 0.55)) { ink.c = vec4(0.66, STROKE, 0.1, 0.5 - a * 0.3); ink.rgb = vec3(0.95, 0.82, 0.55); }
+    }
+  } else if (kind == 1) { // tomato on a stake
+    if (abs(q.x - 0.06) < max(0.016, pad * 0.6) && q.y < h * 1.08) { ink.c = vec4(0.6, SOLID, 0.1, 0.0); ink.rgb = vec3(0.82, 0.68, 0.58); ink.front = -0.2; }
+    stem(q, 0.04 * sin(q.y * 5.0 + row), 0.018, h * 0.92, pad, rgb, 0.0, ink);
+    for (int i = 0; i < 12; i++) {
+      float f = float(i), r = hash(vec2(f, row)), k = f / 11.0;
+      float rag = 0.6 + 0.6 * hash(vec2(floor(q.x * 24.0), f + row));
+      leaf(q, vec2(0.0, h * (0.14 + k * 0.82)), row + f * 2.4, (0.5 - 0.22 * k * k) * (0.8 + 0.35 * r), 0.25 + 0.18 * r, 0.3 + 0.2 * r, 0.12 * rag, pad * 0.7, rgb, ink, 5.0);
+    }
+  } else if (kind == 2) { // pepper bush
+    stem(q, 0.0, 0.018, h * 0.5, pad, rgb, 0.0, ink);
+    for (int i = 0; i < 12; i++) {
+      float f = float(i), r = hash(vec2(f, row)), d = row + f * 2.4;
+      leaf(q, vec2(cos(d - turn) * 0.09, h * (0.32 + 0.056 * f)), d, 0.26 + 0.08 * r, 0.16 + 0.12 * r, 0.22, 0.05, pad * 0.7, rgb, ink, 0.0);
+    }
+  } else if (kind == 3) { // basil
+    for (int i = 0; i < 12; i++) {
+      float f = float(i), d = row + f * 2.4;
+      leaf(q, vec2(cos(d - turn) * 0.06, h * (0.16 + 0.066 * f)), d, 0.21 - 0.007 * f, 0.14, 0.17, 0.05, pad * 0.7, rgb, ink, 0.0);
+    }
+  } else if (kind == 4) { // garlic: a fan of strappy leaves
+    stem(q, 0.0, 0.016, h * 0.5, pad, vec3(0.93, 0.9, 0.82), 0.0, ink);
+    for (int i = 0; i < 7; i++) {
+      float f = float(i), s = mod(f, 2.0) * 2.0 - 1.0;
+      leaf(q, vec2(0.0, h * (0.14 + 0.08 * f)), turn + (s > 0.0 ? 0.35 : 2.8) + (hash(vec2(f, row)) - 0.5) * 0.5, 0.26 + 0.05 * hash(vec2(row, f)), h * 0.85, h * 0.42, 0.013, pad * 0.6, rgb, ink, 0.0);
+    }
+  } else if (kind == 5) { // rosemary
+    for (int i = 0; i < 9; i++) {
+      float f = float(i), a = (f - 4.0) / 4.0, top = h * (1.08 - 0.35 * abs(a) - 0.18 * hash(vec2(f, row))), k = q.y / top;
+      float x = q.x - a * (0.07 + 0.2 * k);
+      if (k > 0.0 && k < 1.0 && abs(x) < max(0.034 * (1.15 - k), pad * 0.6)) { ink.c = vec4(0.32 + 0.4 * k, STROKE, 0.0, 0.5 - sign(x) * 0.17 - a * 0.12); ink.rgb = k > 0.72 && hash(floor(q * 60.0)) > 0.7 ? vec3(0.76, 0.74, 0.98) : rgb; }
+    }
+  } else if (kind == 6) { // beet: red stems, broad crinkled leaves
+    for (int i = 0; i < 8; i++) {
+      float f = float(i), d = row + f * 2.4, side_ = cos(d - turn), r = hash(vec2(f, row));
+      float k = q.y / (h * (0.72 + 0.28 * r)), x = q.x - side_ * 0.17 * k * k;
+      if (k > 0.0 && k < 0.6 && abs(x) < max(0.011, pad * 0.6)) { ink.c = vec4(0.62, STROKE, 0.0, 0.5 - side_ * 0.15); ink.rgb = vec3(0.86, 0.38, 0.52); }
+      if (k > 0.38 && k < 1.0) {
+        float w = 0.062 * sin((k - 0.38) / 0.62 * 3.0) * (0.85 + 0.3 * noise(vec2(k * 22.0, f)));
+        if (abs(x) < max(w, pad * 0.6)) { bool rib = abs(x) < max(0.007, pad * 0.35); ink.c = vec4(rib ? 0.72 : 0.36 + 0.2 * k, STROKE, 0.0, 0.5 - side_ * 0.18 - x * 3.0); ink.rgb = rib ? vec3(0.88, 0.42, 0.56) : mix(rgb, vec3(0.55, 0.72, 0.45), 0.55 + 0.4 * r); }
+      }
+    }
+  } else if (kind == 7) { // carrot: feathery tops
+    for (int i = 0; i < 9; i++) {
+      float f = float(i), a = (f - 4.0) / 4.0, r = hash(vec2(f, row)), top = h * (1.0 - 0.3 * a * a - 0.2 * r), k = q.y / top;
+      if (k < 0.0 || k > 1.0) continue;
+      float x = q.x - a * 0.17 * k * k * 1.2, w = 0.036 * smoothstep(0.25, 0.7, k) * (1.25 - k);
+      bool frond = abs(x) < w && fract(q.y * 34.0 + abs(x) * 30.0 + r) < 0.55;
+      if (abs(x) < max(0.006, pad * 0.45) || frond) { ink.c = vec4(0.34 + 0.4 * k, STROKE, 0.0, 0.5 - (frond ? sign(x) * 0.22 : a * k * 0.2)); ink.rgb = rgb; }
+    }
+  } else if (kind == 8) { // zucchini, squash, pumpkin: big leaves on hollow stalks
+    for (int i = 0; i < 10; i++) {
+      float f = float(i), d = row + f * 2.4, r = hash(vec2(f, row)), near = -sin(d - turn);
+      vec2 at = vec2(cos(d - turn) * (0.24 + 0.32 * r), h * (0.42 + 0.44 * hash(vec2(row, f)) - 0.12 * near));
+      float k = q.y / at.y;
+      if (k > 0.0 && k < 1.0 && abs(q.x - at.x * k * k) < max(0.012, pad * 0.6) && ink.front < near - 0.3) { ink.c = vec4(0.4, STROKE, 0.0, 0.5 - at.x * 0.4); ink.rgb = rgb; }
+      pad_(q, at, 0.165 + 0.06 * r, 5.0, (r - 0.5) * 1.2, near, rgb, ink);
+    }
+  } else if (kind == 9) { // raspberry: arching canes
+    for (int i = 0; i < 6; i++) {
+      float f = float(i), d = row + f * 1.35, side_ = cos(d - turn), near = -sin(d - turn), top = h * (0.78 + 0.24 * hash(vec2(f, row)));
+      float reach = side_ * 0.62, k = abs(reach) > 0.05 ? q.x / reach : -1.0;
+      float arc = top * (1.0 - pow(abs(clamp(k, 0.0, 1.2) * 1.02 - 0.62) / 0.62, 2.0) * (k < 0.62 ? 1.0 : 1.5));
+      if (k > 0.0 && k < 1.12 && abs(q.y - arc) < max(0.014, pad * 0.75) * (1.0 + 2.0 * step(k, 0.2)) && q.y > 0.0) { ink.c = vec4(0.52, STROKE, 0.0, 0.5 - sign(reach) * (0.12 + 0.4 * k)); ink.rgb = vec3(0.74, 0.5, 0.66); }
+      if (dry < 0.6) for (int j = 0; j < 4; j++) {
+        float m = 0.24 + 0.24 * float(j), y = top * (1.0 - pow(abs(m * 1.02 - 0.62) / 0.62, 2.0) * (m < 0.62 ? 1.0 : 1.5));
+        leaf(q, vec2(reach * m, y), d + (float(j) - 1.5) * 1.5, 0.19, 0.06, 0.15, 0.045, pad * 0.7, rgb, ink, 0.0);
+      }
+    }
+  } else if (kind == 10) { // strawberry: low trefoils
+    for (int i = 0; i < 8; i++) {
+      float f = float(i), d = row + f * 2.4, near = -sin(d - turn);
+      vec2 at = vec2(cos(d - turn) * 0.23, h * (0.55 + 0.3 * hash(vec2(f, row)) - 0.12 * near));
+      pad_(q, at, 0.085, 3.0, 0.0, near, rgb, ink);
+    }
+  } else if (kind == 11 || kind == 12) { // peas and cucumbers climbing twine
+    float broad = kind == 12 ? 1.0 : 0.0;
+    if (abs(abs(q.x) - 0.13) < max(0.006, pad * 0.4) && q.y < h * 1.06) { ink.c = vec4(0.42, SOLID, 0.1, 0.0); ink.rgb = vec3(0.82, 0.72, 0.64); ink.front = -0.9; }
+    stem(q, 0.1 * sin(q.y * 7.0 + row), 0.011, h, pad, rgb, 0.12 * cos(q.y * 7.0 + row), ink);
+    for (int i = 0; i < 13; i++) {
+      float f = float(i), r = hash(vec2(f, row)), k = f / 12.0, d = row + f * 2.4, near = -sin(d - turn);
+      vec2 at = vec2(cos(d - turn) * (0.13 + 0.05 * r), h * (0.07 + 0.9 * k));
+      if (broad > 0.5) pad_(q, at, 0.125 - 0.035 * k, 5.0, (r - 0.5), near, rgb, ink);
+      else pad_(q, at, 0.066, 1.0, 1.57 * sign(cos(d - turn)), near, rgb, ink);
+    }
+  } else if (kind == 13) { // kale: frilled leaves on a thick stalk
+    stem(q, 0.0, 0.026, h * 0.55, pad, vec3(0.82, 0.86, 0.72), 0.0, ink);
+    for (int i = 0; i < 11; i++) {
+      float f = float(i), d = row + f * 2.4, frill = 0.7 + 0.7 * noise(vec2(q.x * 48.0, q.y * 48.0 + f * 5.0));
+      leaf(q, vec2(0.0, h * (0.2 + 0.055 * f)), d, 0.34 - 0.012 * f, 0.26 + 0.025 * f, 0.26, 0.055 * frill, pad * 0.7, mix(rgb, vec3(0.72, 0.58, 0.78), 0.45 * hash(vec2(row, 2.0))), ink, 0.0);
+    }
+  } else if (kind == 14) { // sunflower
+    stem(q, 0.03 * sin(q.y * 1.6 + row), 0.022, h * 0.97, pad, rgb, 0.0, ink);
+    for (int i = 0; i < 7; i++) {
+      float f = float(i), r = hash(vec2(f, row));
+      leaf(q, vec2(0.0, h * (0.16 + 0.105 * f)), row + f * 2.4, 0.42 - 0.02 * f, 0.18 + 0.1 * r, 0.32, 0.085, pad * 0.7, rgb, ink, 0.0);
+    }
+  } else { // zinnia and marigold: a leafy mound with stalks
+    for (int i = 0; i < 9; i++) {
+      float f = float(i), d = row + f * 2.4;
+      stem(q, cos(d - turn) * 0.2 * q.y / h, 0.007, h * (0.6 + 0.06 * mod(f, 4.0)), pad * 0.7, rgb, -0.08 * cos(d - turn), ink);
+      leaf(q, vec2(cos(d - turn) * 0.05, h * (0.1 + 0.06 * f)), d, 0.17, 0.11, 0.12, 0.045, pad * 0.7, rgb, ink, 5.0);
+    }
+  }
+  return ink;
+}
+
+// ---- Produce. d is relative to its centre, r its size, both in metres. ----
+bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, float pad, inout Ink ink) {
+  r = max(r, pad * 1.1);
+  vec2 k = d / r;
+  if (abs(k.x) > 3.2 || abs(k.y) > 3.6) return false;
+  vec3 rgb = mix(rawRgb, ripeRgb, smoothstep(0.55, 0.97, ripe));
+  float in_ = 9.0, lum = 0.0; // in_ < 1 is inside
+  float shine = smoothstep(1.3, 0.1, length(k - vec2(-0.35, 0.4)));
+  vec3 green = vec3(0.6, 0.76, 0.48);
+  if (kind == 0) { in_ = length(k); lum = 0.36 + 0.6 * shine; if (k.y > 0.78) rgb = green; }
+  else if (kind == 1) { vec2 e = k / vec2(0.74, 1.3); in_ = length(e) + 0.12 * max(0.0, -e.y) * abs(e.x); lum = 0.36 + 0.6 * smoothstep(1.2, 0.1, length(e - vec2(-0.3, 0.3))); if (e.y > 0.82) rgb = green; }
+  else if (kind == 2) { float t = (0.5 - k.y) / 3.4; float w = 0.78 * sqrt(max(0.0, 1.0 - t * t)); in_ = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x - 0.35 * t * t) / max(w, 0.05); lum = 0.92 - 0.4 * smoothstep(-0.4, 0.9, k.x / w); if (t < 0.07) rgb = green; }
+  else if (kind == 3) { vec2 e = abs(k / vec2(0.95, 1.12)); in_ = pow(pow(e.x, 3.0) + pow(e.y, 3.0), 0.333); lum = 0.42 + 0.34 * shine + 0.2 * abs(cos(k.x * 4.2)); if (k.y > 0.86 && abs(k.x) < 0.45) rgb = green; }
+  else if (kind == 4) { vec2 e = k / vec2(0.92, 1.08); in_ = length(e); vec2 g = k * 3.1; g.x += 0.5 * mod(floor(g.y), 2.0); lum = 0.3 + 0.62 * smoothstep(0.62, 0.12, length(fract(g) - vec2(0.4, 0.6))); if (k.y > 0.92) rgb = green; }
+  else if (kind == 5) { float t = (0.85 - k.y) / 2.05; float w = 1.02 * sqrt(max(0.0, 1.0 - pow(max(t, 0.0), 1.7))); in_ = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x) / max(w, 0.05); lum = 0.62 + 0.3 * shine; vec2 g = k * 2.6; g.x += 0.5 * mod(floor(g.y), 2.0); if (length(fract(g) - 0.5) < 0.17) { lum = 1.0; rgb = vec3(1.0, 0.9, 0.62); } if (t < 0.14) { rgb = green; lum = 0.8; } }
+  else if (kind == 6) { vec2 e = vec2(k.x + k.y * 0.22, k.y) / vec2(0.44, 1.75); in_ = length(e); lum = 0.6 + 0.35 * abs(cos(k.y * 4.4)); }
+  else if (kind == 7) { vec2 e = vec2(k.x, k.y - 0.12 * k.x) / vec2(2.7, 0.76); in_ = pow(pow(abs(e.x), 3.0) + pow(abs(e.y), 2.0), 0.4); lum = 0.5 + 0.32 * step(0.45, fract(e.y * 2.4)) + 0.16 * smoothstep(-0.5, 0.6, e.y); if (e.x > 0.93) rgb = vec3(0.97, 0.8, 0.45); }
+  else if (kind == 8) { vec2 e = k / vec2(1.32, 1.0); in_ = length(e); float rib = abs(sin(asin(clamp(e.x / max(sqrt(1.0 - e.y * e.y), 0.1), -1.0, 1.0)) * 4.0)); lum = 0.36 + 0.36 * rib + 0.3 * shine; if (abs(k.x - 0.08) < 0.13 && k.y > 0.8 && k.y < 1.35) { in_ = 0.5; rgb = green; lum = 0.6; } }
+  else if (kind == 9) { // layered petals round a gold eye
+    float a = atan(k.y, k.x), len = length(k), layer = len > 0.62 ? 0.0 : 1.0, petal = abs(cos(a * 4.0 + layer * 1.57));
+    in_ = len / (0.72 + 0.28 * petal);
+    lum = (0.34 + 0.66 * petal) * (0.62 + 0.38 * smoothstep(layer > 0.5 ? 0.3 : 0.62, layer > 0.5 ? 0.62 : 1.0, len));
+    rgb = mix(rgb, rgb * vec3(0.92, 0.66, 0.74), 1.0 - petal);
+    if (len < 0.26) { rgb = vec3(1.0, 0.86, 0.45); lum = 1.0; }
+  }
+  else if (kind == 10) { vec2 e = k / vec2(0.95, 0.86); in_ = k.y < -0.55 ? 9.0 : length(e); lum = 0.6 + 0.35 * shine - 0.15 * step(0.72, fract(k.y * 3.0)); }
+  else if (kind == 11) { vec2 e = vec2(k.x - k.y * 0.18, k.y) / vec2(0.8, 2.4); in_ = length(e); vec2 g = abs(fract(vec2(e.x * 3.0, k.y * 2.2)) - 0.5); lum = 0.66 + 0.34 * step(g.x + g.y, 0.5); if (e.y < -0.12 - 0.35 * abs(e.x)) { rgb = green; lum = 0.62; } if (e.y > 0.86) rgb = vec3(0.93, 0.72, 0.5); }
+  else if (kind == 12) { vec2 e = k / vec2(1.0, 0.92); float neck = 0.24; in_ = k.y > 0.55 ? (k.y < 1.7 ? abs(k.x) / neck : 9.0) : length(e); lum = 0.62 + 0.3 * abs(cos(k.x * 5.0)); if (k.y < -0.72) in_ = 9.0; }
+  else if (kind == 13) { vec2 e = k / vec2(0.8, 1.15); in_ = length(e) + 0.18 * noise(k * 5.0); lum = 0.62 + 0.38 * step(abs(k.x), 0.14); }
+  else if (kind == 14) { vec2 e = vec2(k.x - 0.08 * k.y * k.y, k.y) / vec2(0.62, 2.3); in_ = pow(pow(abs(e.x), 2.0) + pow(abs(e.y), 3.0), 0.45); lum = 0.5 + 0.4 * step(0.5, fract(e.x * 1.7 + 0.2)); if (e.y < -0.9) rgb = vec3(0.98, 0.85, 0.5); }
+  else { // sunflower
+    float a = atan(k.y, k.x), len = length(k), petal = abs(cos(a * 9.0));
+    in_ = len / (0.8 + 0.2 * petal);
+    if (len < 0.44) { lum = 0.3 + 0.45 * step(0.5, fract(a * 3.342 + len * 7.0)) * smoothstep(0.0, 0.4, len); rgb = vec3(0.86, 0.52, 0.36); }
+    else { lum = 0.36 + 0.64 * petal; rgb = mix(rgb, vec3(1.0, 0.62, 0.32), smoothstep(0.75, 0.44, len)); }
+  }
+  if (in_ > 1.0) {
+    if (in_ < 1.0 + 0.9 * pad / r && ink.c.y > 0.5) { ink.c.x *= 0.35; return true; } // a dark outline keeps it off the leaves
+    return false;
+  }
+  bool leafy = kind == 13;
+  float rim = smoothstep(0.62, 1.0, in_);
+  if (kind != 9 && kind != 15 && !leafy) { // round it off: dark edge, soft highlight
+    lum *= 1.0 - 0.5 * rim;
+    float spot = smoothstep(0.42, 0.12, length(k - vec2(-0.32, 0.36)));
+    rgb = mix(mix(rgb, rgb * vec3(0.78, 0.6, 0.72), rim), vec3(1.0, 0.95, 0.86), spot * 0.55);
+    lum = max(lum, spot);
+  }
+  ink.c = vec4(lum * (0.72 + 0.28 * ripe), leafy ? STROKE : LIGHT, 0.12 * ripe, 0.5 - k.x * 0.18);
+  ink.rgb = rgb;
+  return true;
+}
+
+// ---- The garden itself ----
 bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
   vec3 m = 1.0 / rd, k = abs(m) * h, o = m * (eye - c), a = -o - k, b = -o + k;
   float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
@@ -42,290 +249,279 @@ bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
   n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz);
   return true;
 }
-float lampAt(vec3 q) {
-  vec3 d = q - LAMP;
-  return 1.0 / (1.0 + dot(d, d) * 0.24) * smoothstep(0.35, -0.5, d.y);
+bool indoors(vec3 q) { return q.z > GLASS_FROM && q.z < GLASS_TO && abs(q.x) < GLASS_HALF; }
+// Warm light: full inside the greenhouse, spilling out through the glass.
+float glow(vec3 q) {
+  vec2 out_ = max(vec2(abs(q.x) - GLASS_HALF, max(GLASS_FROM - q.z, q.z - GLASS_TO)), 0.0);
+  float spill = exp(-length(out_) * 0.3);
+  float path = 0.0;
+  if (length(out_) > 0.0) { // string lights over the path
+    float s = abs(fract(q.z / 1.15) - 0.5) * 1.15;
+    path = 0.8 / (1.0 + 1.1 * (pow(abs(q.x) - 1.05, 2.0) + s * s + pow(q.y - 2.1, 2.0)));
+  }
+  return max(spill * 0.72, path);
 }
-vec2 aim(float a) { return vec2(cos(a), sin(a)); }
+float bar(float x, float gap, float w, float pad) { return step(abs(fract(x / gap + 0.5) - 0.5) * gap, max(w, pad * 0.5)); }
 
-// One arching leaf, seen from wherever the camera is. front keeps the nearest one.
-void leaf(vec2 q, vec2 from, vec2 dir, float len, float rise, float droop, float wide, float rib, float pad, inout vec4 c, inout float front) {
-  float e = dot(dir, side) * len, near = dot(dir, toward);
-  if (abs(e) < 0.07) e = e < 0.0 ? -0.07 : 0.07;
-  float s = (q.x - from.x) / e;
-  if (s <= 0.0 || s >= 1.0 || near < front) return;
-  float slope = (rise - 2.0 * droop * s) / e;
-  float th = max(wide * 2.3 * sqrt(s) * (1.0 - s * s), pad) * min(sqrt(1.0 + slope * slope), 2.6);
-  float d = (q.y - from.y - rise * s + droop * s * s) / th;
-  if (abs(d) > 1.0) return;
-  front = near;
-  float lum = 0.3 + 0.36 * smoothstep(-0.8, 1.0, d) + 0.16 * near;
-  if (abs(d) < rib) lum += 0.26;
-  c = vec4(lum, STROKE, 0.0, atan(slope) / 3.14159 + 1.0);
-}
-void fruit(vec2 q, vec2 at, vec2 r, float pad, inout vec4 c) {
-  vec2 d = (q - at) / max(r, vec2(pad));
-  float k = dot(d, d);
-  if (k < 1.0) c = vec4(0.3 + 0.7 * smoothstep(1.35, 0.1, length(d - vec2(-0.3, 0.35))), LIGHT, 1.0, 0.0);
-}
-
-vec4 corn(vec2 q, float h, float seed, float pad) {
-  vec4 c = vec4(0);
-  float front = -2.0, row = seed * 40.0;
-  if (q.y < h && abs(q.x) < max(0.034, pad)) c = vec4(0.5 + 0.2 * step(0.85, fract(q.y * 4.0)), STROKE, 0.0, 0.5);
-  for (int i = 0; i < 9; i++) { // leaves alternate either side of the stalk
-    float f = float(i), r = hash(vec2(f, row));
-    float len = 0.95 - 0.045 * abs(f - 4.0) - 0.05 * r;
-    leaf(q, vec2(0.0, h * (0.1 + f * 0.092)), aim(row + f * 3.14159 + (r - 0.5) * 1.1),
-         len, 0.62 + 0.05 * f, 0.95 + 0.25 * r - 0.03 * f, 0.047, 0.16, pad * 0.75, c, front);
-  }
-  // Ears with silk, then the tassel
-  for (int i = 0; i < 2; i++) {
-    float f = float(i);
-    vec2 e = aim(row + 0.7 + f * 2.9), at = vec2(dot(e, side) * 0.09, h * (0.44 + 0.13 * f));
-    vec2 d = q - at; d.x -= d.y * 0.25 * sign(at.x);
-    float w = 0.062 * sqrt(max(0.0, 1.0 - pow(abs(d.y) / 0.17, 2.0)));
-    if (abs(d.y) < 0.17 && abs(d.x) < max(w, pad * 0.8)) c = d.y > 0.1 ? vec4(0.8, LIGHT, 0.9, 0.0) : vec4(0.8, STROKE, 0.08, 0.53);
-  }
-  float up = q.y - h * 0.97;
-  if (up > 0.0 && up < 0.36) for (int i = 0; i < 5; i++) {
-    float a = (float(i) - 2.0) * 0.3;
-    if (abs(q.x - up * a - up * up * a * 1.6) < max(0.014, pad * 0.55)) c = vec4(0.66, STROKE, 0.35, 0.5 - a * 0.3);
-  }
-  return c;
-}
-vec4 tomato(vec2 q, float h, float seed, float pad) {
-  vec4 c = vec4(0);
-  float front = -2.0, row = seed * 31.0;
-  float stem = 0.05 * sin(q.y * 5.0 + row);
-  if (q.y < h * 0.9 && abs(q.x - stem) < max(0.024, pad * 0.8)) c = vec4(0.5, STROKE, 0.0, 0.5);
-  for (int i = 0; i < 11; i++) { // wide, ragged, drooping leaves
-    float f = float(i), r = hash(vec2(f, row)), k = f / 10.0;
-    float len = (0.6 - 0.27 * k * k * k) * (0.8 + 0.35 * r), rag = 0.65 + 0.5 * hash(vec2(floor(q.x * 17.0), f + row));
-    leaf(q, vec2(0.0, h * (0.16 + k * 0.78)), aim(row + f * 2.4), len, 0.3 + 0.22 * r, 0.36 + 0.2 * r, 0.1 * rag, 0.1, pad * 0.7, c, front);
-  }
-  if (abs(q.x - 0.07) < max(0.018, pad * 0.55) && q.y < h * 1.08 && (c.y < 0.5 || front < 0.1)) c = vec4(0.72, SOLID, 0.12, 0.0);
-  for (int i = 0; i < 8; i++) { // fruit in loose trusses
-    float f = float(i), r = hash(vec2(f + 3.0, row));
-    vec2 e = aim(row + floor(f / 2.0) * 2.1 + mod(f, 2.0) * 0.5);
-    if (dot(e, toward) < -0.55) continue;
-    fruit(q, vec2(dot(e, side) * (0.2 + 0.1 * r), h * (0.24 + 0.17 * floor(f / 2.0)) - 0.13 * mod(f, 2.0)), vec2(0.074 + 0.03 * r), pad * 1.2, c);
-  }
-  return c;
-}
-vec4 pepper(vec2 q, float h, float seed, float pad) {
-  vec4 c = vec4(0);
-  float front = -2.0, row = seed * 23.0;
-  if (q.y < h * 0.5 && abs(q.x) < max(0.026, pad * 0.8)) c = vec4(0.45, STROKE, 0.0, 0.5);
-  float fork = (q.y - h * 0.35) * 0.55;
-  if (q.y > h * 0.35 && q.y < h * 0.85 && abs(abs(q.x) - fork) < max(0.016, pad * 0.6)) c = vec4(0.45, STROKE, 0.0, 0.5 - sign(q.x) * 0.15);
-  for (int i = 0; i < 12; i++) {
-    float f = float(i), r = hash(vec2(f, row));
-    vec2 d = aim(row + f * 2.4);
-    leaf(q, vec2(dot(d, side) * 0.13, h * (0.42 + 0.047 * f)), d, 0.34 + 0.1 * r, 0.2 + 0.15 * r, 0.3, 0.075, 0.14, pad * 0.7, c, front);
-  }
-  for (int i = 0; i < 5; i++) { // tapering peppers, hanging
-    float f = float(i);
-    vec2 e = aim(row + 1.0 + f * 1.9);
-    if (dot(e, toward) < -0.4) continue;
-    vec2 at = q - vec2(dot(e, side) * 0.25, h * (0.42 + 0.08 * f));
-    float k = -at.y / 0.24;
-    if (k > 0.0 && k < 1.0 && abs(at.x - 0.02 * k * k) < max(0.052 * sqrt(1.0 - k * k) , pad * 0.6)) c = vec4(0.95 - 0.35 * k, LIGHT, 0.95, 0.0);
-  }
-  return c;
-}
-vec4 herb(vec2 q, float h, float kind, float seed, float pad) {
-  vec4 c = vec4(0);
-  if (kind < 3.5) { // basil: a dome of cupped leaves
-    float front = -2.0;
-    for (int i = 0; i < 11; i++) {
-      float f = float(i), r = hash(vec2(f, seed * 9.0));
-      vec2 d = aim(seed * 20.0 + f * 2.4);
-      leaf(q, vec2(dot(d, side) * 0.09, h * (0.2 + 0.065 * f)), d, 0.3 - 0.011 * f, 0.2, 0.26, 0.07, 0.12, pad * 0.7, c, front);
+// Frame and panes. haze gathers a faint shine from every pane the ray crosses.
+void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float haze) {
+  for (int i = 0; i < 6; i++) {
+    float t; vec3 q; bool frame = false, pane = false;
+    if (i < 2) { // gable ends, with a doorway
+      float z = i == 0 ? GLASS_FROM : GLASS_TO;
+      t = (z - eye.z) / rd.z;
+      if (t < 0.02 || t > best) continue;
+      q = eye + rd * t;
+      float roof = mix(RIDGE, EAVES, abs(q.x) / GLASS_HALF), pad = cell * t;
+      if (abs(q.x) > GLASS_HALF || q.y < 0.0 || q.y > roof) continue;
+      bool door = abs(q.x) < 0.95 && q.y < 2.25;
+      pane = !door;
+      frame = !door && (roof - q.y < max(0.07, pad) || GLASS_HALF - abs(q.x) < max(0.06, pad) || abs(abs(q.x) - 0.99) < max(0.05, pad * 0.6) && q.y < 2.32 || abs(q.y - 2.3) < max(0.05, pad * 0.8) && abs(q.x) < 1.02
+        || bar(q.x, 0.9, 0.022, pad) > 0.5 || abs(q.y - EAVES) < max(0.03, pad * 0.7) || q.y < 0.5);
+    } else if (i < 4) { // side walls
+      float x = i == 2 ? -GLASS_HALF : GLASS_HALF;
+      t = (x - eye.x) / rd.x;
+      if (t < 0.02 || t > best) continue;
+      q = eye + rd * t;
+      float pad = cell * t;
+      if (q.z < GLASS_FROM || q.z > GLASS_TO || q.y < 0.0 || q.y > EAVES) continue;
+      pane = true;
+      frame = EAVES - q.y < max(0.06, pad) || bar(q.z - GLASS_FROM, 1.0, 0.03, pad) > 0.5 || abs(q.y - 1.3) < max(0.02, pad * 0.6) || q.y < 0.5;
+    } else { // roof slopes
+      float s = i == 4 ? -1.0 : 1.0, fall = (RIDGE - EAVES) / GLASS_HALF;
+      float den = rd.y + rd.x * s * fall;
+      if (abs(den) < 1e-4) continue;
+      t = (RIDGE - eye.y - eye.x * s * fall) / den;
+      if (t < 0.02 || t > best) continue;
+      q = eye + rd * t;
+      float pad = cell * t;
+      if (q.x * s < 0.0 || q.x * s > GLASS_HALF || q.z < GLASS_FROM || q.z > GLASS_TO) continue;
+      pane = true;
+      frame = q.x * s < max(0.06, pad) || bar(q.z - GLASS_FROM, 1.0, 0.032, pad) > 0.5 || bar(q.x, 1.5, 0.02, pad) > 0.5;
     }
-  } else if (kind < 4.5) { // chives: a spray of blades with round flowers
-    for (int i = 0; i < 13; i++) {
-      float f = float(i), a = (f - 6.0) / 6.0 + (hash(vec2(f, seed)) - 0.5) * 0.12, top = h * (1.15 - 0.4 * a * a);
-      float k = q.y / top;
-      if (k < 1.0 && abs(q.x - a * (0.07 + 0.3 * k * k)) < max(0.01, pad * 0.5)) c = vec4(0.35 + 0.45 * k, STROKE, 0.0, 0.5 - a * k * 0.32);
-      if (mod(f, 4.0) < 0.5 && length(q - vec2(a * 0.37, top)) < max(0.045, pad)) return vec4(0.7, SPARK, 0.0, 0.0);
+    if (frame) {
+      best = t;
+      bool sill = q.y < 0.5; // low brick wall under the glass
+      float run = i < 2 ? q.x : q.z, course = floor(q.y * 9.0);
+      vec2 j = abs(fract(vec2(run * 4.0 + 0.5 * mod(course, 2.0), q.y * 9.0)) - 0.5);
+      c = vec4(sill ? (j.x > 0.45 || j.y > 0.4 ? 0.1 : 0.26 + 0.2 * hash(vec2(floor(run * 4.0 + 0.5 * mod(course, 2.0)), course))) : 0.6, SOLID, sill ? 0.0 : 0.3, 0.0);
+      paint(sill ? vec3(0.86, 0.54, 0.5) : vec3(1.0, 0.9, 0.82), sill ? 0.9 : 0.7);
     }
-  } else { // rosemary: upright needled spikes
-    for (int i = 0; i < 7; i++) {
-      float f = float(i), a = (f - 3.0) / 3.0, top = h * (1.1 - 0.35 * abs(a) - 0.15 * hash(vec2(f, seed)));
-      float k = q.y / top, x = q.x - a * (0.1 + 0.2 * k);
-      if (k < 1.0 && abs(x) < max(0.04 * (1.15 - k), pad * 0.6)) c = vec4(0.3 + 0.4 * k, STROKE, 0.0, 0.5 - sign(x) * 0.17);
-    }
+    else if (pane) haze += indoors(eye) ? 0.012 : smoothstep(0.4, 6.0, t) * (0.1 + 0.09 * smoothstep(3.6, 1.2, q.y) + 0.06 * step(0.72, noise(vec2(q.x + q.z, q.y * 0.6 + q.x) * 1.4)));
   }
-  return c;
-}
-vec4 plant(vec2 q, vec4 it, float seed, float pad) {
-  float kind = it.w;
-  if (kind > 9.5) { // clay pot
-    kind -= 10.0;
-    if (q.y < 0.36) {
-      float w = 0.17 + 0.16 * q.y + (q.y > 0.28 ? 0.035 : 0.0);
-      if (abs(q.x) > w) return vec4(0);
-      return vec4((q.y > 0.28 ? 0.6 : 0.36) * (0.65 + 0.5 * smoothstep(w, -w, q.x)), SOLID, 0.35, 0.0);
-    }
-    q.y -= 0.36;
-  } else q.y -= 0.38;
-  if (q.y < 0.0) return vec4(0);
-  if (kind < 0.5) return corn(q, it.z, seed, pad);
-  if (kind < 1.5) return tomato(q, it.z, seed, pad);
-  if (kind < 2.5) return pepper(q, it.z, seed, pad);
-  return herb(q, it.z, kind, seed, pad);
 }
 
-// Cucumbers climb a leaning lattice on each side of an A-frame.
-void trellis(vec3 rd, float cell, inout float best, inout vec4 c) {
-  for (int i = 0; i < 2; i++) {
-    float lean = i == 0 ? 1.0 : -1.0;
-    vec3 n = normalize(vec3(0.0, 0.3, -lean));
-    float den = dot(rd, n);
-    if (abs(den) < 1e-3) continue;
-    float t = dot(vec3(2.9, 2.3, -0.75) - eye, n) / den;
-    if (t < 0.0 || t > best) continue;
-    vec3 q = eye + rd * t;
-    vec2 u = vec2(q.x - 2.9, q.y - 0.38);
-    float pad = cell * t;
-    if (abs(u.x) > 1.02 || u.y < 0.0 || u.y > 1.95) continue;
-    vec4 hit = vec4(0);
-    vec2 g = abs(fract(vec2(u.x / 0.34, u.y / 0.325)) - 0.5);
-    if (1.02 - abs(u.x) < max(0.045, pad) || 1.95 - u.y < max(0.05, pad)) hit = vec4(0.62, SOLID, 0.12, 0.0);
-    else if (0.5 - g.x < max(0.03, pad * 0.45) || 0.5 - g.y < max(0.02, pad * 0.4)) hit = vec4(0.3, SOLID, 0.05, 0.0);
-    // Broad lobed leaves on wandering vines
-    vec2 k = u / vec2(0.33, 0.29), id = floor(k);
-    float r = hash(id + float(i) * 13.0 + 2.0);
-    vec2 d = (fract(k) - 0.5 - (vec2(r, hash(id + 5.0)) - 0.5) * 0.3) * vec2(0.33, 0.29);
-    d.x += 0.012 * sin(uTime * 0.9 + id.x * 2.0 + id.y);
-    float a = atan(d.x, -d.y), len = length(d), lobe = 0.142 + 0.028 * cos(a * 5.0);
-    if (r > 0.13 + 0.16 * u.y && len < lobe) {
-      float vein = step(abs(sin(a * 2.5)), 0.2) * 0.2;
-      hit = vec4(0.36 + 0.36 * smoothstep(-0.12, 0.12, d.y) + vein, STROKE, 0.0, fract(0.5 - a / 3.14159 + 1.0));
-    }
-    vec2 kc = vec2(u.x / 0.5 + 0.2, u.y / 0.62), ic = floor(kc);
-    vec2 dc = (fract(kc) - vec2(0.5, 0.5)) * vec2(0.5, 0.62);
-    float rc = hash(ic + float(i) * 7.0 + 11.0);
-    if (rc > 0.5 && u.y < 1.8) { // hanging cucumbers
-      float y = abs(dc.y) / 0.23, w = 0.06 * sqrt(max(0.0, 1.0 - y * y * y));
-      if (y < 1.0 && abs(dc.x - 0.02 * y) < w + 0.035) hit = vec4(0.06, SOLID, 0.0, 0.0); // dark gap, so they stand out
-      if (y < 1.0 && abs(dc.x - 0.02 * y) < max(w, pad * 0.8)) hit = vec4(0.98 - 0.3 * step(0.0, dc.x), STROKE, 0.1, 0.5);
-    }
-    if (hit.y > 0.0) { best = t; c = hit; c.x *= i == (eye.z < -0.75 ? 0 : 1) ? 1.0 : 0.5; }
-  }
-}
-float mote(vec2 at, float grid, float rarity) { // one-character points scattered on a grid
-  vec2 g = floor(at * grid), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * grid;
-  float s = hash(g + 3.0);
-  vec2 away = abs(fract(at * grid) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15);
-  return s > rarity && all(lessThan(away, one * 0.5)) ? (s - rarity) / (1.0 - rarity) + 0.01 : 0.0;
+vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
+  return spring * uSeason.x + summer * uSeason.y + autumn * uSeason.z + winter * uSeason.w;
 }
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
-  float az = atan(way.x, way.y), el = rd.y / length(rd.xz);
-  float trees = 0.03 + 0.06 * noise(way * 3.5 + 9.0) + 0.045 * noise(way * 13.0) + 0.015 * noise(way * 60.0);
-  if (el < trees) return vec4(0.05 + 0.035 * noise(vec2(az * 30.0, el * 50.0)) + 0.03 * uSky.y, STROKE, 0.0, 0.5 + 0.35 * (noise(way * 40.0 + el * 30.0) - 0.5));
-  float glow = exp(-(el - trees) * 9.0) * (uSky.z + 0.5 * uSky.x);
+  float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
+  float hills = 0.035 + 0.05 * noise(way * 2.6 + 5.0);
+  float tufts = abs(sin(az * 21.0 + 3.0 * noise(way * 9.0))) * 0.5 + abs(sin(az * 47.0)) * 0.25;
+  float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
+  if (el < trees) {
+    float clump = noise(vec2(az * 38.0, el * 60.0)), crown = smoothstep(trees - 0.1, trees, el);
+    vec3 a = seasonal(vec3(0.72, 0.8, 0.56), vec3(0.45, 0.62, 0.42), vec3(0.93, 0.58, 0.36), vec3(0.62, 0.58, 0.68));
+    vec3 b = seasonal(vec3(0.97, 0.72, 0.8), vec3(0.56, 0.68, 0.42), vec3(0.95, 0.74, 0.4), vec3(0.86, 0.84, 0.95));
+    paint(mix(a, b, smoothstep(0.45, 0.7, noise(way * 11.0 + 2.0))), 0.85);
+    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 0.4 * uSky.y + 0.3 * uSky.z), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5));
+  }
+  float dusk = exp(-(el - trees) * 5.0) * (uSky.z + 0.55 * uSky.x);
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
-  float cover = smoothstep(0.5, 0.85, drift) * (0.06 + 0.42 * uSky.y + 0.22 * uSky.z + 0.25 * uSky.x);
-  if (cover + glow * 0.3 > 0.07) return vec4(cover * 0.5 + glow * 0.28, WATER, glow * 0.75, 0.0);
-  float s = mote(vec2(az, el), 22.0, 0.88);
-  if (s > 0.0) return vec4((0.35 + 0.2 * sin(uTime * 0.5 + s * 90.0) + 0.3 * s) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
+  float cover = smoothstep(0.5, 0.85, drift) * (0.09 + 0.4 * uSky.y + 0.25 * uSky.z + 0.25 * uSky.x + 0.12 * uSeason.w);
+  if (cover + dusk * 0.35 > 0.07) { paint(mix(vec3(0.72, 0.62, 0.86), vec3(0.98, 0.6, 0.55), dusk), 0.8); return vec4(cover * 0.5 + dusk * 0.32, WATER, dusk * 0.4, 0.0); }
+  vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
+  float s = hash(g + 3.0);
+  if (s > 0.8 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
+    paint(mix(vec3(0.8, 0.84, 1.0), vec3(1.0, 0.88, 0.76), hash(g + 5.0)), 0.8);
+    return vec4((0.45 + 0.25 * sin(uTime * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
+  }
   return vec4(0);
 }
+// Petals, fireflies, leaves or snow, drifting in layers.
+bool drifting(vec2 p, float best, inout vec4 c) {
+  if (indoors(eye)) return false;
+  for (int i = 0; i < 3; i++) {
+    float f = float(i), size = 3.2 + f * 2.2, deep = 2.5 + f * 2.5;
+    if (deep > best) return false;
+    float fall = seasonal(vec3(0.16), vec3(-0.015), vec3(0.2), vec3(0.24)).x;
+    vec2 at = p * size + vec2(sin(uTime * 0.35 + f * 2.0) * 0.35 + uTime * 0.05, uTime * fall * (1.6 - 0.25 * f) + f * 7.0);
+    vec2 g = floor(at), d = fract(at) - 0.5 - (vec2(hash(g + f), hash(g + 8.0 + f)) - 0.5) * 0.7;
+    float s = hash(g + 21.0 + f), few = seasonal(vec3(0.86), vec3(0.94), vec3(0.84), vec3(0.42)).x;
+    vec2 one = vec2(0.6, 1.0) * cellHeight() * size * (uSeason.w > 0.5 ? 0.5 : 0.85 - 0.15 * f);
+    if (s < few || (uSeason.y > 0.5 && p.y > 0.55) || any(greaterThan(abs(d), one))) continue;
+    float fly = uSeason.y > 0.5 ? smoothstep(0.1, 0.9, sin(uTime * 0.7 + s * 200.0)) : 0.75;
+    if (fly < 0.05) continue;
+    paint(seasonal(vec3(1.0, 0.76, 0.85), vec3(1.0, 0.92, 0.55), mix(vec3(0.96, 0.6, 0.35), vec3(0.95, 0.78, 0.4), s), vec3(0.93, 0.93, 1.0)), 0.95);
+    c = uSeason.w > 0.5 || uSeason.y > 0.5 ? vec4(fly * 0.85, SPARK, 0.0, 0.0) : vec4(fly, STROKE, 0.0, 0.5 + sin(uTime + s * 40.0) * 0.4);
+    return true;
+  }
+  return false;
+}
+
 vec4 scene(vec2 p) {
   eye = uEye;
   vec3 f = normalize(uTarget - eye), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
-  vec3 rd = normalize(r * p.x + up * p.y + f * FOCAL);
-  rd += vec3(1e-5); // keep the slab tests away from division by zero
-  side = r.xz;
-  toward = normalize(eye.xz - uTarget.xz);
-  float cell = 0.5 * cellHeight() / FOCAL; // half a character, per unit of distance
-  float sky = 0.8 + 0.35 * uSky.y + 0.2 * uSky.z + 0.1 * uSky.x;
-  float middle = length(eye.xz - uTarget.xz);
-
-  float best = 1e4;
+  vec3 rd = r * p.x + up * p.y + f * FOCAL + vec3(1e-5);
+  float reach = length(rd);
+  rd /= reach;
+  turn = atan(r.z, r.x);
+  float cell = 0.5 * cellHeight() / FOCAL;
+  float sky = 0.95 + 0.3 * uSky.y + 0.12 * uSky.z + 0.1 * uSky.x;
+  float best = 1e4, haze = 0.0, lamp = 0.0;
   vec4 c = vec4(0);
   vec3 n;
-  bool own = false; // carries its own light
-  // Lamp, its hood, and the timber frame it hangs from
-  if (box(rd, LAMP, vec3(0.72, 0.045, 0.13), best, n)) { c = vec4(1.0, LIGHT, 0.75, 0.0); own = true; }
-  if (box(rd, LAMP + vec3(0, 0.1, 0), vec3(0.8, 0.05, 0.18), best, n)) { c = vec4(0.42, SOLID, 0.2, 0.0); own = true; }
-  for (int i = 0; i < 2; i++) {
-    float s = i == 0 ? -1.0 : 1.0;
-    if (box(rd, vec3(s * 1.95, 1.6, 0.1), vec3(0.055, 1.6, 0.055), best, n)) c = vec4(0.62, SOLID, 0.12, 0.0);
-    if (box(rd, vec3(s * 0.55, 2.98, 0.1), vec3(0.012 + cell * 4.0, 0.17, 0.012), best, n)) { c = vec4(0.4, SOLID, 0.1, 0.0); own = true; }
-  }
-  if (box(rd, vec3(0.0, 3.2, 0.1), vec3(2.15, 0.055, 0.055), best, n)) { c = vec4(0.5, SOLID, 0.12, 0.0); own = true; }
-  for (int i = 0; i < BEDS; i++) {
-    vec4 b = BED[i];
-    if (!box(rd, vec3(b.x, 0.19, b.y), vec3(b.z, 0.19, b.w), best, n)) continue;
-    vec3 q = eye + rd * best;
-    own = false;
-    if (n.y > 0.5) {
-      vec2 rim = vec2(b.z, b.w) - abs(q.xz - b.xy);
-      c = min(rim.x, rim.y) < 0.055 ? vec4(0.7, SOLID, 0.1, 0.0) : vec4(0.12 + 0.12 * noise(q.xz * 14.0), SOLID, 0.0, 0.0);
-    } else {
-      float along = abs(n.x) > 0.5 ? q.z : q.x, board = fract(q.y / 0.19);
-      c = vec4((board < 0.18 ? 0.08 : 0.55) * (0.8 + 0.4 * noise(vec2(along * 1.5, floor(q.y / 0.19) * 9.0 + float(i)))) * (abs(n.x) > 0.5 ? 0.7 : 1.0), SOLID, 0.08, 0.0);
+  bool own = false;
+
+  if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
+
+  // String lights over the path outside, grow lamps inside
+  float first = floor((eye.z + 0.3) / 1.15);
+  for (int i = 1; i < 13; i++) {
+    float z = (first + float(i) + 0.5) * 1.15; // spacing matches glow()
+    bool in_ = z > GLASS_FROM - 0.4 && z < GLASS_TO + 0.4;
+    for (int j = 0; j < 2; j++) {
+      vec3 at = in_ ? vec3(j == 0 ? -2.15 : 2.15, 2.22, z) : vec3(j == 0 ? -1.05 : 1.05, 2.3 - 0.16 * abs(sin(z * 1.366)), z);
+      vec3 v = at - eye;
+      float deep = dot(v, f);
+      if (deep < 0.4) continue;
+      vec2 d = (p - vec2(dot(v, r), dot(v, up)) * FOCAL / deep) * deep / FOCAL;
+      float pad = cell * deep * 2.0, size = in_ ? 0.1 : 0.05;
+      float k = in_ ? max(abs(d.x) / 0.36, abs(d.y) / max(0.032, pad * 0.5)) : length(d) / max(size, pad * 0.6);
+      if (in_ && deep < best && abs(d.x) < 0.4 && d.y > 0.0 && d.y < 0.1 && k >= 1.0) { best = deep; c = vec4(0.5, SOLID, 0.2, 0.0); paint(vec3(0.8, 0.72, 0.76), 0.8); own = true; }
+      if (k < 1.0 && deep < best) { best = deep; c = vec4(1.0 - 0.25 * k, LIGHT, 0.85, 0.0); paint(vec3(1.0, 0.86, 0.66), 0.5); own = true; }
+      lamp += 0.012 / (0.02 + dot(d, d) * 9.0) * (in_ ? 0.4 : 1.0) / (1.0 + deep * 0.1);
     }
   }
-  trellis(rd, cell, best, c);
-  for (int i = 0; i < PLANTS; i++) {
-    vec4 it = PLANT[i];
-    float t = dot(it.xy - eye.xz, toward) / min(dot(rd.xz, toward), -1e-3);
-    if (t < 0.5 || t > best) continue;
+  // The wire they hang from, and its posts
+  for (int j = 0; j < 2; j++) {
+    float x = j == 0 ? -1.05 : 1.05, t = (x - eye.x) / rd.x;
+    if (t < 0.3 || t > min(best, 22.0)) continue;
     vec3 q = eye + rd * t;
-    vec2 u = vec2(dot(q.xz - it.xy, side), q.y);
-    if (abs(u.x) > 1.05 || u.y < 0.0 || u.y > it.z + 0.85) continue;
-    float seed = hash(it.xy + 4.0);
-    float gust = noise(vec2(uTime * 0.45 + it.x * 0.4, it.y)) - 0.5;
-    u.x -= (gust * 0.11 + 0.012 * sin(uTime * 1.6 + seed * 40.0)) * u.y * u.y * 0.4;
-    vec4 hit = plant(u, it, seed, cell * t);
-    if (hit.y > 0.5) { best = t; c = hit; own = hit.y == LIGHT; }
+    if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < 0.0 || q.z > 48.0) continue;
+    float pad = cell * t, wire = 2.36 - 0.16 * abs(sin(q.z * 1.366));
+    bool post = abs(fract(q.z / 2.3) - 0.5) * 2.3 > 1.15 - max(0.02, pad * 0.5 * length(rd.xz) / max(abs(rd.x), 0.05)) && q.y < 2.36 && q.y > 0.0 && mod(floor(q.z / 2.3 + 0.5), 2.0) < 0.5;
+    if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.6 : 0.42, SOLID, 0.2, 0.0); paint(vec3(0.86, 0.72, 0.66), 0.8); own = true; }
+  }
+  greenhouse(rd, cell, best, c, haze);
+  if (c.y == SOLID) own = false;
+
+  // Raised beds
+  for (int i = 0; i < BEDS; i++) {
+    vec2 b = BED[i];
+    if (b.y < eye.z - 2.2 || b.y > eye.z + 24.0) continue;
+    if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
+    vec3 q = eye + rd * best;
+    own = false;
+    bool sheltered = indoors(q);
+    float snow = sheltered ? 0.0 : uSeason.w;
+    if (n.y > 0.5) {
+      vec2 rim = BED_HALF.xz - abs(q.xz - b);
+      bool edge = min(rim.x, rim.y) < 0.06;
+      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.3, 0.55, noise(q.xz * 3.0));
+      c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), SOLID, 0.0, 0.0);
+      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.9, 0.9, 1.0), edge ? snow * 0.8 : cover), 0.9);
+    } else {
+      float along = abs(n.x) > 0.5 ? q.z : q.x, board = fract(q.y / 0.15);
+      float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
+      c = vec4((board < 0.12 ? 0.12 : 0.46 + 0.42 * grain) * (abs(n.x) > 0.5 ? 1.0 : 0.8), SOLID, 0.0, 0.0);
+      paint(mix(vec3(0.84, 0.62, 0.52), vec3(0.74, 0.58, 0.62), hash(vec2(float(i), floor(q.y / 0.15)))), 0.85);
+    }
+  }
+
+  // The cottage at the end of the walk
+  if (box(rd, vec3(0.0, 1.35, 54.0), vec3(3.4, 1.35, 1.6), best, n)) {
+    vec3 q = eye + rd * best;
+    vec2 w = vec2(abs(abs(q.x) - 2.1), q.y - 1.45);
+    own = true;
+    if (w.x < 0.55 && abs(w.y) < 0.5) { bool sash = w.x < 0.05 || abs(w.y) < 0.05; c = vec4(sash ? 0.3 : 0.95, sash ? SOLID : LIGHT, 0.8, 0.0); paint(vec3(1.0, 0.82, 0.55), 0.6); }
+    else if (abs(q.x) < 0.55 && q.y < 2.1) { c = vec4(0.6, SOLID, 0.2, 0.0); paint(vec3(0.9, 0.52, 0.5), 0.9); }
+    else { c = vec4(0.26 + 0.2 * step(0.2, fract(q.y * 4.0)), SOLID, 0.1, 0.0); paint(vec3(0.82, 0.68, 0.76), 0.8); }
+  }
+  float gable = (52.3 - eye.z) / rd.z;
+  if (gable > 0.0 && gable < best + 2.0) {
+    vec3 q = eye + rd * gable;
+    float ridge = 4.7 - abs(q.x) * 0.56;
+    if (q.y > 2.6 && q.y < ridge && abs(q.x) < 3.8) { best = min(best, gable); c = vec4(0.3 + 0.24 * step(0.5, fract(q.y * 3.0 + 0.5 * mod(floor(q.x * 2.0), 2.0))), SOLID, 0.0, 0.0); own = true; paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.9, 0.9, 1.0), uSeason.w * 0.85), 0.9); }
+  }
+
+  // Plants, nearest first, so the first one hit is the one you see
+  vec2 fwd = normalize(f.xz);
+  float along = dot(rd.xz, fwd);
+  vec3 plantRgb;
+  bool grew = false;
+  if (along > 0.05) {
+    float a = dot(rd.xz, r.xz) / along, b = rd.y / along, limit = best * along;
+    for (int i = 0; i < uCount; i++) {
+      vec4 at = texelFetch(uTable, ivec2(0, i), 0); // across, depth, height, half width
+      if (at.y > limit) break;
+      vec2 q = vec2(a * at.y - at.x, eye.y + b * at.y - BED_HALF.y * 2.0);
+      if (abs(q.x) > at.w * 1.15 || q.y < -0.04 || q.y > at.z + 0.42) continue;
+      vec4 it = texelFetch(uTable, ivec2(1, i), 0), how = texelFetch(uTable, ivec2(2, i), 0);
+      vec4 tone = texelFetch(uTable, ivec2(3, i), 0), ripe = texelFetch(uTable, ivec2(4, i), 0);
+      float pad = cell * at.y, h = max(at.z, 0.05), tall = q.y / h;
+      float gust = noise(vec2(uTime * 0.45 + at.x * 0.4, it.y * 9.0)) - 0.5;
+      q.x -= (gust * 0.05 + how.x * 0.75) * tall * tall * min(h, 1.2);
+      float grow = max(how.y, 0.05);
+      vec3 rgb = mix(tone.rgb, vec3(0.86, 0.72, 0.5), how.w * 0.8);
+      Ink ink = plant(q / grow, int(it.x + 0.5), h / grow, it.y, pad / grow, rgb, how.w);
+      for (int j = 0; j < 6; j++) {
+        if (float(j) >= it.w) break;
+        vec4 fr = texelFetch(uTable, ivec2(5 + j, i), 0);
+        if (fr.z <= pad * 0.5) continue; // too far away to make out
+        if (produce(q - fr.xy, fr.z, int(tone.w + 0.5), fr.w, ripe.rgb, ripe.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink) && ink.c.y == LIGHT) break;
+      }
+      if (ink.c.y < 0.5) continue;
+      best = at.y / along;
+      c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true;
+      vec3 w = eye + rd * best;
+      if (!indoors(w) && uSeason.w > 0.5 && c.y == STROKE && noise(vec2(q.x * 26.0, q.y * 26.0)) > 0.66) { paint(vec3(0.9, 0.92, 1.0), 0.9); c.x += 0.2; } // frost
+      break;
+    }
   }
 
   bool ground = false;
   if (c.y < 0.5) {
-    if (rd.y > -0.002) c = beyond(rd);
+    float t = -eye.y / rd.y;
+    if (rd.y > -0.002 || t > 60.0) c = beyond(rd);
     else {
-      best = -eye.y / rd.y;
-      vec3 q = eye + rd * best;
-      float far = length(q.xz);
-      if (far > 19.0) c = beyond(rd);
-      else { // bark paths
-        ground = true;
-        float chip = noise(q.xz * vec2(9.0, 9.0));
-        c = vec4(0.05 + 0.15 * smoothstep(0.45, 0.9, chip) * smoothstep(17.0, 5.0, far), SOLID, 0.0, 0.0);
+      best = t; ground = true;
+      vec3 q = eye + rd * t;
+      float snow = indoors(q) ? 0.0 : uSeason.w, edge = 0.98 + 0.05 * sin(q.z * 2.3);
+      if (abs(q.x) < edge || indoors(q)) { // brick path
+        vec2 k = vec2(q.x * 3.6, q.z * 7.0); k.x += 0.5 * mod(floor(k.y), 2.0);
+        vec2 j = abs(fract(k) - 0.5);
+        float pad = cell * t * 7.0 / max(-rd.y, 0.1);
+        bool gap = pad < 0.8 && (j.x > 0.45 || j.y > 0.38);
+        c = vec4(gap ? 0.08 : 0.32 + 0.3 * hash(floor(k)), SOLID, 0.0, 0.0);
+        paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.88, 0.88, 1.0), snow * 0.55 * step(0.35, noise(q.xz * 2.0))), 0.9);
+      } else {
+        float blade = noise(q.xz * vec2(9.0, 5.0));
+        c = vec4(mix(0.2 + 0.4 * blade, 0.3 + 0.34 * blade, snow), snow > 0.5 && blade < 0.6 ? SOLID : STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
+        paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)), 0.88);
+        vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
+        float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
+        bool here = abs(d.x) < max(0.13, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));
+        if (here && s < (0.1 + 0.5 * border) * (1.0 - 0.95 * uSeason.w)) {
+          float pick_ = hash(g + 9.0);
+          vec3 bloom = pick_ < 0.3 ? vec3(1.0, 0.62, 0.76) : pick_ < 0.55 ? vec3(1.0, 0.82, 0.42) : pick_ < 0.8 ? vec3(0.78, 0.64, 1.0) : vec3(1.0, 0.95, 0.9);
+          c = vec4(0.95, uSeason.z > 0.5 ? STROKE : SPARK, 0.0, s * 9.0);
+          paint(mix(bloom, vec3(1.0, 0.58, 0.32), uSeason.z * 0.8), 1.0);
+        }
       }
     }
   }
-  if (best < 1e3) {
+  if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
-    float lit = lampAt(q), deep = best - middle;
-    // Behind the lamp sinks into the dark; nearer than it stays crisp and cooler
-    float air = mix(1.12, 0.5, smoothstep(-1.0, 4.2, deep));
-    if (ground) { c.x += lit * 0.75 * (0.35 + 0.65 * noise(q.xz * 7.0)); c.z = lit * 0.9; }
-    else if (!own) {
-      c.x = c.x * (0.82 * sky * air + 1.0 * lit);
-      c.z = clamp(c.z + lit * 0.42, 0.0, 0.6);
-    } else if (c.y == LIGHT && q.y < LAMP.y - 0.2) c.x *= 0.62 * air + 0.55 * lit;
-    c.z = max(c.z, uSky.z * 0.14);
+    float lit = glow(q), fog = exp(-max(best - 6.0, 0.0) * 0.06);
+    c.x *= (grew && c.y == LIGHT ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
+    c.z = clamp(c.z + lit * (ground ? 0.34 : 0.22), 0.0, 0.7);
+    dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - lit));
   }
-
-  // Fireflies wander the beds, each fading in and out over several seconds
-  for (int i = 0; i < 9; i++) {
-    float k = float(i);
-    vec3 at = vec3(4.2 * sin(k * 2.4 + uTime * 0.05), 0.9 + 0.5 * mod(k, 4.0) + 0.25 * sin(uTime * 0.4 + k), 3.6 * cos(k * 1.7 + uTime * 0.043));
-    vec3 v = at - eye;
-    float z = dot(v, f);
-    if (z < 1.0 || z > best) continue;
-    vec2 d = abs(p - vec2(dot(v, r), dot(v, up)) * FOCAL / z);
-    float blink = smoothstep(0.1, 0.9, sin(uTime * 0.7 + k * 2.1));
-    if (d.x < 0.32 * cellHeight() && d.y < 0.5 * cellHeight() && blink > 0.02)
-      return vec4(blink * (0.95 - 0.5 * uSky.y), LIGHT, 1.0, 0.0);
-  }
+  float shine = min(haze + lamp * 0.35, 0.4);
+  if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.6, SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
+  else if (haze > 0.03 && !own) { c.x += haze * 0.5; c.z = max(c.z, haze * 1.1); }
   return c;
 }`,
 };

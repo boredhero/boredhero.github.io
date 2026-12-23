@@ -227,9 +227,15 @@
     <p><a href="https://github.com/boredhero/boredhero.github.io" target="_blank" rel="noopener noreferrer">Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
   </footer>
 
+  <aside id="harvest" class="harvest window" aria-label="Harvest" hidden>
+    <p class="window-title">Harvest <b id="harvest-total"></b></p>
+    <ul></ul>
+  </aside>
+
   <div id="scene-controls" class="scene-controls" role="group" aria-label="Background animation" hidden>
     <span id="scene-name" class="scene-name" role="status"></span>
     <button id="scene-switch" type="button">Switch animation</button>
+    <button id="scene-clear" type="button" aria-pressed="false" hidden>Hide windows</button>
     <button id="scene-pause" class="scene-pause" type="button" aria-label="Pause animation"></button>
     <select id="scene-quality" aria-label="Animation quality" autocomplete="off">
       <option value="auto">Auto</option>

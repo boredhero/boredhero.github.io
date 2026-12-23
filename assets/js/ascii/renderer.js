@@ -102,7 +102,11 @@ export class Renderer {
     const fb = gl.createFramebuffer();
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
-    return { t, fb };
+    const dye = this.texture();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.cols, this.rows);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, dye, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    return { t, fb, dye };
   }
 
   resize(level) {
@@ -112,7 +116,7 @@ export class Renderer {
     const small = box.width < 700;
     const css = small ? level.smallCell : level.cell;
     this.dpr = dpr;
-    this.cell = [Math.round(css[0] * dpr), Math.round(css[1] * dpr)];
+    this.cell = [Math.max(5, Math.round(css[0] * dpr)), Math.max(9, Math.round(css[1] * dpr))]; // smallest legible size
     const width = Math.max(1, Math.round(box.width * dpr));
     const height = Math.max(1, Math.round(box.height * dpr));
     const sizeKey = [width, height, ...this.cell].join();
@@ -128,7 +132,7 @@ export class Renderer {
     this.rows = Math.ceil(height / this.cell[1]);
     for (const key of ["now", "before"]) {
       const old = this.textures[key];
-      if (old) { gl.deleteTexture(old.t); gl.deleteFramebuffer(old.fb); }
+      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteFramebuffer(old.fb); }
       this.textures[key] = this.target();
     }
     this.mix = 1;
@@ -154,6 +158,26 @@ export class Renderer {
     if (instant || !this.from) this.from = this.palette;
   }
 
+  // A scene can pass extra uniforms and one table of floats, read with texelFetch.
+  sceneInputs(program, state, level) {
+    const gl = this.gl;
+    const view = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
+    for (const [name, value] of Object.entries(this.scene.uniforms?.(view) || {})) {
+      gl[`uniform${value.length}f`](program.at[name], ...value);
+    }
+    const table = this.scene.table?.(view, level);
+    if (!table) return;
+    gl.activeTexture(gl.TEXTURE3);
+    if (!this.textures.table) {
+      this.textures.table = this.texture();
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, table.width, table.height);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.textures.table);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, table.width, table.height, gl.RGBA, gl.FLOAT, table.array);
+    gl.uniform1i(program.at.uTable, 3);
+    gl.uniform1i(program.at.uCount, table.count);
+  }
+
   draw(state, level) {
     const gl = this.gl;
     const scene = this.sceneProgram(this.scene);
@@ -175,6 +199,7 @@ export class Renderer {
     }
     gl.uniform4f(scene.at.uSky, ...state.sky);
     gl.uniform3fv(scene.at.uRipples, state.ripples);
+    this.sceneInputs(scene, state, level);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const text = this.text;
@@ -182,6 +207,10 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, before.t);
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, atlas);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, now.dye);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, before.dye);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, now.t);
     gl.generateMipmap(gl.TEXTURE_2D);
@@ -191,6 +220,8 @@ export class Renderer {
     gl.uniform1i(text.at.uNow, 0);
     gl.uniform1i(text.at.uBefore, 1);
     gl.uniform1i(text.at.uAtlas, 2);
+    gl.uniform1i(text.at.uDye, 4);
+    gl.uniform1i(text.at.uDyeBefore, 5);
     gl.uniform2f(text.at.uCell, ...this.cell);
     gl.uniform1f(text.at.uPx, this.dpr);
     gl.uniform1f(text.at.uMix, this.mix);

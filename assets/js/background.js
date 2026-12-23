@@ -1,6 +1,7 @@
 import { Renderer } from "./ascii/renderer.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
+import { add, picked, showBoard } from "./harvest.js";
 
 const SWITCH_SECONDS = 1.1;
 const root = document.documentElement;
@@ -8,6 +9,7 @@ const canvas = document.querySelector("#ascii");
 const controls = document.querySelector("#scene-controls");
 const nameLabel = document.querySelector("#scene-name");
 const switchButton = document.querySelector("#scene-switch");
+const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -15,7 +17,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 const state = {
-  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, sky: [0, 0, 0, 1], ripples: new Float32Array(12).fill(-1),
+  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, sky: [0, 0, 0, 1], turn: 0, ripples: new Float32Array(12).fill(-1),
 };
 const auto = new AutoQuality();
 let renderer;
@@ -63,7 +65,9 @@ function frame(now) {
   if (qualitySelect.value === "auto") auto.sample(gap);
   state.time += step;
   const ease = 1 - Math.exp(-step * 5);
-  state.scroll += (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
+  const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
+  state.scroll += moved;
+  look(step, moved);
   state.pointerOn += (pointerWanted - state.pointerOn) * ease;
   state.pointer = state.pointer.map((v, i) => v + (pointerGoal[i] - v) * ease);
   for (let i = 2; i < 12; i += 3) {
@@ -105,8 +109,22 @@ function setPlaying(value) {
   run();
 }
 
+// Hides the page's windows so the whole scene can be played with.
+function setBare(value) {
+  root.classList.toggle("bare", value);
+  clearButton.setAttribute("aria-pressed", value);
+  clearButton.textContent = value ? "Show windows" : "Hide windows";
+}
+
 function label() {
-  nameLabel.textContent = scenes[current].name;
+  const { play } = scenes[current];
+  const small = innerWidth < 1000;
+  clearButton.hidden = !play;
+  root.classList.toggle("playable", Boolean(play));
+  state.turn = play ? state.turn : 0;
+  if (!play) { setBare(false); root.classList.remove("can-pick"); }
+  showBoard(play && !small);
+  nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
 }
 
@@ -152,9 +170,69 @@ addEventListener("pointermove", moveTo, { passive: true });
 addEventListener("pointerdown", (event) => {
   if (!renderer || controls.contains(event.target)) return;
   moveTo(event);
+  if (scenes[current].play) return;
   state.ripples.set([...pointerGoal, 0], nextRipple * 3);
   nextRipple = (nextRipple + 1) % 4;
 }, { passive: true });
+// Drag or swipe sideways to look around. Vertical swipes are left to the browser.
+const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
+const drag = { on: false, x: 0, travelled: 0, speed: 0, at: 0 };
+const widest = () => scenes[current].play?.widest || 0;
+const swing = (by) => { state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
+addEventListener("pointerdown", (event) => {
+  drag.travelled = 0;
+  if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
+  Object.assign(drag, { on: true, x: event.clientX, speed: 0, at: event.timeStamp });
+}, { passive: true });
+addEventListener("pointermove", (event) => {
+  if (!drag.on) return;
+  const by = event.clientX - drag.x;
+  const angle = (-by * renderer.dpr) / renderer.scale / scenes[current].play.focal;
+  drag.speed = angle / Math.max(0.008, (event.timeStamp - drag.at) / 1000);
+  Object.assign(drag, { x: event.clientX, at: event.timeStamp, travelled: drag.travelled + Math.abs(by) });
+  root.classList.toggle("looking", drag.travelled > 6);
+  swing(angle);
+  if (!playing) paint();
+}, { passive: true });
+const letGo = (event) => {
+  if (event.timeStamp - drag.at > 80) drag.speed = 0;
+  drag.on = false;
+  root.classList.remove("looking");
+};
+addEventListener("pointerup", letGo, { passive: true });
+addEventListener("pointercancel", letGo, { passive: true });
+addEventListener("keydown", (event) => {
+  if (!widest() || !root.classList.contains("bare") || !["ArrowLeft", "ArrowRight"].includes(event.key) || event.target.matches("select")) return;
+  swing(event.key === "ArrowLeft" ? -0.12 : 0.12);
+  if (!playing) paint();
+});
+// Glide after a flick, and face forward again as you walk on.
+function look(step, moved) {
+  if (!drag.on && Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
+  if (!drag.on) state.turn *= Math.exp(-Math.abs(moved) * (scenes[current].play?.walk || 0) * 0.45);
+}
+
+// Playing in a scene. A click, unlike a touch, never fires for a scroll.
+const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
+const aim = (event) => [renderer.toScene(event.clientX, event.clientY), ((event.pointerType === "touch" ? REACH.touch : REACH.mouse) * renderer.dpr) / renderer.scale];
+addEventListener("click", (event) => {
+  const { play } = scenes[current];
+  if (!renderer || !play || drag.travelled > 6 || !onScene(event.target)) return;
+  const result = play.press(...aim(event));
+  if (result?.picked) { add(result, event.clientX, event.clientY); label(); }
+  if (result && !playing) paint();
+});
+let looked = 0;
+addEventListener("pointermove", (event) => {
+  const { play } = scenes[current];
+  if (!renderer || !play || event.pointerType === "touch" || event.timeStamp - looked < 60) return;
+  looked = event.timeStamp;
+  root.classList.toggle("can-pick", onScene(event.target) && Boolean(play.find(...aim(event))));
+}, { passive: true });
+clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
+addEventListener("keydown", (event) => { if (event.key === "Escape") setBare(false); });
+addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
+
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
 }

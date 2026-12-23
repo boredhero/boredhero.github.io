@@ -1,0 +1,137 @@
+// GLSL shared by every scene, plus the pass that turns scene cells into text.
+
+export const VERTEX = `#version 300 es
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const NOISE = `
+float hash(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float noise(vec2 p) {
+  vec2 i = floor(p), u = fract(p);
+  u = u * u * (3.0 - 2.0 * u);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x),
+             mix(hash(i + vec2(0, 1)), hash(i + 1.0), u.x), u.y);
+}`;
+
+// Scene pass: one texel per character cell.
+// A scene returns vec4(brightness, material, accent amount, stroke angle / PI).
+export const SOLID = 1, STROKE = 2, WATER = 3, LIGHT = 4, SPARK = 5;
+
+export const sceneShader = (body) => `#version 300 es
+precision highp float;
+uniform vec2 uCell, uCenter, uPointer;
+uniform float uScale, uTime, uScroll, uPointerOn;
+uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
+uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
+out vec4 outCell;
+const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
+${NOISE}
+float cellHeight() { return uCell.y / uScale; }
+${body}
+void main() {
+  vec2 p = (gl_FragCoord.xy * uCell - uCenter) / uScale;
+  float ring = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec3 r = uRipples[i];
+    if (r.z < 0.0) continue;
+    vec2 d = p - r.xy;
+    float len = length(d) + 1e-4;
+    float w = exp(-pow((len - r.z * 0.75) * 9.0, 2.0)) * exp(-r.z * 1.5);
+    p += d / len * w * 0.07;
+    ring += w;
+  }
+  vec4 c = scene(p);
+  float lamp = uPointerOn * exp(-dot(p - uPointer, p - uPointer) * 9.0);
+  if (c.y > 0.5) {
+    c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
+    c.z = max(c.z, lamp * 0.75 * step(c.y, 3.5));
+  }
+  outCell = vec4(pow(clamp(c.x, 0.0, 1.0), 0.72), c.y / 8.0, clamp(c.z, 0.0, 1.0), fract(c.w));
+}`;
+
+// Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.
+export const TEXT = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uNow, uBefore, uAtlas;
+uniform vec2 uCell, uSize;
+uniform float uPx, uMix, uTime, uMist, uHorizon;
+uniform bool uRich;
+uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
+out vec4 outColor;
+${NOISE}
+const float STEPS = 12.0;
+vec4 cellAt(ivec2 i) {
+  if (uMix >= 1.0) return texelFetch(uNow, i, 0);
+  float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
+  return turn < uMix * 1.02 ? texelFetch(uNow, i, 0) : texelFetch(uBefore, i, 0);
+}
+vec4 soft(vec2 uv, float lod) {
+  vec4 now = textureLod(uNow, uv, lod);
+  return uMix >= 1.0 ? now : mix(textureLod(uBefore, uv, lod), now, uMix);
+}
+vec3 tint(vec4 c, vec3 lo, vec3 hi) {
+  return mix(mix(lo, hi, c.r), uAccent, c.b) * (0.45 + 0.55 * c.r);
+}
+void main() {
+  vec2 f = gl_FragCoord.xy;
+  vec2 grid = vec2(textureSize(uNow, 0));
+  ivec2 last = textureSize(uNow, 0) - 1;
+  ivec2 i = min(ivec2(f / uCell), last);
+  vec4 c = cellAt(i);
+  int mat = int(c.g * 8.0 + 0.5);
+  vec2 uv = f / uCell / grid;
+  vec4 far = soft(uv, 4.0);
+  vec3 color = uAccent * far.b * far.r * 0.2 + mix(uSolidLo, uFlowLo, 0.5) * far.r * 0.14;
+  if (uRich) {
+    vec4 near = soft(uv, 2.4);
+    color += uAccent * near.b * near.r * 0.24;
+    vec2 m = vec2(uv.x * grid.x / grid.y, uv.y);
+    float fog = noise(m * vec2(2.2, 7.0) + vec2(uTime * 0.035, 0.0)) * 0.65
+              + noise(m * vec2(5.0, 14.0) - vec2(uTime * 0.05, 0.0)) * 0.35;
+    color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-pow((uv.y - uHorizon) * 7.0, 2.0));
+  }
+  float edge = uMix >= 1.0 ? 0.0
+    : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
+  if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
+    int row = mat == 1 ? 0 : mat == 2 ? 4 : mat - 2;
+    float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r);
+    float g = floor(clamp(c.r + jitter, 0.0, 0.999) * STEPS);
+    if (edge > 0.1) g = floor(hash(vec2(i) + floor(uTime * 9.0)) * STEPS);
+    vec2 q = f - vec2(i) * uCell;
+    float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
+    color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi) : tint(c, uSolidLo, uSolidHi));
+  }
+  if (uRich) {
+    for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+      ivec2 n = i + ivec2(x, y);
+      if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
+      vec4 s = cellAt(n);
+      if (int(s.g * 8.0 + 0.5) != 2 || s.r < 0.05) continue;
+      vec2 z = vec2(n);
+      vec2 mid = (z + 0.5 + vec2(hash(z) - 0.5, hash(z + 9.0) - 0.5) * 0.9) * uCell;
+      float a = (s.a + (hash(z + 5.0) - 0.5) * 0.14) * 3.14159;
+      vec2 dir = vec2(cos(a), sin(a)), w = f - mid;
+      float along = dot(w, dir), reach = uCell.y * (0.36 + 0.34 * hash(z + 2.0));
+      float across = abs(dot(w, vec2(-dir.y, dir.x)) - along * along * 0.012 / uPx);
+      float ink = smoothstep(0.95 * uPx, 0.25 * uPx, across) * smoothstep(reach, reach * 0.6, abs(along));
+      color = max(color, ink * tint(s, uFlowLo, uFlowHi));
+    }
+  }
+  outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);
+}`;
+
+// One row per upright material, darkest to brightest. Must all exist in the bundled font.
+export const GLYPHS = [
+  " .:;=+ixnXH#", // solid
+  " .--~~==~-=~", // water
+  " .:+oo0O08#@", // light
+  "...++**+***+", // spark
+  " .,'`/|/|/Y|", // strokes on the light quality level
+];

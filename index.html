@@ -16,8 +16,10 @@
   <title>Noah Martino — Backend & Product Engineer</title>
   <link rel="canonical" href="https://noahmartino.com/">
   <link rel="icon" href="assets/images/author_image.ico">
+  <link rel="preload" href="assets/fonts/ibm-plex-mono-600.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="assets/css/site.css">
   <script src="assets/js/site.js" defer></script>
+  <script src="assets/js/background.js" type="module"></script>
 
   <script type="application/ld+json">
   {
@@ -38,11 +40,13 @@
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
 
-  <header class="rail">
+  <canvas id="ascii" aria-hidden="true"></canvas>
+
+  <header class="bar">
     <a class="portrait-link" href="#top" aria-label="Noah Martino, back to top">
       <img src="assets/images/site/noah-overlook.webp" alt="Noah outdoors at a scenic overlook" width="360" height="360">
     </a>
-    <div class="rail-name">
+    <div class="bar-name">
       <a href="#top">Noah Martino</a>
       <span>Backend &amp; product engineer</span>
     </div>
@@ -50,7 +54,7 @@
       <a href="#projects">Projects</a>
       <a href="#about">About</a>
     </nav>
-    <div class="rail-links">
+    <div class="bar-links">
       <a href="assets/files/Noah_Martino_Resume.pdf">Résumé</a>
       <a href="mailto:personal.boredhero@gmail.com">Email</a>
       <a href="https://github.com/boredhero" target="_blank" rel="noopener noreferrer">GitHub<span class="sr-only"> (opens in a new tab)</span></a>
@@ -60,8 +64,8 @@
 
   <main id="main">
     <section class="hero" id="top" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <p class="kicker">About me</p>
+      <div class="hero-copy window">
+        <p class="kicker window-title">About me</p>
         <h1 id="hero-title">Noah Martino</h1>
         <p class="hero-intro">
           I’m a University of Pittsburgh alumnus with a B.S. in Digital Narrative and Interactive Design.
@@ -81,20 +85,16 @@
           <a href="assets/files/Noah_Martino_Resume.pdf">Résumé (PDF)</a>
         </p>
       </div>
-
-      <figure class="hero-image">
-        <img src="assets/images/site/pittsburgh.webp" alt="Downtown Pittsburgh seen from Mount Washington, tinted purple" width="1200" height="1600">
-        <figcaption>Home, for now.</figcaption>
-      </figure>
     </section>
 
     <section class="projects" id="projects" aria-labelledby="projects-title">
-      <header class="projects-heading">
-        <div class="section-label" aria-hidden="true">01 / Projects</div>
+      <header class="projects-heading window">
+        <div class="section-label window-title" aria-hidden="true">01 / Projects</div>
         <h2 id="projects-title">Coding projects</h2>
       </header>
 
-      <article class="project project-plant">
+      <article class="project project-plant window">
+        <p class="project-number window-title">Project 01</p>
         <figure class="comparison" data-comparison>
           <div class="comparison-images">
             <div class="comparison-panel comparison-before">
@@ -114,7 +114,6 @@
           <figcaption>Consecutive Camera 2 archive frames from February 26, 2026—not the same instant.</figcaption>
         </figure>
         <div class="project-text">
-          <p class="project-number">Project 01</p>
           <h3>The grow lights broke the camera, so I taught FFmpeg a trick.</h3>
           <p>
             Cheap grow lights made a rolling-shutter webcam look striped. Since I was recording plants
@@ -131,9 +130,9 @@
         </div>
       </article>
 
-      <article class="project project-fuels">
+      <article class="project project-fuels window">
+        <p class="project-number window-title">Project 02</p>
         <div class="project-text">
-          <p class="project-number">Project 02</p>
           <h3>A Minecraft mod I started as a teenager somehow reached 272,000 downloads.</h3>
           <p>
             I started More Fuels as a teenager and have maintained it across 13 Minecraft versions.
@@ -150,13 +149,13 @@
         </figure>
       </article>
 
-      <article class="project project-pool">
+      <article class="project project-pool window">
+        <p class="project-number window-title">Project 03</p>
         <figure>
           <img src="assets/images/site/pool-simulator.webp" alt="Pool Simulator’s 3D pool table with a full rack of balls and on-screen shot controls" width="1440" height="900" loading="lazy">
           <figcaption>A game of 8-ball, right in your browser.</figcaption>
         </figure>
         <div class="project-text">
-          <p class="project-number">Project 03</p>
           <h3>A pool table in the browser, with an AI on the other end of the cue.</h3>
           <p>
             Pool Simulator is a 3D 8-ball game with spin, touch controls, and a guided tutorial.
@@ -174,12 +173,18 @@
 
     </section>
 
-    <section class="about" id="about" aria-labelledby="about-title">
-      <div class="section-label" aria-hidden="true">02 / About</div>
-      <figure class="about-photo">
-        <img src="assets/images/site/noah-wall.webp" alt="Noah wearing purple sunglasses under wall graffiti pointing toward him" width="700" height="875" loading="lazy">
-        <figcaption>The wall had already made up its mind.</figcaption>
-      </figure>
+    <section class="about window" id="about" aria-labelledby="about-title">
+      <div class="section-label window-title" aria-hidden="true">02 / About</div>
+      <div class="about-photos">
+        <figure class="about-photo">
+          <img src="assets/images/site/noah-wall.webp" alt="Noah wearing purple sunglasses under wall graffiti pointing toward him" width="700" height="875" loading="lazy">
+          <figcaption>The wall had already made up its mind.</figcaption>
+        </figure>
+        <figure class="about-photo">
+          <img src="assets/images/site/pittsburgh.webp" alt="Downtown Pittsburgh seen from Mount Washington, tinted purple" width="1200" height="1600" loading="lazy">
+          <figcaption>Home, for now.</figcaption>
+        </figure>
+      </div>
       <div class="about-copy">
         <h2 id="about-title">Hobbies and interests</h2>
         <p>
@@ -221,5 +226,17 @@
     <p>© 2026 Noah Martino</p>
     <p><a href="https://github.com/boredhero/boredhero.github.io" target="_blank" rel="noopener noreferrer">Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
   </footer>
+
+  <div id="scene-controls" class="scene-controls" role="group" aria-label="Background animation" hidden>
+    <span id="scene-name" class="scene-name" role="status"></span>
+    <button id="scene-switch" type="button">Switch animation</button>
+    <button id="scene-pause" class="scene-pause" type="button" aria-label="Pause animation"></button>
+    <select id="scene-quality" aria-label="Animation quality" autocomplete="off">
+      <option value="auto">Auto</option>
+      <option value="full">Full</option>
+      <option value="medium">Medium</option>
+      <option value="light">Light</option>
+    </select>
+  </div>
 </body>
 </html>

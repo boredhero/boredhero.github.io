@@ -15,16 +15,16 @@ export const WALK = { from: -1.6, to: 43.5 };
 const ROWS = [
   [3.4, "polebean/zinnia", "kale/marigold", "carrot/radish", "sunflower"],
   [8.1, "heirloom", "leek/strawberry", "beet/garlic", "cherry"],
-  [12.8, "corn", "raspberry", "strawberry/zinnia", "grape"],
+  [12.8, "corn", "raspberry/redraspberry/goldraspberry", "strawberry/zinnia", "grape"],
   [19.3, null, "cherry/oregano+basil+thyme+parsley+mint+basil+chives", "roma/heirloom", null],
   [24.0, null, "banana/jalapeno", "zucchini/strawberry", null],
-  [28.7, null, "raspberry/beet+radish", "cucumber/bell", null],
+  [28.7, null, "raspberry/goldraspberry/redraspberry/beet+radish", "cucumber/bell", null],
   [35.8, "potato", "thyme+sage+rosemary+lavender+oregano+dill/zinnia", "pumpkin", "corn"],
   [40.5, "sweetpotato/onion", "carrot/squash", "marigold/kale", "whitepumpkin"],
   [45.2, "polebean/greenbean", "kale/bell", "cabbage/zinnia", "sunflower"],
   // Beside and behind where you start
   [-1.3, "sunflower/zinnia", "strawberry/garlic", "beet/marigold", "corn"],
-  [-6.0, "roma/cherry", "cabbage/mint+rosemary+chives+sage+parsley+lavender", "romaine/pea", "raspberry/squash"],
+  [-6.0, "roma/cherry", "cabbage/mint+rosemary+chives+sage+parsley+lavender", "romaine/pea", "goldraspberry/redraspberry/squash"],
   [-10.7, "corn", "greenbean/bell", "onion/kale", "pumpkin"],
 ];
 

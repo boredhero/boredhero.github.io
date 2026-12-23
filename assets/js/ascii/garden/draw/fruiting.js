@@ -144,7 +144,7 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
       float len = (slim ? 0.25 : 0.27) * (0.8 + 0.3 * r) * (1.0 - 0.2 * k) * (0.72 + 0.28 * abs(side));
       frBlade(q, at, way, len, (slim ? 0.046 : 0.068) * (0.85 + 0.25 * r), vec3(0.72, 0.95, 2.95), 0.32, 6.0, 0.0, 0.0, near, pad, rgb, 0.16, ink);
     }
-  } else if (kind == 9) { // black raspberry: arching canes with a pale bloom, leaves in threes
+  } else if (kind == 9) { // raspberry: arching canes with a pale bloom, leaves in threes
     for (int i = 0; i < 6; i++) {
       float f = float(i), d = row + f * 1.35, side = cos(d - turn), near = -sin(d - turn), top = frCaneTop(h, f, row), reach = side * 0.68;
       reach = abs(reach) < 0.06 ? (reach < 0.0 ? -0.06 : 0.06) : reach;
@@ -160,8 +160,8 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
           if (t < 0.12 + off * 3.0) { ink.c = vec4(0.32, STROKE, 0.0, 0.85); ink.rgb = vec3(0.86, 0.62, 0.7); }
         }
       }
-      if (dry < 0.6 && near + 0.06 > ink.front && q.y > 0.2 && abs(q.x - reach * 0.6) < 0.3 + abs(reach) * 0.4) for (int j = 0; j < 4; j++) {
-        float g = float(j), m = 0.26 + 0.235 * g, r = fract(g * 0.618 + f * 0.37 + row), out_ = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
+      if (dry < 0.6 && near + 0.06 > ink.front && q.y > 0.02 && abs(q.x - reach * 0.5) < 0.3 + abs(reach) * 0.5) for (int j = 0; j < 7; j++) {
+        float g = float(j), m = 0.07 + 0.152 * g, r = fract(g * 0.618 + f * 0.37 + row), out_ = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
         vec2 at = vec2(reach * m, frCane(m, top)), way = normalize(vec2(side * 0.5 + out_ * 0.75, 0.25 - 0.5 * r - 0.2 * near));
         if (abs(q.x - at.x) > 0.3 || abs(q.y - at.y) > 0.3 || near + 0.02 * g < ink.front) continue;
         vec2 node = at + way * 0.05;
@@ -232,24 +232,16 @@ bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout 
     inside = pow(pow(x / taper, 3.4) + pow(max(y, 0.0), 3.4), 0.294);
     lum = 0.34 + 0.3 * shine + 0.34 * smoothstep(0.15, 0.95, lobes);
     if (frStalk(k, 0.5, 1.45, 0.3, 0.13, thin) || length((k - vec2(0.0, 0.7)) / vec2(0.42, 0.14)) < 1.0) { inside = 0.5; rgb = green; lum = 0.76; }
-  } else if (kind == 4) { // black raspberry: a small cluster, the middle ones ripest
-    for (int i = 0; i < 5; i++) {
-      float f = float(i);
-      vec2 at = i == 0 ? vec2(0.0, -0.1) : i == 1 ? vec2(-0.98, 0.32) : i == 2 ? vec2(0.98, 0.42) : i == 3 ? vec2(-0.52, -1.0) : vec2(0.62, -0.86);
-      float r = i == 0 ? 0.68 : 0.52;
-      vec2 e = (k - at) / vec2(r, r * 0.94);
-      float in_ = length(e);
-      if (in_ < 1.0) {
-        inside = in_; skin = BERRY;
-        vec2 g = e * 2.3; float line_ = floor(g.y); g.x += 0.5 * mod(line_, 2.0);
-        float bump = smoothstep(0.55, 0.1, length(fract(g) - vec2(0.45, 0.58))), seen = detail(r * 0.42, thin);
-        lum = 0.44 + 0.2 * smoothstep(1.3, 0.1, length(e - vec2(-0.3, 0.35))) + seen * (0.42 * bump - 0.14);
-        rgb = mix(rgb, vec3(0.95, 0.42, 0.5), i == 2 || i == 3 ? 0.85 : i == 4 ? 0.3 : 0.0);
-        rgb = mix(rgb, vec3(0.93, 0.86, 1.0), 0.3 * bump * seen);
-        break;
-      }
-      if (abs(k.x - at.x * (1.0 - (k.y - at.y) * 0.45)) < max(0.06, thin * 0.5) && k.y > at.y && k.y < 1.9 && k.y - at.y < 2.0) { inside = 0.5; lum = 0.6; skin = STROKE; rgb = vec3(0.8, 0.78, 0.66); }
-    }
+  } else if (kind == 4) { // raspberry: one berry, a blunt cone of beads under a small cap
+    vec2 e = vec2(k.x / (0.9 + 0.1 * k.y), (k.y + 0.08) / 1.06);
+    skin = BERRY;
+    vec2 g = vec2(e.x * 2.5, e.y * 2.6); float line_ = floor(g.y); g.x += 0.5 * mod(line_, 2.0);
+    float bump = smoothstep(0.62, 0.1, length(fract(g) - vec2(0.46, 0.56))), seen = detail(0.36, thin);
+    inside = length(e) + 0.05 * (0.5 - bump) * seen;
+    lum = 0.46 + 0.26 * smoothstep(1.3, 0.1, length(e - vec2(-0.3, 0.35))) + seen * (0.36 * bump - 0.12);
+    rgb = mix(rgb, vec3(0.97, 0.9, 1.0), 0.24 * bump * seen);
+    if (frStar((k - vec2(0.0, 0.95)) / vec2(1.0, 0.5), 0.8, 5.0, 0.3)) { inside = 0.5; rgb = green; lum = 0.76; skin = LEAFY; }
+    if (frStalk(k, 1.0, 2.1, 0.2, 0.1, thin)) { inside = 0.5; rgb = vec3(0.8, 0.82, 0.62); lum = 0.62; skin = STROKE; }
   } else if (kind == 5) { // strawberry: a wedge with sunken seeds under a leafy cap
     float t = (0.95 - k.y) / 2.15, w = 1.08 * pow(clamp(t * 6.0, 0.0, 1.0), 0.4) * sqrt(max(0.0, 1.0 - pow(clamp(t, 0.0, 1.0), 2.2)));
     inside = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x) / max(w, 0.05);

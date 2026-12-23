@@ -25,20 +25,26 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     return;
   }
   vec4 body = texelFetch(uCards, ivec2(0, id), 0), it = texelFetch(uCards, ivec2(1, id), 0), how = texelFetch(uCards, ivec2(10, id), 0);
-  float size = how.x, tall = body.z * size, age = uNow - how.z;
+  vec4 a = texelFetch(uCards, ivec2(11, id), 0), b = texelFetch(uCards, ivec2(12, id), 0);
+  float ready = texelFetch(uCards, ivec2(3, id), 0).w, lift = 0.0, young = 1.0;
+  bool bySize = ready > 1.5, whole = ready > 2.5; // see crops.js
+  if (whole) { // pulled up and gone, then a seedling grows in its place
+    float since = uNow - a.x, pull = since / 0.5;
+    young = pull < 1.0 ? 1.0 - pull * pull * pull : smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(since / ${regrow.toFixed(1)}, 0.0, 1.0));
+    lift = pull < 1.0 ? 0.45 * pull * pull : 0.0;
+  }
+  float size = how.x * young, tall = body.z * size, age = uNow - how.z;
   float shake = age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
   float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * 0.034;
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
-  vec4 a = texelFetch(uCards, ivec2(11, id), 0), b = texelFetch(uCards, ivec2(12, id), 0);
-  bool bySize = texelFetch(uCards, ivec2(3, id), 0).w > 1.5; // ready when big, not when it changes colour
   for (int i = 0; i < 6; i++) {
     vec4 slot = texelFetch(uCards, ivec2(4 + i, id), 0);
     float picked = i < 4 ? a[i] : b[i - 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
-    vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, ripe > 0.02 && float(i) < it.z ? slot.w * front * (bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
+    vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(-0.04, tall + 0.42, corner.y));
-  world = foot + vec3(side.x * q.x, q.y, side.y * q.x);
+  world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
 }
 #else
 vec3 own; // the colour of this plant's produce

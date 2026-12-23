@@ -132,6 +132,22 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   marketTone = texelFetch(uCards, ivec2(3, vId), 0).rgb;
   float grow = max(vHow.x, 0.05), s0 = row / 37.0;
   marketRow = row; marketAt = q * grow; marketPad = pad * grow; marketCover = false;
+  if (kind == 62) { // radish: a low rosette of rough leaves, lobed towards a big round tip
+    for (int i = 0; i < 7; i++) {
+      float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), len = h * (1.05 - 0.3 * r);
+      vec3 l = leafyOn(q, vec2(c * 0.008, 0.05), vec2(c * len * 0.72, len * (0.8 - 0.26 * n)), 0.05);
+      if (l.x < 0.0 || l.x > 1.0 || n < ink.front) continue;
+      float s = (l.x - 0.25) / 0.75, e = abs(l.y), stalk = max(0.0045, pad * 0.55);
+      float w = s > 0.0 ? mix(0.018 + 0.016 * abs(sin(s * 9.5)), 0.052 * sqrt(max(1.0 - pow((s - 0.72) / 0.28, 2.0), 0.0)), smoothstep(0.42, 0.58, s)) : 0.0;
+      if (e > max(w, l.x < 0.95 ? stalk : 0.0)) continue;
+      ink.front = n;
+      if (e < stalk) { ink.c = vec4(0.7 + 0.12 * n, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = mix(vec3(0.84, 0.94, 0.66), own, 0.5 * (1.0 - l.x)); continue; }
+      float t = e / w, vein = smoothstep(0.6, 1.0, 0.5 + 0.5 * cos((s * 5.0 - t * 1.2) * 6.2832)) * detail(0.014, pad);
+      ink.c = vec4(0.42 + 0.14 * n + 0.2 * leafyBump(t, 0.5, 0.3) + 0.18 * vein, LEAFY, 0.0, 0.0);
+      ink.rgb = mix(rgb * (0.88 + 0.2 * r), vec3(0.86, 0.96, 0.62), 0.4 * vein);
+    }
+    return true;
+  }
   if (kind == 50) { // heirloom tomato on a stake, bent trusses, some with potato leaves
     if (abs(q.x + 0.07) < max(0.017, pad * 0.6) && q.y < h * 1.05) { ink.c = vec4(0.5, WOOD, 0.1, 0.0); ink.rgb = vec3(0.82, 0.68, 0.58); }
     float sway = 0.04 * sin(q.y * 4.0 + row), smoothLeaf = max(marketIs(vec3(0.933, 0.392, 0.502)), marketIs(vec3(0.973, 0.925, 0.769)));
@@ -354,6 +370,15 @@ vec3 marketPods(vec2 k, float n, float len, float wide, float splay, float bow, 
 
 bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
   if (kind < 50) return false;
+  if (kind == 62) { // radish: round, or long with a white tip, half out of the soil
+    float slim = step(0.55, fract(marketRow * 0.37));
+    vec2 e = k / vec2(mix(1.0, 0.72, slim), mix(0.92, 1.3, slim));
+    inside = k.y < -0.75 ? 9.0 : length(e);
+    lum = 0.6 + 0.38 * shine;
+    rgb = mix(rgb, vec3(1.0, 0.95, 0.94), slim * smoothstep(0.0, -0.45, e.y));
+    rgb = mix(rgb, vec3(0.7, 0.8, 0.46), 0.6 * smoothstep(0.72, 0.95, e.y));
+    return true;
+  }
   if (kind == 50) { // heirloom tomato: a pleated, lopsided ball, tipped so its scarred top shows
     if (abs(k.x) > 1.5 || abs(k.y) > 1.8) return true;
     float seed = marketRow + 2.7 * float(marketSlot(k));

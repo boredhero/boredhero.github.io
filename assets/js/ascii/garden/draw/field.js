@@ -317,6 +317,10 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     float part = 0.56 * smoothstep(-0.32, 0.15, y) * smoothstep(0.98, 0.7, y); // half width of the gap in the husk
     if (abs(x - 0.06) < part) {
       vec2 g = vec2(e.x * 4.4, e.y * 3.6);
+      if (own.b > own.r) { // glass gem: every kernel its own colour
+        float gem = hash(floor(vec2(g.x + 0.5, g.y * 0.5 + 0.5)) + 7.0);
+        rgb = gem < 0.2 ? vec3(0.55, 0.6, 0.98) : gem < 0.4 ? vec3(0.78, 0.48, 0.92) : gem < 0.6 ? vec3(1.0, 0.56, 0.68) : gem < 0.8 ? vec3(1.0, 0.86, 0.5) : vec3(0.6, 0.86, 0.86);
+      }
       lum = 0.8 + 0.18 * cos(g.x * 6.2832) * cos(g.y * 3.1416) * detail(0.24, thin); skin = SEED;
       lum *= 1.0 - 0.4 * smoothstep(part * 0.7, part, abs(x - 0.06));
     } else { rgb = mix(vec3(0.56, 0.84, 0.36), vec3(0.8, 0.95, 0.5), 0.5 + 0.4 * y); lum = 0.8 + 0.12 * cos(x * 9.0) * detail(0.3, thin) - 0.12 * x; skin = VEIN; }

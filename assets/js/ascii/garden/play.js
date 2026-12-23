@@ -96,7 +96,7 @@ function fill(plant, row) {
   const { crop } = plant, stage = growth(plant), at = row * COLUMNS * 4;
   table.set([plant.x, plant.z, crop.tall, crop.wide], at);
   table.set([crop.shape, plant.seed, Math.min(6, plant.slots.length), plant.inside ? 1 : 0], at + 4);
-  table.set([...color(crop.leaf), crop.fruit], at + 8);
+  table.set([...color(plant.leaf), crop.fruit], at + 8);
   table.set([...color(plant.color), crop.bySize ? 2 : crop.unripe ? 1 : 0], at + 12);
   for (let i = 0; i < 6; i++) {
     const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];

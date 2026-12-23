@@ -106,7 +106,7 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       float w = s > 0.0 ? max(0.062 * pow(leafyOval(s), 0.7) * ruffle, pad * 0.6) : 0.0;
       if (e > max(w, l.x < 0.95 ? stalk : 0.0)) continue;
       ink.front = n;
-      vec3 red = vec3(0.95, 0.32, 0.54);
+      vec3 red = own * vec3(1.05, 0.88, 0.9);
       if (e < stalk) { ink.c = vec4(0.74 + 0.12 * n - 0.15 * l.x, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = red; continue; }
       float t = e / w, ph = s * 6.0 - t * 1.5, vein = smoothstep(0.62, 1.0, 0.5 + 0.5 * cos(ph * 6.2832)) * detail(0.014, pad);
       float lum = 0.33 + 0.14 * n + 0.36 * leafyBump(t, 0.5, 0.3) * (0.7 - 0.5 * cos(ph * 6.2832) * detail(0.02, pad)) + 0.1 * s;
@@ -175,7 +175,7 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     inside = k.y < -0.6 ? 9.0 : length(k / vec2(0.95 - 0.1 * k.y, 0.88));
     float top = smoothstep(0.35, 0.85, k.y);
     lum = 0.66 + 0.3 * shine - 0.13 * (0.5 + 0.5 * cos(k.y * 13.0 + k.x * k.x * 2.0)) * detail(0.24, thin) - 0.16 * top;
-    rgb = mix(rgb, vec3(0.66, 0.72, 0.36), 0.7 * top);
+    rgb = mix(rgb, vec3(0.66, 0.72, 0.36), 0.5 * top);
   } else if (kind == 10) { // beet: a round shoulder with a rough, corky crown where the stalks start
     inside = k.y < -0.6 ? 9.0 : length(k / vec2(1.0, 0.84));
     float crown = smoothstep(0.42, 0.75, k.y + 0.12 * cos(k.x * 9.0));
@@ -211,7 +211,8 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
         top = n; inside = t * 0.9;
         float rib = leafyBump(t, 0.0, 0.24) * detail(w * 0.45, thin) * (1.0 - 0.6 * l.x);
         lum = 0.4 + 0.3 * leafyBump(t, 0.5, 0.25) + 0.45 * rib - 0.4 * smoothstep(0.55, 1.0, t) + 0.1 * n * (basil ? 1.0 : 0.5) - 0.25 * smoothstep(0.35, 0.0, l.x);
-        rgb = mix(basil ? vec3(0.62, 0.95, 0.3) : curly ? vec3(0.5, 0.9, 0.42) : vec3(0.42, 0.8, 0.66), vec3(0.9, 1.0, 0.7), 0.7 * rib);
+        bool purple = own.b > own.g;
+        rgb = purple ? mix(basil ? vec3(0.66, 0.4, 0.72) : vec3(0.7, 0.42, 0.78), vec3(1.0, 0.72, 0.94), 0.7 * rib) : mix(basil ? vec3(0.62, 0.95, 0.3) : curly ? vec3(0.5, 0.9, 0.42) : vec3(0.42, 0.8, 0.66), vec3(0.9, 1.0, 0.7), 0.7 * rib);
       }
     }
   } else return false;

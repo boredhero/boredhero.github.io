@@ -41,6 +41,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   world = foot + vec3(side.x * q.x, q.y, side.y * q.x);
 }
 #else
+vec3 own; // the colour of this plant's produce
 float turn; // the way the plant faces, for leaves
 ${kit}
 ${fruiting}
@@ -80,6 +81,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   }
   vec4 body = texelFetch(uCards, ivec2(0, vId), 0), it = texelFetch(uCards, ivec2(1, vId), 0);
   vec4 leaf_ = texelFetch(uCards, ivec2(2, vId), 0), tone = texelFetch(uCards, ivec2(3, vId), 0);
+  own = tone.rgb;
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
   q.x -= vHow.z * up * up;

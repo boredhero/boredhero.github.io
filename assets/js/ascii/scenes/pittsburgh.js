@@ -2,13 +2,13 @@
 // Fort Pitt Bridge, the incline and the river between them.
 import { orbit } from "../path.js";
 
-const FOCAL = 2.95;
+const FOCAL = 6;
 
 export default {
   id: "pittsburgh",
   name: "Pittsburgh",
   colors: { flowLo: "#3d2742", flowHi: "#a98bb0", accent: "#ffb454" },
-  camera: orbit({ center: [0.6, 5.6], aim: 1.95, radius: 17.4, height: 2.35, lift: 1.1, focal: FOCAL }),
+  camera: orbit({ center: [1.0, 16.7], aim: 1.4, radius: 33, height: 2.3, lift: 1.3, focal: FOCAL }),
   mist: 0.3,
   body: `
 struct Hit { float t; vec3 n; vec3 c; vec3 h; float id; };
@@ -22,60 +22,88 @@ void box(vec3 ro, vec3 rd, vec2 at, vec2 half_, float base, float top, float id,
   if (tn > tf || tn < 0.0 || tn > hit.t) return;
   hit = Hit(tn, -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz), c, h, id);
 }
-// Building footprints measured from the Pittsburgh photo on this site:
-// centre x, centre z, half width, half depth, then height and facade style.
-const int COUNT = 63;
-const vec4 PLAN[COUNT] = vec4[COUNT](
-  vec4(-2.69, 5.00, 0.42, 0.36), vec4(-1.64, 4.60, 0.55, 0.47), vec4(0.46, 4.20, 0.86, 0.50),
-  vec4(2.65, 4.20, 0.71, 0.50), vec4(1.74, 5.40, 0.91, 0.50), vec4(3.71, 4.70, 0.27, 0.23),
-  vec4(5.16, 5.00, 0.48, 0.41), vec4(4.55, 4.00, 0.64, 0.50), vec4(6.49, 5.00, 0.46, 0.39),
-  vec4(7.42, 5.60, 0.25, 0.21), vec4(-4.58, 8.60, 0.35, 0.30), vec4(-2.89, 7.20, 0.48, 0.41),
-  vec4(-2.05, 8.20, 0.70, 0.50), vec4(-2.33, 7.50, 0.36, 0.31), vec4(-0.73, 6.00, 0.61, 0.50),
-  vec4(-0.10, 6.90, 0.38, 0.32), vec4(-0.45, 5.40, 0.72, 0.50), vec4(0.66, 7.20, 0.34, 0.29),
-  vec4(1.32, 8.40, 0.50, 0.42), vec4(1.41, 6.30, 0.43, 0.36), vec4(2.61, 7.60, 0.29, 0.25),
-  vec4(3.39, 6.20, 0.60, 0.50), vec4(5.21, 6.40, 0.29, 0.25), vec4(5.50, 6.00, 0.25, 0.21),
-  vec4(5.98, 6.60, 0.13, 0.11), vec4(4.39, 6.60, 0.31, 0.26), vec4(-8.00, 7.60, 0.44, 0.37),
-  vec4(-5.76, 7.00, 0.54, 0.46), vec4(-7.15, 7.80, 0.40, 0.34), vec4(-6.51, 6.20, 0.45, 0.39),
-  vec4(-5.40, 6.00, 0.53, 0.45), vec4(-4.90, 7.20, 0.38, 0.33), vec4(-3.86, 5.40, 0.52, 0.44),
-  vec4(-9.75, 6.52, 0.21, 0.30), vec4(-9.66, 7.10, 0.33, 0.20), vec4(-9.06, 7.68, 0.37, 0.23),
-  vec4(-7.42, 6.31, 0.36, 0.23), vec4(-7.16, 7.49, 0.35, 0.29), vec4(-6.61, 7.64, 0.35, 0.25),
-  vec4(-5.98, 7.81, 0.20, 0.24), vec4(-5.32, 8.60, 0.29, 0.24), vec4(-4.70, 8.33, 0.41, 0.27),
-  vec4(-3.68, 6.83, 0.35, 0.25), vec4(-2.76, 7.16, 0.22, 0.30), vec4(-2.11, 5.63, 0.30, 0.22),
-  vec4(-1.19, 5.66, 0.22, 0.21), vec4(-0.86, 8.21, 0.33, 0.21), vec4(-0.13, 7.01, 0.37, 0.29),
-  vec4(1.09, 7.54, 0.21, 0.23), vec4(1.38, 7.72, 0.40, 0.23), vec4(2.04, 5.78, 0.21, 0.21),
-  vec4(3.12, 7.42, 0.40, 0.28), vec4(3.68, 5.96, 0.24, 0.19), vec4(5.03, 8.49, 0.22, 0.27),
-  vec4(5.39, 7.91, 0.30, 0.27), vec4(6.32, 8.57, 0.40, 0.26), vec4(6.57, 6.84, 0.40, 0.21),
-  vec4(7.48, 7.30, 0.34, 0.24), vec4(8.49, 8.21, 0.33, 0.27), vec4(8.90, 6.71, 0.30, 0.28),
-  vec4(9.06, 5.67, 0.31, 0.21), vec4(10.48, 7.72, 0.28, 0.27), vec4(12.01, 8.65, 0.41, 0.26));
-const vec2 SIZE[COUNT] = vec2[COUNT](
-  vec2(1.36, 0.0), vec2(1.35, 5.0), vec2(1.16, 5.0), vec2(1.18, 1.0), vec2(1.53, 6.0), vec2(1.06, 0.0),
-  vec2(1.16, 1.0), vec2(0.51, 0.0), vec2(1.95, 1.0), vec2(1.29, 4.0), vec2(1.94, 0.0), vec2(2.40, 0.0),
-  vec2(4.83, 2.0), vec2(2.99, 1.0), vec2(2.47, 0.0), vec2(2.53, 6.0), vec2(1.68, 0.0), vec2(3.11, 0.0),
-  vec2(4.18, 0.0), vec2(2.71, 4.0), vec2(2.05, 0.0), vec2(3.49, 3.0), vec2(3.57, 4.0), vec2(3.29, 4.0),
-  vec2(2.53, 6.0), vec2(1.60, 1.0), vec2(2.15, 0.0), vec2(1.87, 5.0), vec2(1.56, 1.0), vec2(1.07, 0.0),
-  vec2(0.96, 6.0), vec2(1.39, 0.0), vec2(0.61, 0.0), vec2(0.51, 0.0), vec2(0.90, 1.0), vec2(0.91, 6.0),
-  vec2(1.03, 0.0), vec2(0.99, 6.0), vec2(0.75, 0.0), vec2(0.83, 5.0), vec2(0.71, 0.0), vec2(0.85, 5.0),
-  vec2(1.07, 6.0), vec2(0.85, 0.0), vec2(1.26, 6.0), vec2(1.04, 6.0), vec2(1.20, 1.0), vec2(1.18, 0.0),
-  vec2(0.65, 0.0), vec2(1.35, 0.0), vec2(1.13, 0.0), vec2(1.03, 0.0), vec2(0.73, 0.0), vec2(1.24, 0.0),
-  vec2(1.05, 5.0), vec2(0.90, 1.0), vec2(1.05, 0.0), vec2(0.93, 5.0), vec2(0.95, 1.0), vec2(0.57, 0.0),
-  vec2(0.90, 1.0), vec2(0.81, 6.0), vec2(0.81, 0.0));
-// Facades: 0 plain, 1 floors, 2 U.S. Steel, 3 PPG Place, 4 glass, 5 speckled, 6 dark, 7 lit crown, 8 stone crown
-void skyline(vec3 ro, vec3 rd, inout Hit h) {
-  for (int i = 0; i < COUNT; i++) box(ro, rd, PLAN[i].xy, PLAN[i].zw, 0.0, SIZE[i].x, float(i), h);
-  for (int i = 0; i < 6; i++) {
-    float s = float(i), k = 1.0 - s / 6.0;
-    box(ro, rd, vec2(-4.58, 8.60), vec2(0.35, 0.30) * k, 1.94 + s * 0.15, 1.94 + s * 0.15 + 0.15, 107.0, h);
-    box(ro, rd, vec2(-0.73, 6.00), vec2(0.61, 0.50) * 0.8 * k, 2.47 + s * 0.12, 2.47 + s * 0.12 + 0.12, 108.0, h);
+// Downtown from OpenStreetMap (c OpenStreetMap contributors, ODbL): real positions,
+// footprints and heights. Boxes are stored in the frame of whichever of the two street
+// grids they follow: centre, half size; then height and facade style.
+const int COUNT = 94, GRID_A = 65;
+const vec4 PLAN[94] = vec4[94](
+  vec4(10.44, -23.15, 0.68, 0.61), vec4(6.83, -23.13, 0.79, 0.66), vec4(12.22, -21.67, 0.38, 0.51),
+  vec4(2.58, -12.92, 0.39, 0.39), vec4(5.21, -17.22, 0.50, 0.43), vec4(6.66, -20.44, 0.56, 0.29),
+  vec4(8.23, -16.04, 0.28, 0.44), vec4(2.55, -22.73, 0.44, 0.33), vec4(11.20, -21.65, 0.26, 0.49),
+  vec4(6.65, -16.16, 0.57, 0.33), vec4(9.42, -20.54, 0.49, 0.26), vec4(6.28, -14.76, 0.18, 0.73),
+  vec4(15.94, -21.50, 0.53, 0.34), vec4(-0.57, -10.50, 0.29, 0.54), vec4(8.05, -18.95, 0.55, 0.30),
+  vec4(14.01, -21.68, 0.59, 0.50), vec4(11.08, -19.86, 0.36, 0.24), vec4(10.83, -20.58, 0.63, 0.34),
+  vec4(5.16, -21.77, 0.58, 0.26), vec4(3.46, -11.11, 0.68, 0.32), vec4(4.09, -20.96, 0.23, 0.15),
+  vec4(2.77, -16.91, 0.20, 0.21), vec4(2.78, -17.36, 0.21, 0.25), vec4(10.58, -21.63, 0.35, 0.51),
+  vec4(1.63, -17.30, 0.31, 0.61), vec4(3.52, -15.65, 0.30, 0.17), vec4(3.48, -20.98, 0.27, 0.18),
+  vec4(3.41, -16.26, 0.20, 0.18), vec4(5.79, -9.99, 0.44, 0.44), vec4(-0.49, -12.21, 0.40, 0.41),
+  vec4(4.94, -28.50, 0.47, 0.32), vec4(3.42, -15.05, 0.20, 0.16), vec4(6.66, -21.54, 0.63, 0.56),
+  vec4(-0.61, -13.04, 0.28, 0.27), vec4(9.21, -21.86, 0.30, 0.24), vec4(4.08, -15.46, 0.36, 0.56),
+  vec4(4.14, -35.65, 0.58, 0.69), vec4(6.68, -18.66, 0.60, 0.54), vec4(12.07, -20.07, 0.33, 0.46),
+  vec4(2.37, -17.01, 0.21, 0.32), vec4(2.04, -9.33, 0.66, 0.38), vec4(3.50, -16.92, 0.32, 0.22),
+  vec4(2.78, -17.76, 0.21, 0.16), vec4(4.71, -36.86, 0.22, 0.21), vec4(1.64, -13.27, 0.30, 0.49),
+  vec4(0.55, -11.06, 0.42, 0.35), vec4(-0.28, -16.86, 0.19, 0.22), vec4(3.33, -19.02, 0.17, 0.16),
+  vec4(8.06, -17.06, 0.55, 0.24), vec4(-0.19, -30.30, 0.67, 1.07), vec4(9.52, -18.72, 0.62, 0.56),
+  vec4(3.54, -26.08, 1.05, 0.77), vec4(9.54, -17.88, 0.60, 0.30), vec4(1.93, -11.17, 0.51, 0.27),
+  vec4(3.75, -12.17, 0.51, 0.29), vec4(-0.72, -19.63, 0.20, 0.23), vec4(1.54, -24.48, 0.36, 0.15),
+  vec4(5.64, -12.88, 0.17, 0.32), vec4(3.74, -23.23, 0.48, 0.78), vec4(-0.49, -13.50, 0.40, 0.19),
+  vec4(13.01, -21.67, 0.41, 0.51), vec4(13.21, -23.07, 1.32, 0.51), vec4(0.19, -16.89, 0.13, 0.24),
+  vec4(1.62, -21.03, 0.30, 0.27), vec4(0.55, -28.57, 0.29, 0.42), vec4(12.70, -3.97, 0.57, 0.59),
+  vec4(15.99, -5.48, 0.48, 0.26), vec4(16.42, -4.30, 0.70, 0.32), vec4(8.43, -1.31, 0.65, 0.20),
+  vec4(8.40, -3.08, 0.67, 0.71), vec4(18.18, -4.39, 0.44, 0.22), vec4(18.21, -2.86, 0.13, 0.23),
+  vec4(24.28, -10.87, 0.50, 0.61), vec4(24.98, -13.56, 0.24, 0.27), vec4(17.13, -1.30, 0.32, 0.47),
+  vec4(17.30, -4.28, 0.18, 0.35), vec4(26.66, -14.22, 0.35, 0.35), vec4(23.08, -12.60, 1.37, 0.88),
+  vec4(15.22, -2.71, 0.31, 0.41), vec4(11.42, -1.58, 0.26, 0.63), vec4(17.18, -2.35, 0.28, 0.16),
+  vec4(13.60, -4.35, 0.13, 0.29), vec4(23.99, -3.67, 0.13, 0.27), vec4(21.55, -2.68, 0.26, 0.41),
+  vec4(18.63, -2.54, 0.24, 0.55), vec4(22.93, -16.24, 0.33, 0.49), vec4(20.21, -4.34, 0.13, 0.30),
+  vec4(13.03, -1.81, 0.26, 0.27), vec4(20.88, -1.13, 0.29, 0.58), vec4(20.89, -1.88, 0.29, 0.24),
+  vec4(13.89, -3.69, 0.19, 0.29), vec4(29.29, -21.56, 0.32, 0.25), vec4(-1.02, 10.08, 1.92, 1.58),
+  vec4(12.37, 5.68, 1.42, 1.25));
+const vec2 SIZE[94] = vec2[94](
+  vec2(5.57, 2.0), vec2(4.80, 1.0), vec2(3.86, 6.0), vec2(3.61, 3.0), vec2(3.61, 4.0), vec2(3.48, 5.0),
+  vec2(3.39, 4.0), vec2(3.24, 1.0), vec2(3.15, 5.0), vec2(2.80, 0.0), vec2(2.61, 0.0), vec2(2.39, 4.0),
+  vec2(2.37, 1.0), vec2(2.35, 1.0), vec2(2.30, 0.0), vec2(2.26, 0.0), vec2(2.26, 0.0), vec2(2.24, 5.0),
+  vec2(2.20, 0.0), vec2(2.02, 0.0), vec2(1.98, 6.0), vec2(1.98, 6.0), vec2(1.98, 5.0), vec2(1.85, 5.0),
+  vec2(1.82, 5.0), vec2(1.73, 1.0), vec2(1.73, 0.0), vec2(1.72, 0.0), vec2(1.65, 0.0), vec2(1.65, 0.0),
+  vec2(1.57, 1.0), vec2(1.57, 1.0), vec2(1.57, 5.0), vec2(1.49, 5.0), vec2(1.49, 5.0), vec2(1.49, 6.0),
+  vec2(1.40, 0.0), vec2(1.40, 0.0), vec2(1.32, 5.0), vec2(1.32, 5.0), vec2(1.32, 6.0), vec2(1.32, 0.0),
+  vec2(1.24, 0.0), vec2(1.24, 5.0), vec2(1.16, 0.0), vec2(1.07, 0.0), vec2(1.07, 5.0), vec2(1.07, 0.0),
+  vec2(1.07, 1.0), vec2(1.07, 6.0), vec2(1.07, 5.0), vec2(1.07, 1.0), vec2(1.07, 1.0), vec2(1.07, 5.0),
+  vec2(0.99, 1.0), vec2(0.99, 0.0), vec2(0.99, 0.0), vec2(0.99, 6.0), vec2(0.95, 1.0), vec2(0.91, 1.0),
+  vec2(0.91, 6.0), vec2(0.83, 1.0), vec2(0.74, 5.0), vec2(0.74, 1.0), vec2(0.74, 0.0), vec2(3.34, 0.0),
+  vec2(2.96, 0.0), vec2(2.85, 4.0), vec2(2.23, 1.0), vec2(2.20, 5.0), vec2(2.07, 0.0), vec2(1.90, 0.0),
+  vec2(1.65, 5.0), vec2(1.57, 0.0), vec2(1.49, 0.0), vec2(1.49, 1.0), vec2(1.32, 1.0), vec2(1.16, 6.0),
+  vec2(1.07, 5.0), vec2(1.07, 1.0), vec2(0.99, 1.0), vec2(0.99, 1.0), vec2(0.99, 0.0), vec2(0.99, 0.0),
+  vec2(0.99, 5.0), vec2(0.91, 5.0), vec2(0.91, 1.0), vec2(0.83, 1.0), vec2(0.83, 5.0), vec2(0.83, 0.0),
+  vec2(0.74, 0.0), vec2(0.74, 1.0), vec2(0.83, 9.0), vec2(0.65, 9.0));
+// Facades: 0 plain, 1 floors, 2 U.S. Steel, 3 PPG Place, 4 glass, 5 speckled, 6 dark, 9 ballpark
+const vec2 AU = vec2(-0.8988, 0.4384), AV = vec2(-0.4384, -0.8988);
+const vec2 BU = vec2(-0.3256, 0.9455), BV = vec2(-0.9455, -0.3256);
+vec3 gridA(vec3 p) { return vec3(dot(p.xz, AU), p.y, dot(p.xz, AV)); }
+vec3 gridB(vec3 p) { return vec3(dot(p.xz, BU), p.y, dot(p.xz, BV)); }
+void skylineA(vec3 ro, vec3 rd, inout Hit h) {
+  for (int i = 0; i < GRID_A; i++) box(ro, rd, PLAN[i].xy, PLAN[i].zw, 0.0, SIZE[i].x, float(i), h);
+  for (int i = 0; i < 6; i++) { // Gulf Tower's lit pyramid
+    float s = float(i) * 0.13;
+    box(ro, rd, vec2(12.22, -21.67), vec2(0.38, 0.51) * (1.0 - float(i) / 6.0), 3.86 + s, 3.99 + s, 107.0, h);
   }
-  box(ro, rd, vec2(-0.73, 6.00), vec2(0.03), 3.17, 4.22, 107.5, h);
-  box(ro, rd, vec2(-2.89, 7.20), vec2(0.29, 0.24), 2.40, 2.62, 108.0, h);
-  box(ro, rd, vec2(1.32, 8.40), vec2(0.40, 0.34), 4.18, 4.34, 108.0, h);
-  box(ro, rd, vec2(1.32, 8.40), vec2(0.22, 0.19), 4.34, 4.50, 107.0, h);
+  box(ro, rd, vec2(11.20, -21.65), vec2(0.16, 0.29), 3.15, 3.40, 108.0, h);
+  box(ro, rd, vec2(2.55, -22.73), vec2(0.05), 3.24, 3.79, 107.0, h);
+  box(ro, rd, vec2(6.83, -23.13), vec2(0.63, 0.53), 4.80, 4.98, 108.0, h);
+  box(ro, rd, vec2(6.83, -23.13), vec2(0.35, 0.30), 4.98, 5.16, 107.0, h);
   for (int i = 0; i < 4; i++) { // PPG Place spires
-    vec2 c = vec2(i % 2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * vec2(0.53, 0.43);
-    box(ro, rd, vec2(3.39, 6.20) + c, vec2(0.075), 3.49, 3.79, 107.5, h);
-    box(ro, rd, vec2(3.39, 6.20) + c * vec2(0.35, 1.0), vec2(0.05), 3.49, 3.65, 107.5, h);
+    vec2 c = vec2(i % 2 == 0 ? -1.0 : 1.0, i < 2 ? -1.0 : 1.0) * vec2(0.32, 0.32);
+    box(ro, rd, vec2(2.58, -12.92) + c, vec2(0.08), 3.61, 4.03, 107.5, h);
+    box(ro, rd, vec2(2.58, -12.92) + c * vec2(0.3, 1.0), vec2(0.05), 3.61, 3.83, 107.5, h);
   }
+}
+void skylineB(vec3 ro, vec3 rd, inout Hit h) {
+  for (int i = GRID_A; i < COUNT; i++) box(ro, rd, PLAN[i].xy, PLAN[i].zw, 0.0, SIZE[i].x, float(i), h);
+  for (int i = 0; i < 5; i++) { // Fifth Avenue Place
+    float s = float(i) * 0.15;
+    box(ro, rd, vec2(12.70, -3.97), vec2(0.48, 0.50) * (1.0 - float(i) / 5.5), 3.34 + s, 3.49 + s, 108.0, h);
+  }
+  box(ro, rd, vec2(12.70, -3.97), vec2(0.045), 4.09, 5.09, 107.5, h);
 }
 // "UPMC" in lights on the U.S. Steel Tower, five rows of twenty columns.
 float sign_(vec2 u) {
@@ -83,7 +111,7 @@ float sign_(vec2 u) {
   int rows[5] = int[5](0x97227, 0x94B68, 0x972A8, 0x94228, 0x64227);
   return float((rows[4 - int(u.y)] >> (19 - int(u.x))) & 1);
 }
-vec4 building(Hit h, vec3 q, float dist) {
+vec4 building(Hit h, vec3 q, float dist, float away) {
   float sky = 0.75 + 0.35 * uSky.y + 0.25 * uSky.z;
   if (h.id == 107.5) return vec4(0.95, LIGHT, 0.3, 0.0); // white crown lights
   if (h.id == 107.0) return vec4(0.72 + 0.14 * sin(uTime * 0.6 + h.c.x), LIGHT, 1.0, 0.0);
@@ -94,12 +122,12 @@ vec4 building(Hit h, vec3 q, float dist) {
   float half_ = side ? h.h.z : h.h.x, top = h.c.y + h.h.y;
   vec2 u = vec2(side ? q.z - h.c.z : q.x - h.c.x, q.y);
   float tone = 0.35 + 1.25 * hash(vec2(h.id, 4.0));
-  float deep = length(h.c.xz - eye.xz) - length(uTarget.xz - eye.xz); // behind or in front of centre
-  float haze = 1.15 - 0.45 * smoothstep(-1.6, 3.2, deep); // nearer rows stand out
+  float deep = away - length(uTarget.xz - eye.xz); // behind or in front of centre
+  float haze = 1.2 - 0.5 * smoothstep(-9.0, 9.0, deep); // nearer rows stand out
   float lum = (roof ? 0.42 : side ? 0.17 : 0.27) * tone * haze;
   float street = exp(-q.y * 4.5); // warm glow from the streets
   // Rows further back sink into haze below the roofline in front of them
-  float back = smoothstep(-0.8, 1.4, deep);
+  float back = smoothstep(-6.0, 6.0, deep);
   float fade = mix(1.0, smoothstep(0.7, top, q.y) * 1.15 + 0.1, back);
   float warm = max(uSky.z * (side ? 0.0 : 0.2), street * 0.75);
   if (roof) return vec4(lum * sky, SOLID, warm, 0.0);
@@ -130,6 +158,7 @@ vec4 building(Hit h, vec3 q, float dist) {
     lum *= 0.8 + 0.8 * step(0.5, hash(floor(u / pane) + h.id));
     busy = 0.8;
   } else if (kind == 6) lum *= 0.4;
+  else if (kind == 9) return vec4(top - q.y < 0.22 ? 0.9 : 0.3 + 0.3 * step(0.5, fract(u.x * 2.2)), top - q.y < 0.22 ? LIGHT : SOLID, 0.45, 0.0);
   lum *= sky * fade;
   float edge = 0.62 * cell;
   if (top - q.y < edge || half_ - abs(u.x) < edge * 0.6)
@@ -145,28 +174,34 @@ vec4 building(Hit h, vec3 q, float dist) {
     return vec4((0.42 + 0.5 * hash(w + 2.0)) * (side ? 0.8 : 1.0) * (0.55 + 0.45 * fade), LIGHT, 0.55 + 0.4 * hash(vec2(h.id, 2.0)), 0.0);
   return vec4(lum * (0.88 + 0.24 * noise(u * 9.0 + h.id)) + street * 0.22, SOLID, warm, 0.0);
 }
-// A bowstring arch bridge standing on the line from a to b.
-void bridge(vec3 ro, vec3 rd, vec2 a, vec2 b, float rise, inout float best, inout vec4 c) {
+// Bridge from a to b, both on land. Kinds: 0 arch, 1 suspension, 2 plain truss, 3 lens truss.
+void bridge(vec3 ro, vec3 rd, vec2 a, vec2 b, float rise, int kind, inout float best, inout vec4 c) {
   vec2 d = b - a; float len = length(d); d /= len;
   vec2 n = vec2(-d.y, d.x);
+  float den = dot(rd.xz, n);
+  if (abs(den) < 1e-4) return;
   for (int i = 0; i < 2; i++) {
-    float den = dot(rd.xz, n);
-    if (abs(den) < 1e-3) return;
-    float t = dot(a + n * (float(i) * 0.36 - 0.18) - ro.xz, n) / den;
+    float t = dot(a + n * (float(i) * 0.3 - 0.15) - ro.xz, n) / den;
     if (t < 0.0 || t > best) continue;
     vec3 q = ro + rd * t;
     float s = dot(q.xz - a, d), u = s / len * 2.0 - 1.0;
-    if (abs(u) > 1.6) continue;
-    float pad = 0.55 * cellHeight() / focal * t, deck = 0.62;
-    float arch = deck - 0.28 + (rise + 0.28) * (1.0 - u * u);
-    float dim = i == 0 ? 1.0 : 0.4;
+    if (abs(u) > 1.0 || q.y > 2.2 || q.y < 0.0) continue;
+    float pad = 0.55 * cellHeight() / focal * t;
+    float deck = 0.36 * smoothstep(1.0, 0.72, abs(u)) + 0.03; // ramps come down to the ground
+    float dim = i == 0 ? 1.0 : 0.45, beam = max(0.035, pad);
+    float m = u / 0.62, top = -1.0; // the main span
+    if (kind == 0 && abs(m) < 1.0) top = deck - 0.12 + (rise + 0.12) * (1.0 - m * m);
+    if (kind == 1) top = deck + 0.04 + rise * (abs(u) < 0.42 ? pow(u / 0.42, 2.0) : max(0.0, 1.0 - (abs(u) - 0.42) / 0.3));
+    if (kind == 2 && abs(m) < 1.0) top = deck + max(rise, 0.1);
+    if (kind == 3 && abs(m) < 1.0) top = deck + rise * abs(sin(m * 3.14159));
     vec4 hit = vec4(0);
-    if (abs(q.y - deck) < max(0.07, pad)) {
-      float cars = step(0.8, hash(vec2(floor((s - uTime * (i == 0 ? 0.35 : -0.3)) * 3.2), float(i))));
-      hit = vec4(0.5 + 0.45 * cars, LIGHT, 0.75, 0.0);
-    } else if (abs(u) < 1.0 && abs(q.y - arch) < max(0.075, pad)) hit = vec4(0.82, LIGHT, 1.0, 0.0);
-    else if (i == 0 && abs(u) < 1.0 && q.y > deck && q.y < arch && fract(s * 2.2) < 0.16) hit = vec4(0.24, LIGHT, 0.8, 0.0);
-    else if (q.y < deck && q.y > 0.0 && abs(abs(u) - 1.0) < 0.045) hit = vec4(0.42, SOLID, 0.1, 0.0);
+    if (abs(q.y - deck) < beam) {
+      float cars = step(0.78, hash(vec2(floor((s - uTime * (i == 0 ? 0.3 : -0.26)) * 4.0), float(i))));
+      hit = vec4(0.42 + 0.5 * cars, LIGHT, 0.75, 0.0);
+    } else if (top > 0.0 && abs(q.y - top) < beam) hit = vec4(0.8, LIGHT, 1.0, 0.0);
+    else if (kind == 1 && abs(abs(u) - 0.42) * len * 0.5 < max(0.06, pad * 0.6) && q.y < deck + rise + 0.08) hit = vec4(0.85, LIGHT, 1.0, 0.0);
+    else if (top > 0.0 && q.y > deck && q.y < top && fract(s * 3.0) < 0.2) hit = vec4(0.28, LIGHT, 0.85, 0.0);
+    else if (q.y < deck && abs(fract(u * 1.6 + 0.5) - 0.5) < 0.03) hit = vec4(0.36, SOLID, 0.1, 0.0);
     if (hit.y > 0.0) { hit.x *= dim; best = t; c = hit; }
   }
 }
@@ -183,9 +218,9 @@ float clouds(float az, float el) {
 vec4 heavens(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float az = atan(way.x, way.y), el = rd.y / length(rd.xz);
-  float ridge = 0.016 + 0.05 * noise(way * 2.6 + 7.0) + 0.008 * noise(way * 20.0);
+  float ridge = 0.004 + 0.034 * noise(way * 2.6 + 7.0) + 0.004 * noise(way * 34.0);
   if (el < ridge) {
-    if (el < ridge * 0.8 && dot_(vec2(az, el), 34.0, 0.945) > 0.0) return vec4(0.42, LIGHT, 0.75, 0.0);
+    if (el < ridge * 0.8 && dot_(vec2(az, el), 62.0, 0.93) > 0.0) return vec4(0.42, LIGHT, 0.75, 0.0);
     return vec4(0.05 + 0.1 * noise(vec2(az, el) * 60.0), STROKE, 0.0, 0.5 + 0.1 * sin(az * 30.0));
   }
   float glow = exp(-(el - ridge) * 13.0) * (uSky.z + 0.55 * uSky.x);
@@ -197,31 +232,62 @@ vec4 heavens(vec3 rd) {
   return vec4(0);
 }
 vec4 world(vec3 ro, vec3 rd, out float dist) {
-  Hit h = Hit(1e4, vec3(0), vec3(0), vec3(0), 0.0);
+  Hit none = Hit(1e4, vec3(0), vec3(0), vec3(0), 0.0);
   vec4 c = vec4(0);
-  // Everything downtown fits in this slab, so most rays skip the loop.
-  Hit bound = h;
-  box(ro, rd, vec2(0.3, 6.6), vec2(13.0, 3.1), 0.0, 5.3, 0.0, bound);
-  if (bound.t < 1e4) skyline(ro, rd, h);
-  dist = h.t;
-  if (dist < 1e4) c = building(h, ro + rd * dist, dist);
-  bridge(ro, rd, vec2(-8.0, 2.2), vec2(-4.2, 3.9), 0.85, dist, c); // Fort Duquesne
-  bridge(ro, rd, vec2(6.7, 3.4), vec2(10.6, 1.2), 0.95, dist, c); // Fort Pitt
-  bridge(ro, rd, vec2(-9.6, -5.2), vec2(-3.4, -6.4), 1.25, dist, c); // West End
-  bridge(ro, rd, vec2(-8.9, 7.6), vec2(-13.0, 8.2), 0.7, dist, c); // over the Allegheny
-  bridge(ro, rd, vec2(9.6, 7.8), vec2(13.6, 7.2), 0.7, dist, c); // over the Mon
+  dist = 1e4;
+  // Everything downtown fits in this slab, so most rays skip the loops.
+  Hit bound = none;
+  box(ro, rd, vec2(1.53, 14.29), vec2(13.42, 21.22), 0.0, 6.4, 0.0, bound);
+  if (bound.t < 1e4) {
+    Hit h = none;
+    vec3 oa = gridA(ro), da = gridA(rd), ob = gridB(ro), db = gridB(rd);
+    skylineA(oa, da, h);
+    float ta = h.t;
+    skylineB(ob, db, h);
+    dist = h.t;
+    if (dist < 1e4) {
+      vec3 q = h.t < ta ? ob + db * dist : oa + da * dist;
+      c = building(h, q, dist, length(ro.xz + rd.xz * dist - eye.xz));
+    }
+  }
+  bridge(ro, rd, vec2(-13.42, -14.65), vec2(-4.05, -21.77), 1.15, 0, dist, c); // West End
+  bridge(ro, rd, vec2(-8.05, 4.60), vec2(-1.85, 5.22), 0.80, 0, dist, c); // Fort Duquesne
+  bridge(ro, rd, vec2(7.90, -1.43), vec2(2.13, 5.47), 0.80, 0, dist, c); // Fort Pitt
+  bridge(ro, rd, vec2(-9.40, 12.68), vec2(-4.52, 14.08), 0.55, 1, dist, c); // Roberto Clemente
+  bridge(ro, rd, vec2(-10.80, 15.32), vec2(-5.50, 16.50), 0.55, 1, dist, c); // Andy Warhol
+  bridge(ro, rd, vec2(-11.32, 17.37), vec2(-6.63, 19.32), 0.55, 1, dist, c); // Rachel Carson
+  bridge(ro, rd, vec2(-14.87, 21.92), vec2(-8.47, 25.07), 0.30, 2, dist, c); // Fort Wayne
+  bridge(ro, rd, vec2(16.80, 12.83), vec2(9.75, 16.63), 0.35, 3, dist, c); // Smithfield Street
+  bridge(ro, rd, vec2(23.28, 20.23), vec2(12.08, 22.53), 0.00, 2, dist, c); // Panhandle
+  bridge(ro, rd, vec2(23.32, 19.52), vec2(11.15, 25.57), 0.00, 2, dist, c); // Liberty
+  bridge(ro, rd, vec2(-20.58, 28.63), vec2(-13.37, 35.17), 0.60, 0, dist, c); // 16th Street
   // A riverboat working its way past the Point
-  Hit boat = Hit(dist, vec3(0), vec3(0), vec3(0), 0.0);
-  float bx = mod(uTime * 0.12 + 4.0, 24.0) - 12.0;
-  box(ro, rd, vec2(bx, -1.6), vec2(0.42, 0.1), 0.0, 0.1, 30.0, boat);
-  box(ro, rd, vec2(bx - 0.05, -1.6), vec2(0.28, 0.07), 0.1, 0.24, 31.0, boat);
+  Hit boat = none;
+  boat.t = dist;
+  vec2 at = mix(vec2(-4.6, -12.0), vec2(2.0, -1.6), 0.5 - 0.5 * cos(uTime * 0.02));
+  box(ro, rd, at, vec2(0.42, 0.2), 0.0, 0.1, 30.0, boat);
+  box(ro, rd, at, vec2(0.3, 0.14), 0.1, 0.24, 31.0, boat);
   if (boat.t < dist) { dist = boat.t; c = boat.id > 30.5 ? vec4(0.85, LIGHT, 0.95, 0.0) : vec4(0.4, SOLID, 0.2, 0.0); }
   return c;
 }
-float shore(vec2 g) { // > 0 on land: downtown is a wedge between two rivers
-  float wedge = min(g.y - min(2.0 + 0.34 * abs(g.x - 2.2), 4.7), 9.2 - abs(g.x - 0.4));
-  float outside = max(-8.6 - g.y, abs(g.x - 0.4) - 12.6);
-  return max(wedge, outside);
+// The Ohio, Monongahela and Allegheny as centre lines with half widths.
+const vec4 RIVER[16] = vec4[16](
+  vec4(-2.23, -6.10, -6.13, -15.95), vec4(-6.13, -15.95, -9.27, -21.77), vec4(-9.27, -21.77, -16.95, -29.53),
+  vec4(-16.95, -29.53, -33.90, -34.13), vec4(-2.23, -6.10, 1.65, -2.18), vec4(1.65, -2.18, 6.57, 4.22),
+  vec4(6.57, 4.22, 12.00, 13.43), vec4(12.00, 13.43, 16.07, 22.93), vec4(16.07, 22.93, 16.75, 35.37),
+  vec4(16.75, 35.37, 15.98, 55.42), vec4(-2.23, -6.10, -3.40, 1.37), vec4(-3.40, 1.37, -6.90, 13.22),
+  vec4(-6.90, 13.22, -11.28, 23.27), vec4(-11.28, 23.27, -17.98, 31.18), vec4(-17.98, 31.18, -30.15, 43.05),
+  vec4(-30.15, 43.05, -44.02, 55.52));
+const float REACH[16] = float[16](
+  2.83, 2.83, 2.83, 2.83, 2.75, 2.08, 2.08, 2.08,
+  2.08, 2.08, 2.33, 2.25, 2.25, 2.33, 2.50, 2.67);
+float shore(vec2 g) { // > 0 on land
+  float d = 1e3;
+  for (int i = 0; i < 16; i++) {
+    vec2 a = RIVER[i].xy, b = RIVER[i].zw - a, p = g - a;
+    d = min(d, length(p - b * clamp(dot(p, b) / dot(b, b), 0.0, 1.0)) - REACH[i]);
+  }
+  return d;
 }
 vec4 scene(vec2 p) {
   focal = ${FOCAL.toFixed(2)};
@@ -231,7 +297,7 @@ vec4 scene(vec2 p) {
 
   // The hillside we are standing on, with the incline running down it
   float away = 9.0 * min(uScroll, 1.0 - uScroll);
-  float crest = -0.86 + 0.09 * noise(vec2(p.x * 3.0 + uScroll, 1.0)) + 0.05 * p.x * p.x - away;
+  float crest = -0.93 + 0.09 * noise(vec2(p.x * 3.0 + uScroll, 1.0)) + 0.05 * p.x * p.x - away;
   float wind = noise(vec2(p.x * 1.6 - uTime * 0.35, p.y * 2.0));
   vec2 rail = normalize(vec2(1.0, -0.62)), at = p - vec2(0.62, -0.74 - away);
   float along = dot(at, rail), off = abs(dot(at, vec2(-rail.y, rail.x)));
@@ -245,7 +311,7 @@ vec4 scene(vec2 p) {
   float dist;
   vec4 c = world(eye, rd, dist);
   // Fountain at the tip of the Point
-  vec2 base = vec2(2.2, 2.55), facing = normalize(eye.xz - base);
+  vec2 base = vec2(0.0), facing = normalize(eye.xz - base);
   float ft = dot(base - eye.xz, facing) / dot(rd.xz, facing);
   if (ft > 0.0 && ft < dist) {
     vec3 q = eye + rd * ft - vec3(base.x, 0.05, base.y);
@@ -261,14 +327,26 @@ vec4 scene(vec2 p) {
   vec3 g = eye + rd * t;
   float land = shore(g.xz);
   if (land > 0.0) {
-    // Street lights: about one character each, however close the camera gets
-    vec2 block = g.xz * vec2(2.6, 1.9), away = abs(fract(block) - 0.5);
-    float one = cellHeight() / focal * t;
-    vec2 reach = vec2(0.5 * one * 2.6, 0.6 * one * 1.9 * max(1.0, -1.0 / rd.y * 0.35));
-    float lamps = step(0.62, hash(floor(block))) * step(away.x, max(reach.x, 0.03)) * step(away.y, min(reach.y, 0.3));
-    if (land < 0.09 && g.z > -1.0) return vec4(fract(g.x * 2.4) < 0.3 ? 0.6 : 0.2, LIGHT, 0.6, 0.0);
-    if (lamps > 0.0) return vec4(0.6, LIGHT, 0.85, 0.0);
-    return vec4(0.12 + 0.2 * noise(g.xz * 3.0), STROKE, 0.0, 0.5 + 0.1 * sin(g.x * 3.0 + uTime * 0.4));
+    // Neighbourhoods: streets of lamps between blocks of dark roofs
+    float one = cellHeight() / focal * t; // one character, in world units
+    vec3 local = g.x > -2.0 ? gridA(g) : gridB(g);
+    vec2 size = vec2(1.15, 0.72), lot = floor(local.xz / size), in_ = (fract(local.xz / size) - 0.5) * size;
+    vec2 gap = size * 0.5 - abs(in_); // distance to the street on each side
+    float town = smoothstep(0.2, 0.6, noise(g.xz * 0.13 + 3.0) + 0.1);
+    float near = min(gap.x, gap.y), along = gap.x < gap.y ? local.z : local.x;
+    float tall = one * min(1.0 / max(-rd.y, 0.05), 6.0) * 0.5;
+    if (land < 0.09) return vec4(fract((g.x + g.z) * 1.7) < 0.3 ? 0.6 : 0.2, LIGHT, 0.6, 0.0);
+    // Far away many lamps share a character, so keep only some and dim them
+    float far = smoothstep(22.0, 60.0, t), keep = hash(floor(local.xz * 1.3) + 11.0);
+    if (keep < far * 1.05) return vec4(0.06 + 0.08 * noise(g.xz), STROKE, 0.0, 0.5);
+    if (land > 0.35 && town > 0.3 && near < max(0.03, tall * 0.5) && fract(along * 1.9 + hash(lot)) < max(0.05, one * 1.2))
+      return vec4((0.34 + 0.3 * hash(lot + 5.0)) * (1.0 - 0.6 * far), LIGHT, 0.8, 0.0);
+    if (land > 0.35 && near > 0.09 && hash(lot + 2.0) < town * 0.75) {
+      vec2 house = floor(local.xz * vec2(9.0, 11.0));
+      if (hash(house) > 0.9) return vec4(0.42 * (1.0 - 0.6 * far), LIGHT, 0.75, 0.0);
+      return vec4(0.07 + 0.16 * hash(house + 1.0), SOLID, 0.12, 0.0);
+    }
+    return vec4(0.1 + 0.17 * noise(g.xz * 2.0), STROKE, 0.0, 0.5 + 0.1 * sin(g.x * 3.0 + uTime * 0.4));
   }
   // River: reflect the city through moving ripples
   float calm = noise(g.xz * vec2(1.1, 3.4) + vec2(uTime * 0.14, uTime * 0.3));

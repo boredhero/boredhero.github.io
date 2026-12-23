@@ -46,6 +46,9 @@ export const DECOR = {
   year: { holiday: NEW_YEAR, shape: 113, tall: 0.86, wide: 1.1 }, // its seed is the year itself
 };
 
+// What clicking a decoration harvests
+export const JOY = { one: "joy", many: "joy", color: "#ffd878" };
+
 const GAPS = [1.05, 5.75, 10.45, 38.15, 42.85, -3.65, -8.35]; // grass between one row of beds and the next
 const places = [];
 const put = (name, x, z, y = 0, seed) => places.push({ name, x, z, y, seed });

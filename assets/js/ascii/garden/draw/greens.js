@@ -19,10 +19,10 @@ float greensSlot(vec2 k) {
 // Is this point of a fruit hidden by another one nearer the viewer? Fruits are drawn in slot order, not by distance.
 bool greensBehind(vec2 k, float slot, vec2 shape) {
   vec2 way = vec2(-sin(turn), cos(turn)), at = vFruit[int(slot)].xy + k * max(vFruit[int(slot)].z, greensPad * 1.1);
-  float here = dot(texelFetch(uCards, ivec2(4 + int(slot), vId), 0).xz, way);
+  float here = dot(texelFetch(uCards, ivec2(12 + int(slot), vId), 0).xz, way);
   for (int i = int(slot) + 1; i < 3; i++) {
     float r = vFruit[i].z;
-    if (r > greensPad * 0.5 && dot(texelFetch(uCards, ivec2(4 + i, vId), 0).xz, way) < here && length((at - vFruit[i].xy) / shape) < r) return true;
+    if (r > greensPad * 0.5 && dot(texelFetch(uCards, ivec2(12 + i, vId), 0).xz, way) < here && length((at - vFruit[i].xy) / shape) < r) return true;
   }
   return false;
 }

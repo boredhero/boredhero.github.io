@@ -15,13 +15,13 @@ export const WALK = { from: -1.6, to: 43.5 };
 const ROWS = [
   [3.4, "polebean/zinnia", "kale/marigold", "carrot/radish", "sunflower"],
   [8.1, "heirloom", "leek/strawberry", "beet/broccoli", "cherry"],
-  [12.8, "corn", "raspberry/redraspberry/goldraspberry", "strawberry/zinnia", "grape"],
+  [12.8, "blackberry/blueberry", "raspberry/redraspberry/goldraspberry", "strawberry/zinnia", "grape"],
   [19.3, "broccoli/kohlrabi", "cherry/oregano+basil+thyme+parsley+mint+basil+chives", "roma/heirloom", "watermelon"],
-  [24.0, "scallion/fava", "banana/jalapeno/habanero/cayenne/potato", "zucchini/melon", "melon"],
-  [28.7, "cranberrybean/dragonbean", "raspberry/goldraspberry/redraspberry/beet+radish", "cucumber/bell/sweetpotato", "runnerbean/longbean"],
+  [24.0, "scallion/fava", "banana/jalapeno/habanero/cayenne/potato", "zucchini/melon/blueberry", "melon"],
+  [28.7, "cranberrybean/dragonbean", "raspberry/goldraspberry/redraspberry/blackberry", "cucumber/bell/sweetpotato", "runnerbean/longbean"],
   [35.8, "thyme+sage+rosemary+lavender+oregano+dill/zinnia", "potato", "pumpkin", "corn"],
   [40.5, "sweetpotato/onion", "carrot/squash", "marigold/kale", "whitepumpkin"],
-  [45.2, "polebean/greenbean", "kale/bell", "cabbage/zinnia", "poblano/thaichili/sunflower"],
+  [45.2, "polebean/greenbean", "blueberry/bell", "cabbage/zinnia", "poblano/thaichili/sunflower"],
   // Beside and behind where you start
   [-1.3, "sunflower/zinnia", "strawberry/garlic", "beet/marigold", "corn"],
   [-6.0, "roma/cherry", "cabbage/mint+rosemary+chives+sage+parsley+lavender", "romaine/pea", "goldraspberry/redraspberry/squash"],

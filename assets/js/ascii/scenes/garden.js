@@ -313,7 +313,7 @@ vec4 scene(vec2 p) {
     c = vec4(0.2 + 0.5 * tuft * (0.45 + 0.75 * y) + 0.12 * clump, hash(floor(vec2(run * 12.0, q.y * 9.0))) > 0.45 ? LEAFY : STROKE, 0.0, 0.5 + 0.9 * (tuft - 0.5));
     paint(mix(mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), leaf_.w * 0.8), vec3(0.9, 0.92, 1.0), snow * step(0.62, tuft)), 0.92);
     vec2 g = floor(vec2(run * 3.4, q.y * 5.5));
-    bool low = alt.w > 5.5 && alt.w < 8.5 || alt.w == 4.0, high = alt.w > 13.5; // roots and squash sit low, flowers high
+    bool low = alt.w > 5.5 && alt.w < 8.5 || alt.w == 4.0 || alt.w > 39.5 && alt.w < 42.5, high = alt.w > 13.5 && !low; // roots and squash sit low, flowers high
     float want = (low ? step(y, 0.3) : high ? step(0.42, y) : 1.0) * crop_.w;
     if (hash(g + float(i)) < 0.34 * want && length(fract(vec2(run * 3.4, q.y * 5.5)) - 0.5) < 0.36) {
       c = vec4(0.62 + 0.3 * tuft, high ? PETAL : SKIN, 0.1, 0.0);

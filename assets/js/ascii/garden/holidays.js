@@ -66,8 +66,8 @@ GAPS.forEach((z, i) => {
   if (i < 5) put(i % 2 ? "basket" : "bunny", side * -1.75, z);
   if (i % 2) put("balloons", side * 1.7, z);
 });
-for (const side of [-1, 1]) { // either side of the greenhouse and cottage doors
-  for (const [z, x] of [[GLASS.from - 0.75, DOOR + 0.75], [FENCE.to + 0.2, 1.5]]) for (const name of ["tree", "jack", "balloons", "basket"]) put(name, side * x, z);
+for (const side of [-1, 1]) { // either side of the greenhouse door and the gate to the cottage
+  for (const [z, x] of [[GLASS.from - 0.75, DOOR + 0.75], [FENCE.to - 0.9, 1.5]]) for (const name of ["tree", "jack", "balloons", "basket"]) put(name, side * x, z);
 }
 [2.3, 4.6, 7.1, 9.4, 11.8, 14, 34.6, 37, 39.6, 41.8, 44.4, 46.6].forEach((z, i) => put("jack", i % 2 ? 1.06 : -1.06, z, 0.34)); // on the bed rims, all along the path
 for (const [x, z] of [[1.38, 5.62], [-1.75, 1.05], [-1.7, 15.5], [1.38, 38.02]]) put("cake", x, z);

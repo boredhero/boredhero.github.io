@@ -1,0 +1,335 @@
+import { Renderer } from "./ascii/renderer.js";
+import { AutoQuality, LEVELS } from "./ascii/quality.js";
+import scenes from "./ascii/scenes/index.js";
+import { add, note, picked, showBoard } from "./harvest.js";
+import { roamInput } from "./roam.js";
+
+const SWITCH_SECONDS = 1.1;
+const root = document.documentElement;
+const canvas = document.querySelector("#ascii");
+const controls = document.querySelector("#scene-controls");
+const nameLabel = document.querySelector("#scene-name");
+const switchButton = document.querySelector("#scene-switch");
+const clearButton = document.querySelector("#scene-clear");
+const pauseButton = document.querySelector("#scene-pause");
+const qualitySelect = document.querySelector("#scene-quality");
+const monthSelect = document.querySelector("#scene-month");
+const sheet = document.querySelector("#scene-sheet");
+const moreButton = document.querySelector("#scene-more");
+const countLabel = document.querySelector("#scene-count");
+const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+// ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
+const params = new URLSearchParams(location.search);
+
+const state = {
+  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
+};
+const auto = new AutoQuality();
+let renderer;
+let current = scenes.findIndex((s) => s.id === params.get("scene"));
+if (current < 0) current = Math.floor(Math.random() * scenes.length);
+let playing = !reducedMotion.matches;
+let pointerGoal = [0, 0];
+let pointerWanted = 0;
+let nextRipple = 0;
+let lastDrawn = 0;
+let request = 0;
+
+const level = () => {
+  const chosen = LEVELS.findIndex((l) => l.name === qualitySelect.value);
+  return LEVELS[chosen < 0 ? auto.level : chosen];
+};
+
+// Weights for dawn, day, dusk and night from the visitor's own clock.
+function hourNow() {
+  const now = new Date();
+  return params.has("hour") ? Number(params.get("hour")) : now.getHours() + now.getMinutes() / 60;
+}
+function skyFor(hour) {
+  const bump = (mid, half) => Math.max(0, 1 - Math.abs(hour - mid) / half);
+  const dawn = Math.min(1, bump(6.5, 1.75) * 1.6);
+  const dusk = Math.min(1, bump(18.75, 2.25) * 1.6);
+  const day = hour > 6.5 && hour < 18.75 ? 1 - Math.max(dawn, dusk) : 0;
+  return [dawn, day, dusk, Math.max(0, 1 - dawn - day - dusk)];
+}
+
+const scrollGoal = () => {
+  const room = root.scrollHeight - innerHeight;
+  return room > 0 ? Math.min(1, Math.max(0, scrollY / room)) : 0;
+};
+
+function paint() {
+  renderer.resize(level(), root.classList.contains("bare"));
+  renderer.draw(state, level());
+}
+
+function frame(now) {
+  request = requestAnimationFrame(frame);
+  const gap = now - lastDrawn;
+  if (gap < 1000 / level().fps - 4) return;
+  lastDrawn = now;
+  const step = Math.min(gap, 100) / 1000;
+  if (state.roam) scenes[current].play.move(state.roam, roamInput.read(step), step, roamInput.hurry);
+  if (qualitySelect.value === "auto") auto.sample(gap);
+  state.step = step;
+  if (playing) state.time += step;
+  const ease = 1 - Math.exp(-step * 5);
+  const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
+  state.scroll += moved;
+  look(step, moved);
+  state.pointerOn += (pointerWanted - state.pointerOn) * ease;
+  state.pointer = state.pointer.map((v, i) => v + (pointerGoal[i] - v) * ease);
+  for (let i = 2; i < 12; i += 3) {
+    if (state.ripples[i] >= 0) state.ripples[i] = state.ripples[i] > 4 ? -1 : state.ripples[i] + step;
+  }
+  if (params.has("debug")) showSpeed(now);
+  if (renderer.mix < 1) renderer.mix = Math.min(1, renderer.mix + step / SWITCH_SECONDS);
+  paint();
+}
+
+const speed = { since: 0, frames: 0 };
+function showSpeed(now) {
+  speed.frames++;
+  if (now - speed.since < 1000) return;
+  const fps = Math.round((speed.frames * 1000) / (now - speed.since));
+  nameLabel.textContent = `${fps} fps ${level().name}`;
+  if (compact.matches) { countLabel.hidden = false; countLabel.textContent = nameLabel.textContent; }
+  speed.since = now;
+  speed.frames = 0;
+}
+
+function run() {
+  cancelAnimationFrame(request);
+  request = 0;
+  if (!renderer || document.hidden) return;
+  if (playing || state.roam) {
+    lastDrawn = performance.now();
+    auto.reset();
+    request = requestAnimationFrame(frame);
+  } else {
+    renderer.mix = 1;
+    state.step = 0;
+    paint();
+  }
+}
+
+function setPlaying(value) {
+  playing = value;
+  pauseButton.setAttribute("aria-label", playing ? "Pause animation" : "Play animation");
+  pauseButton.dataset.playing = playing;
+  run();
+}
+
+// Hides the page's windows so the whole scene can be played with.
+function setBare(value) {
+  if (sheet.matches(":popover-open")) sheet.hidePopover();
+  root.classList.toggle("bare", value);
+  clearButton.setAttribute("aria-pressed", value);
+  clearButton.textContent = value ? "Show windows" : "Hide windows";
+  const { play } = scenes[current];
+  if (value && play?.startRoam && renderer) {
+    state.roam = play.startRoam({ ...state, turn: 0 });
+    state.roam.yaw += state.turn;
+  } else {
+    state.roam = undefined;
+    state.pitch = 0;
+  }
+  state.turn = 0;
+  roamInput.enable(Boolean(state.roam));
+  label();
+  run();
+}
+
+function label() {
+  const { play } = scenes[current];
+  document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
+  const small = innerWidth < 1000 || compact.matches;
+  clearButton.hidden = !play;
+  monthSelect.hidden = !play?.setMonth;
+  if (monthRow) monthRow.hidden = monthSelect.hidden;
+  root.classList.toggle("playable", Boolean(play));
+  if (!play) state.turn = state.pitch = 0;
+  if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
+  showBoard(play && !small);
+  countLabel.textContent = `${picked()} picked`;
+  countLabel.hidden = !(play && compact.matches && picked() && root.classList.contains("bare"));
+  nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
+  root.style.setProperty("--accent", scenes[current].colors.accent);
+}
+
+function fail(error) {
+  console.warn("ASCII background unavailable:", error);
+  cancelAnimationFrame(request);
+  renderer = undefined;
+  canvas.hidden = true;
+  controls.hidden = true;
+  root.classList.add("no-ascii");
+}
+
+function begin() {
+  if (renderer) renderer.start();
+  else renderer = new Renderer(canvas);
+  renderer.resize(level());
+  renderer.scene = undefined;
+  renderer.show(scenes[current], true);
+}
+
+switchButton.addEventListener("click", () => {
+  current = (current + 1) % scenes.length;
+  label();
+  try {
+    renderer.show(scenes[current], !playing);
+    auto.reset();
+    if (!playing) paint();
+  } catch (error) { fail(error); }
+});
+pauseButton.addEventListener("click", () => setPlaying(!playing));
+qualitySelect.addEventListener("change", () => { auto.reset(); if (!playing) paint(); });
+monthSelect.addEventListener("change", () => {
+  const scene = scenes[current];
+  if (!renderer || !scene.play?.setMonth) return;
+  scene.play.setMonth(monthSelect.value === "" ? null : Number(monthSelect.value) + 0.45); // mid-month
+  try {
+    renderer.relight(scene);
+    renderer.show(scene, !playing); // scrambles from one season into the next
+    auto.reset();
+    if (!playing) paint();
+  } catch (error) { fail(error); }
+  if (state.roam) monthSelect.blur(); // so the walking keys work again
+});
+reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
+document.addEventListener("visibilitychange", run);
+
+// Passive listeners only: touch must never fight scrolling.
+const moveTo = (event) => {
+  if (!renderer) return;
+  pointerGoal = renderer.toScene(event.clientX, event.clientY);
+  if (pointerWanted === 0 && state.pointerOn < 0.05) state.pointer = pointerGoal;
+  pointerWanted = 1;
+};
+addEventListener("pointermove", moveTo, { passive: true });
+addEventListener("pointerdown", (event) => {
+  if (!renderer || controls.contains(event.target)) return;
+  moveTo(event);
+  if (scenes[current].play) return;
+  state.ripples.set([...pointerGoal, 0], nextRipple * 3);
+  nextRipple = (nextRipple + 1) % 4;
+}, { passive: true });
+// Drag or swipe sideways to look around. Vertical swipes are left to the browser.
+const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
+const drag = { on: false, x: 0, y: 0, travelled: 0, speed: 0, at: 0 };
+const widest = () => scenes[current].play?.widest || 0;
+const swing = (by) => { if (state.roam) state.roam.yaw += by; else state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
+addEventListener("pointerdown", (event) => {
+  drag.travelled = 0;
+  if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
+  Object.assign(drag, { on: true, x: event.clientX, y: event.clientY, speed: 0, at: event.timeStamp });
+}, { passive: true });
+addEventListener("pointermove", (event) => {
+  if (!drag.on) return;
+  const { focal, highest } = scenes[current].play;
+  const by = event.clientX - drag.x;
+  // On touch screens up and down belongs to scrolling, unless the page is out of the way
+  const rise = event.pointerType === "touch" && !state.roam ? 0 : event.clientY - drag.y;
+  const angle = (-by * renderer.dpr) / renderer.scale / focal;
+  state.pitch = Math.max(-highest, Math.min(highest, state.pitch + (rise * renderer.dpr) / renderer.scale / focal));
+  drag.speed = angle / Math.max(0.008, (event.timeStamp - drag.at) / 1000);
+  Object.assign(drag, { x: event.clientX, y: event.clientY, at: event.timeStamp, travelled: drag.travelled + Math.abs(by) + Math.abs(rise) });
+  root.classList.toggle("looking", drag.travelled > 6);
+  swing(angle);
+  if (!playing) paint();
+}, { passive: true });
+const letGo = (event) => {
+  if (event.timeStamp - drag.at > 80) drag.speed = 0;
+  drag.on = false;
+  root.classList.remove("looking");
+};
+addEventListener("pointerup", letGo, { passive: true });
+addEventListener("pointercancel", letGo, { passive: true });
+// Glide after a flick, and face forward again as you walk on.
+function look(step, moved) {
+  if (!drag.on && Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
+  if (drag.on) return;
+  const settle = Math.exp(-Math.abs(moved) * (scenes[current].play?.walk || 0) * 0.45);
+  state.turn *= settle;
+  if (!state.roam) state.pitch *= settle;
+}
+
+// Playing in a scene. A click, unlike a touch, never fires for a scroll.
+const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
+const aim = (event) => [event.clientX, event.clientY, event.pointerType === "touch" ? REACH.touch : REACH.mouse];
+addEventListener("click", (event) => {
+  const { play } = scenes[current];
+  if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
+  const result = play.press(renderer.under(...aim(event)));
+  if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
+  if (result?.picked) add(result, event.clientX, event.clientY);
+  // The way into the game: pick something or pet Percy while reading, and the page falls away.
+  if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);
+  else if (result?.picked) label();
+  if (result && !playing) paint();
+});
+let looked = 0;
+addEventListener("pointermove", (event) => {
+  const { play } = scenes[current];
+  if (!renderer || !play || event.pointerType === "touch" || event.timeStamp - looked < 60) return;
+  looked = event.timeStamp;
+  if (!onScene(event.target)) root.classList.remove("can-pick");
+  else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
+}, { passive: true });
+// Small screens keep only the essentials out; the rest moves into a sheet.
+let monthRow;
+function arrange() {
+  if (sheet.matches(":popover-open")) sheet.hidePopover();
+  moreButton.hidden = !compact.matches;
+  if (compact.matches) {
+    const row = document.createElement("label");
+    row.append("Quality", qualitySelect);
+    monthRow = document.createElement("label");
+    monthRow.append("Month", monthSelect);
+    sheet.replaceChildren(nameLabel, switchButton, monthRow, row);
+  } else {
+    controls.prepend(nameLabel, switchButton);
+    monthRow = undefined;
+    moreButton.before(monthSelect, qualitySelect);
+    sheet.replaceChildren();
+  }
+}
+arrange();
+compact.addEventListener("change", () => { arrange(); label(); });
+// A tap that only closes the sheet must not also pick something.
+let closing = false;
+addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
+
+clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
+addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
+addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
+
+for (const type of ["pointerup", "pointercancel"]) {
+  addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
+}
+root.addEventListener("pointerleave", () => { pointerWanted = 0; });
+
+canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelAnimationFrame(request); });
+canvas.addEventListener("webglcontextrestored", () => { try { begin(); run(); } catch (error) { fail(error); } });
+
+async function boot() {
+  try {
+    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"'), new Promise((r) => setTimeout(r, 1500))]);
+    const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
+    tell();
+    setInterval(tell, 60_000);
+    state.scroll = scrollGoal();
+    begin();
+    label();
+    paint();
+    new ResizeObserver(() => { if (renderer && !playing) paint(); }).observe(canvas);
+    controls.hidden = false;
+    switchButton.hidden = scenes.length < 2;
+    canvas.classList.add("ready");
+    setPlaying(playing);
+  } catch (error) { fail(error); }
+}
+// Let the text paint first; shader compilation can wait a frame.
+requestAnimationFrame(() => setTimeout(boot, 0));

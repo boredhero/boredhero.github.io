@@ -1,0 +1,161 @@
+// Garden state: what is growing, what is ripe, and what a click does.
+import { outdoors } from "./crops.js";
+import * as percy from "./percy.js";
+import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS, WALK } from "./plan.js";
+
+export const FOCAL = 1.95;
+const COLUMNS = 13; // texels per plant, see fill()
+const CAT = PLANTS.length; // Percy's card number
+const REGROW = 240; // seconds from picked to ripe again
+const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
+const NOTHING = { size: 0, ripe: 0, dry: 0 };
+
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const colors = new Map();
+const color = (hex) => colors.get(hex) || colors.set(hex, rgb(hex)).get(hex);
+const seconds = () => performance.now() / 1000;
+const table = new Float32Array(PLANTS.length * COLUMNS * 4);
+const dirty = new Set();
+
+// ?month=6.5 pins the season for testing (0 = January).
+const pinned = new URLSearchParams(location.search).get("month");
+let chosen = null; // a month picked from the calendar, or null for today
+export function month() {
+  if (chosen !== null) return chosen;
+  if (pinned !== null) return Number(pinned) % 12;
+  const now = new Date();
+  return now.getMonth() + (now.getDate() - 1) / 31;
+}
+// Weights for spring, summer, autumn and winter that sum to 1.
+export function seasons() {
+  const m = month();
+  const near = (mid) => { const d = Math.abs(((m - mid + 18) % 12) - 6); return Math.max(0, 1 - Math.max(0, d - 0.9) / 1.2); };
+  const w = [near(3.8), near(6.8), near(9.6), near(0.6)];
+  const sum = w.reduce((a, b) => a + b, 0) || 1;
+  return w.map((v) => v / sum);
+}
+
+const lookFrom = (eye, yaw, pitch) => {
+  const target = [eye[0] + Math.sin(yaw) * 6, eye[1] + Math.tan(pitch - 0.073) * 6, eye[2] + Math.cos(yaw) * 6];
+  return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
+};
+export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, halfWidth = 2, roam }) {
+  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn, pitch);
+  const z = WALK.from + (WALK.to - WALK.from) * scroll;
+  const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
+  const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
+  const yaw = (narrow ? 0.5 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
+  return lookFrom(eye, yaw, pitch);
+}
+
+// ---- Free roaming, once the page's windows are hidden ----
+export function startRoam(state) {
+  const { eye, target } = camera(state);
+  return { x: eye[0], z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0] };
+}
+const BODY = 0.28;
+function blocked(x, z) {
+  // Stop a pace short of the fence, so it stays in view
+  if (Math.abs(x) > FENCE.half - 0.7 || z < FENCE.from + 0.9 || z > FENCE.to + 0.35) return true;
+  if (z > FENCE.to - 0.9 && Math.abs(x) > GATE - BODY) return true; // only the gap leads to the cottage door
+  if (BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width + BODY && Math.abs(z - bz) < BED.length + BODY)) return true;
+  const beside = z > GLASS.from - BODY && z < GLASS.to + BODY;
+  if (beside && Math.abs(Math.abs(x) - GLASS.half) < BODY) return true; // side walls
+  const gable = Math.min(Math.abs(z - GLASS.from), Math.abs(z - GLASS.to)) < BODY;
+  return gable && Math.abs(x) < GLASS.half && Math.abs(x) > DOOR - BODY * 0.6;
+}
+// input: [right, forward, turn], each -1 to 1. Slides along whatever it bumps into.
+export function walk(roam, [right, forward, spin], step, hurry) {
+  const size = Math.max(1, Math.hypot(right, forward)), ease = 1 - Math.exp(-step * 9);
+  roam.pace = [right, forward].map((v, i) => roam.pace[i] + ((v / size) * (hurry ? 4.2 : 2.3) - roam.pace[i]) * ease);
+  roam.yaw += spin * step * 1.7;
+  const s = Math.sin(roam.yaw), c = Math.cos(roam.yaw), [r, f] = roam.pace;
+  const dx = (r * c + f * s) * step, dz = (f * c - r * s) * step;
+  if (!blocked(roam.x + dx, roam.z)) roam.x += dx;
+  if (!blocked(roam.x, roam.z + dz)) roam.z += dz;
+  roam.stride += Math.hypot(dx, dz) * 0.62;
+}
+
+const grown = new Map();
+let grownFor = -1;
+function growth(plant) {
+  if (plant.inside) return GREENHOUSE;
+  const m = month();
+  if (Math.abs(m - grownFor) > 0.01) { grown.clear(); grownFor = m; }
+  if (!grown.has(plant.name)) grown.set(plant.name, outdoors(plant.crop, m) || NOTHING);
+  return grown.get(plant.name);
+}
+function ripeness(plant, slot, stage) {
+  const since = plant.picked[slot] === undefined ? 1e9 : seconds() - plant.picked[slot];
+  return stage.ripe * Math.min(1, since / REGROW);
+}
+
+// One row per plant, read by draw/cards.js. It stays on the GPU, which works out growth,
+// shaking and ripening from the times stored here; only a click changes a row.
+function fill(plant, row) {
+  const { crop } = plant, stage = growth(plant), at = row * COLUMNS * 4;
+  table.set([plant.x, plant.z, crop.tall, crop.wide], at);
+  table.set([crop.shape, plant.seed, Math.min(6, plant.slots.length), plant.inside ? 1 : 0], at + 4);
+  table.set([...color(plant.leaf), crop.fruit], at + 8);
+  table.set([...color(plant.color), crop.whole ? 3 : crop.bySize ? 2 : crop.unripe ? 1 : 0], at + 12);
+  for (let i = 0; i < 6; i++) {
+    const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];
+    table.set([x, y, z, r * plant.scale], at + 16 + i * 4);
+    table[at + 44 + i] = plant.picked[i] ?? -1e4;
+  }
+  table.set([plant.scale * stage.size, stage.dry, plant.shaken, stage.ripe], at + 40);
+}
+PLANTS.forEach(fill);
+export function setMonth(value) {
+  chosen = value;
+  PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
+}
+export const sizes = () => PLANTS.map((_, i) => table[i * COLUMNS * 4 + 40]);
+
+// The plants in view, nearest first, and any rows a click has changed.
+function update(state) {
+  const { eye, target } = camera(state);
+  const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
+  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat], side = [fwd[1], -fwd[0]];
+  const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
+  const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
+  const near = [];
+  PLANTS.forEach((plant, id) => {
+    if (table[id * COLUMNS * 4 + 40] <= 0) return; // not growing at this time of year
+    const dx = plant.x - eye[0], dz = plant.z - eye[2], depth = dx * fwd[0] + dz * fwd[1];
+    if (depth > -0.6 && Math.abs(dx * side[0] + dz * side[1]) < Math.max(depth, 0) * half + 1.4) near.push([dx * dx + dz * dz, id]);
+  });
+  if (percy.visible()) near.push([percy.distance(eye) ** 2, CAT]);
+  near.sort((a, b) => a[0] - b[0]);
+  const changed = [...dirty];
+  dirty.clear();
+  return { ids: near.map(([, id]) => id), dirty: changed };
+}
+export const cards = { data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
+
+// Percy moves before anything is drawn, so every pass agrees on where he is.
+export function uniforms(state, { eye, target }) {
+  const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
+  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
+  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0);
+  return { uSeason: seasons(), ...percy.uniforms() };
+}
+
+// Plants that are pulled up whole can be taken by any part, leaves included
+const slot = ({ id, part }) => (PLANTS[id].crop.whole ? 0 : part - 1);
+const ripe = (f) => slot(f) >= 0 && ripeness(PLANTS[f.id], slot(f), growth(PLANTS[f.id])) >= 0.97;
+// found: what the pointer is over, nearest first. Ripe produce wins, then Percy, then a plant.
+export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || found.find((f) => f.id === CAT) || found[0];
+
+// Shakes the plant, and picks the produce if it was ripe. Returns the crop picked, if any.
+export function press(found) {
+  const hit = choose(found);
+  if (!hit) return undefined;
+  if (hit.id === CAT) { percy.pet(); return { petted: true }; }
+  const plant = PLANTS[hit.id], pick = ripe(hit);
+  plant.shaken = seconds();
+  if (pick) plant.picked[slot(hit)] = seconds();
+  fill(plant, hit.id);
+  dirty.add(hit.id);
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true };
+}

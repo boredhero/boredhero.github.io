@@ -789,18 +789,37 @@ footer {
 @media (max-width: 480px) {
   .scene-controls {
     flex-wrap: wrap;
-    max-width: 17.5rem;
+    max-width: 21rem;
   }
 
+  .scene-controls > * {
+    order: 2;
+  }
+
+  /* Name and quality share the first row, buttons the second */
   .scene-controls .scene-name {
-    flex: 1 0 100%;
-    padding-block: 0.3rem;
-    border-bottom: 1px solid var(--line);
+    flex: 1 0 60%;
+    order: 0;
+  }
+
+  .scene-controls select {
+    flex: 1 0 20%;
+    order: 1;
+    min-height: 2.25rem;
+  }
+
+  .scene-controls button {
+    flex: 1 0 auto;
+    white-space: nowrap;
+    border-top: 1px solid var(--line);
   }
 
   .scene-controls .scene-name + button {
-    flex: 1;
     border-left: 0;
+  }
+
+  .scene-controls .scene-pause {
+    flex: none;
   }
 
   .bar-name span {

@@ -1,8 +1,10 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
 import field from "./field.js";
 import fruiting from "./fruiting.js";
+import herbs from "./herbs.js";
 import kit from "./kit.js";
 import leafy from "./leafy.js";
+import market from "./market.js";
 import percy from "./percy.js";
 
 export default ({ cat, regrow, bed }) => `
@@ -28,11 +30,12 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * 0.034;
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   vec4 a = texelFetch(uCards, ivec2(11, id), 0), b = texelFetch(uCards, ivec2(12, id), 0);
+  bool bySize = texelFetch(uCards, ivec2(3, id), 0).w > 1.5; // ready when big, not when it changes colour
   for (int i = 0; i < 6; i++) {
     vec4 slot = texelFetch(uCards, ivec2(4 + i, id), 0);
     float picked = i < 4 ? a[i] : b[i - 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
-    vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, ripe > 0.02 && float(i) < it.z ? slot.w * front * (0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
+    vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, ripe > 0.02 && float(i) < it.z ? slot.w * front * (bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(-0.04, tall + 0.42, corner.y));
   world = foot + vec3(side.x * q.x, q.y, side.y * q.x);
@@ -43,10 +46,12 @@ ${kit}
 ${fruiting}
 ${leafy}
 ${field}
+${market}
+${herbs}
 Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
   Ink ink = Ink(vec4(0), rgb, -2.0);
   float row = seed * 37.0;
-  if (!fruitingPlant(q, kind, h, row, pad, rgb, dry, ink) && !leafyPlant(q, kind, h, row, pad, rgb, dry, ink)) fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
+  if (!herbsPlant(q, kind, h, row, pad, rgb, dry, ink) && !marketPlant(q, kind, h, row, pad, rgb, dry, ink) && !fruitingPlant(q, kind, h, row, pad, rgb, dry, ink) && !leafyPlant(q, kind, h, row, pad, rgb, dry, ink)) fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
   return ink;
 }
 // d is relative to the fruit's centre, r its size, both in metres.
@@ -59,7 +64,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   if (kind == 9 || kind == 15) skin = PETAL;
   else if (kind == 4) skin = BERRY;
   else if (kind == 5 || kind == 11) skin = SEED;
-  if (!fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin)) fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+  if (!herbsFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !marketFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin)) fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
   return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL, ink);
 }
 
@@ -82,7 +87,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   for (int j = 0; j < 6; j++) {
     vec4 fr = vFruit[j];
     if (fr.z <= pad * 0.5) continue; // too far away to make out
-    if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
+    if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
   }
   if (ink.c.y < 0.5) return false;
   if (it.w < 0.5 && uSeason.w > 0.5 && (ink.c.y == STROKE || ink.c.y >= LEAFY)) { // frost, fading in and out so it does not flicker

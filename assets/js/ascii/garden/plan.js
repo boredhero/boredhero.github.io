@@ -10,21 +10,22 @@ export const DOOR = 0.95;
 export const GATE = 1.05; // half the opening in the fence at the cottage door
 export const WALK = { from: -1.6, to: 43.5 };
 
-// centre z: [far left, near left, near right, far right]; "a/b" splits a bed between two crops
+// centre z: [far left, near left, near right, far right]; "a/b" splits a bed between two crops,
+// and "a+b+c" mixes several together in drifts, like a kitchen herb bed
 const ROWS = [
-  [3.4, "pea/zinnia", "kale/marigold", "carrot/kale", "sunflower"],
-  [8.1, "roma", "garlic/strawberry", "beet/garlic", "cherry"],
-  [12.8, "corn", "raspberry", "strawberry/zinnia", "raspberry"],
-  [19.3, null, "cherry/basil", "roma/marigold", null],
-  [24.0, null, "banana/carrot", "zucchini/strawberry", null],
+  [3.4, "polebean/zinnia", "kale/marigold", "carrot/kale", "sunflower"],
+  [8.1, "heirloom", "leek/strawberry", "beet/garlic", "cherry"],
+  [12.8, "corn", "raspberry", "strawberry/zinnia", "grape"],
+  [19.3, null, "cherry/oregano+basil+thyme+parsley+mint+basil+chives", "roma/heirloom", null],
+  [24.0, null, "banana/jalapeno", "zucchini/strawberry", null],
   [28.7, null, "raspberry/beet", "cucumber/bell", null],
-  [35.8, "sunflower", "rosemary/zinnia", "pumpkin", "corn"],
-  [40.5, "corn", "carrot/squash", "marigold/kale", "pumpkin"],
-  [45.2, "pumpkin", "kale/bell", "garlic/zinnia", "sunflower"],
+  [35.8, "potato", "thyme+sage+rosemary+lavender+oregano+dill/zinnia", "pumpkin", "corn"],
+  [40.5, "sweetpotato/onion", "carrot/squash", "marigold/kale", "whitepumpkin"],
+  [45.2, "polebean/greenbean", "kale/bell", "cabbage/zinnia", "sunflower"],
   // Beside and behind where you start
   [-1.3, "sunflower/zinnia", "strawberry/garlic", "beet/marigold", "corn"],
-  [-6.0, "roma/cherry", "kale/rosemary", "carrot/pea", "raspberry/squash"],
-  [-10.7, "corn", "zinnia/bell", "banana/kale", "pumpkin"],
+  [-6.0, "roma/cherry", "cabbage/mint+rosemary+chives+sage+parsley+lavender", "romaine/pea", "raspberry/squash"],
+  [-10.7, "corn", "greenbean/bell", "onion/kale", "pumpkin"],
 ];
 
 export const BEDS = [];
@@ -39,15 +40,16 @@ for (const [z, ...sides] of ROWS) {
     BEDS.push([x, z]);
     const parts = names.split("/");
     parts.forEach((name, part) => {
-      const crop = CROPS[name];
+      const mix = name.split("+"), { gap, cols } = mix.length > 1 ? { gap: 0.34, cols: 6 } : CROPS[name];
       const room = (2 * BED.length - 0.3) / parts.length;
       const start = z - BED.length + 0.15 + room * part;
-      const rows = Math.max(1, Math.floor(room / crop.gap));
-      for (let r = 0; r < rows; r++) for (let c = 0; c < crop.cols; c++) {
+      const rows = Math.max(1, Math.floor(room / gap));
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const seed = random();
-        const across = crop.cols === 1 ? 0 : (c / (crop.cols - 1) - 0.5) * 2 * (BED.width - 0.24);
+        const across = cols === 1 ? 0 : (c / (cols - 1) - 0.5) * 2 * (BED.width - 0.24);
+        const kind = mix[Math.floor((r * 1.7 + c) / 1.6) % mix.length], crop = CROPS[kind];
         PLANTS.push({
-          crop, name, inside, seed,
+          crop, name: kind, inside, seed,
           x: x + across + (random() - 0.5) * 0.1,
           z: start + ((r + 0.5) / rows) * room + (random() - 0.5) * 0.12,
           scale: 1.08 + 0.28 * random(),

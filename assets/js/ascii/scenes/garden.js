@@ -116,22 +116,33 @@ vec4 beyond(vec3 rd) {
     vec3 a = seasonal(vec3(0.72, 0.8, 0.56), vec3(0.45, 0.62, 0.42), vec3(0.93, 0.58, 0.36), vec3(0.62, 0.58, 0.68));
     vec3 b = seasonal(vec3(0.97, 0.72, 0.8), vec3(0.56, 0.68, 0.42), vec3(0.95, 0.74, 0.4), vec3(0.86, 0.84, 0.95));
     paint(mix(a, b, smoothstep(0.45, 0.7, noise(way * 11.0 + 2.0))), 0.85);
-    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 0.4 * uSky.y + 0.3 * uSky.z), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze);
+    return vec4((0.1 + 0.32 * clump * clump + 0.2 * crown) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), STROKE, 0.0, 0.5 + 0.7 * (clump - 0.5) - 0.1 * breeze);
   }
   way = sky; az = skyAz; // clouds and stars do not sway
-  float dusk = exp(-(el - trees) * 5.0) * (uSky.z + 0.55 * uSky.x);
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
-  float cover = smoothstep(0.5, 0.85, drift) * (0.09 + 0.4 * uSky.y + 0.25 * uSky.z + 0.25 * uSky.x + 0.12 * uSeason.w);
+  float puff = smoothstep(0.5, 0.85, drift), high = smoothstep(0.1, 0.6, el);
   vec4 c = vec4(0);
-  if (sunOrMoon(rd, smoothstep(0.5, 0.85, drift), c)) return c;
-  if (cover + dusk * 0.35 > 0.07) { paint(mix(vec3(0.72, 0.62, 0.86), vec3(0.98, 0.6, 0.55), dusk), 0.8); return vec4(cover * 0.5 + dusk * 0.32, WATER, dusk * 0.4, 0.0); }
+  if (sunOrMoon(rd, puff, c)) return c;
+  float bright = dot(uSky.xyz, vec3(0.42, 0.76, 0.42)); // black at night, blue by day, warm at dawn and dusk
   vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
   float s = hash(g + 3.0);
-  if (s > 0.8 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
+  if (s > 0.8 && bright < 0.25 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
     paint(mix(vec3(0.8, 0.84, 1.0), vec3(1.0, 0.88, 0.76), hash(g + 5.0)), 0.8);
     return vec4((0.45 + 0.25 * sin(uTime * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
   }
-  return vec4(0);
+  float cover = puff * (0.09 + 0.12 * uSeason.w);
+  if (bright < 0.03) {
+    if (cover < 0.07) return vec4(0);
+    paint(vec3(0.72, 0.62, 0.86), 0.8);
+    return vec4(cover * 0.5, WATER, 0.0, 0.0);
+  }
+  vec3 air = uSky.y * mix(vec3(0.5, 0.76, 1.0), vec3(0.26, 0.54, 1.0), high)
+    + uSky.z * mix(mix(vec3(1.0, 0.58, 0.4), vec3(0.8, 0.42, 0.62), smoothstep(0.08, 0.3, el)), vec3(0.34, 0.3, 0.68), high)
+    + uSky.x * mix(mix(vec3(1.0, 0.76, 0.58), vec3(0.86, 0.62, 0.8), smoothstep(0.08, 0.3, el)), vec3(0.42, 0.5, 0.86), high);
+  vec3 cloud = uSky.y * vec3(0.96, 0.97, 1.0) + uSky.z * vec3(1.0, 0.7, 0.62) + uSky.x * vec3(1.0, 0.86, 0.82);
+  float day = 1.0 - uSky.w;
+  paint(mix(air, cloud, puff * 0.85) / max(day, 0.01), 0.95);
+  return vec4(bright * (0.86 - 0.16 * high + 0.5 * puff) + 0.05 * (drift - 0.5), WATER, 0.0, 0.0);
 }
 // Petals, fireflies, leaves or snow, drifting in layers.
 bool drifting(vec2 p, float best, inout vec4 c) {
@@ -161,7 +172,7 @@ vec4 scene(vec2 p) {
   float reach = length(rd);
   rd /= reach;
   float cell = 0.5 * cellHeight() / FOCAL;
-  float sky = 0.95 + 0.3 * uSky.y + 0.12 * uSky.z + 0.1 * uSky.x;
+  float sky = 0.95 + 0.75 * uSky.y + 0.2 * uSky.z + 0.2 * uSky.x;
   float best = 1e4, haze = 0.0, lamp = 0.0;
   vec4 c = vec4(0);
   vec3 n;

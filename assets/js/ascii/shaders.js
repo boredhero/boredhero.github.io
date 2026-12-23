@@ -85,7 +85,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore;
 uniform vec2 uCell, uSize;
-uniform float uPx, uMix, uTime, uMist, uHorizon;
+uniform float uPx, uMix, uTime, uMist, uHorizon, uSun;
 uniform bool uRich;
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
@@ -127,6 +127,7 @@ void main() {
               + noise(m * vec2(5.0, 14.0) - vec2(uTime * 0.05, 0.0)) * 0.35;
     color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-pow((uv.y - uHorizon) * 7.0, 2.0));
   }
+  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : 0.26); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
   if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
@@ -137,14 +138,16 @@ void main() {
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 4 || (mat > 9 && mat < 14) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 14) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
+    vec4 behind = vec4(0);
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       ivec2 n = i + ivec2(x, y);
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
       vec4 s = cellAt(n);
+      if (mat != 3 && int(s.g * 32.0 + 0.5) == 3) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * 0.5, air.a); }
       if (int(s.g * 32.0 + 0.5) != 2 || s.r < 0.05) continue;
       vec2 z = vec2(n);
       vec2 mid = (z + 0.5 + vec2(hash(z) - 0.5, hash(z + 9.0) - 0.5) * 0.9) * uCell;
@@ -155,6 +158,7 @@ void main() {
       float ink = smoothstep(0.95 * uPx, 0.25 * uPx, across) * smoothstep(reach, reach * 0.6, abs(along));
       if (ink > 0.01) color = max(color, ink * tint(s, uFlowLo, uFlowHi, dyeAt(n)));
     }
+    if (mat != 3 && behind.a > 0.0) color += behind.rgb / max(behind.a, 4.0) * (mat == 4 ? 0.3 : 1.0); // the sky shows through thin things
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);
 }`;

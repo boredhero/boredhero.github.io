@@ -74,6 +74,7 @@ bool moon(vec3 rd, inout vec4 c) {
   float bright = max(0.7 * rays, max(smoothstep(0.1, 0.05, far), smoothstep(0.09, 0.03, length(k - vec2(-0.33, 0.16)))));
   float face = 0.74 - 0.5 * seas * (1.0 - 0.6 * bright) + 0.22 * bright + 0.14 * (noise(k * 13.0) - 0.5);
   float day = smoothstep(-0.04, 0.3, dot(vec2(k.x, sqrt(1.0 - d * d)), vec2(sin(turn), -cos(turn))));
+  if (day < 0.5 && uSky.w < 0.6) return false; // in a bright sky only the lit part shows
   c = vec4(mix(0.1 + 0.08 * face, face, day) * (1.0 - 0.25 * pow(d, 6.0)), LIGHT, 0.3 * day, 0.0);
   dye = vec4(mix(vec3(0.5, 0.48, 0.74), mix(vec3(1.0, 0.96, 0.87), vec3(0.72, 0.68, 0.9), seas), day), 0.95); // the dark side faintly shows
   return true;
@@ -94,7 +95,7 @@ bool sun(vec3 rd, inout vec4 c) {
   at += odd * 0.14 * sin(d * 13.0 - uTime * 0.5);
   float along = (d - 1.14) / (odd > 0.5 ? 0.42 : 0.82), wide = 0.4 * (1.0 - along);
   if (along < 0.0 || along > 1.0 || abs(fract(at) - 0.5) > wide) return false;
-  c = vec4(0.85 - 0.35 * along, STROKE, 0.1, fract(a / 3.14159 + 1.0));
+  c = uSky.w > 0.6 ? vec4(0.85 - 0.35 * along, STROKE, 0.1, fract(a / 3.14159 + 1.0)) : vec4(0.9 - 0.3 * along, LIGHT, 0.1, 0.0);
   dye = vec4(mix(gold, deep, along), 0.95);
   return true;
 }

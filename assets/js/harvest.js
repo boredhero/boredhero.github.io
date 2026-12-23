@@ -26,10 +26,10 @@ export function showBoard(visible) {
   }));
 }
 
-export function add({ picked: id, crop, color }, x, y) {
-  counts[id] = (counts[id] || 0) + 1;
+export function add({ picked: id, crop, color, count }, x, y) {
+  counts[id] = (counts[id] || 0) + count;
   try { sessionStorage.setItem(KEY, JSON.stringify(counts)); } catch { /* see above */ }
-  note(`+1 ${crop.one}`, color, x, y);
+  note(`+${count} ${count === 1 ? crop.one : crop.many}`, color, x, y);
 }
 
 // A small label that floats up from where the visitor clicked

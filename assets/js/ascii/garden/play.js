@@ -141,7 +141,9 @@ export function uniforms(state, { eye, target }) {
   return { uSeason: seasons(), ...percy.uniforms() };
 }
 
-const ripe = ({ id, part }) => part > 0 && ripeness(PLANTS[id], part - 1, growth(PLANTS[id])) >= 0.97;
+// Plants that are pulled up whole can be taken by any part, leaves included
+const slot = ({ id, part }) => (PLANTS[id].crop.whole ? 0 : part - 1);
+const ripe = (f) => slot(f) >= 0 && ripeness(PLANTS[f.id], slot(f), growth(PLANTS[f.id])) >= 0.97;
 // found: what the pointer is over, nearest first. Ripe produce wins, then Percy, then a plant.
 export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || found.find((f) => f.id === CAT) || found[0];
 
@@ -152,8 +154,8 @@ export function press(found) {
   if (hit.id === CAT) { percy.pet(); return { petted: true }; }
   const plant = PLANTS[hit.id], pick = ripe(hit);
   plant.shaken = seconds();
-  if (pick) plant.picked[hit.part - 1] = seconds();
+  if (pick) plant.picked[slot(hit)] = seconds();
   fill(plant, hit.id);
   dirty.add(hit.id);
-  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color } : { shaken: true };
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true };
 }

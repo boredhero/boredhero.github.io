@@ -17,9 +17,9 @@ const ROWS = [
   [8.1, "heirloom", "leek/strawberry", "beet/garlic", "cherry"],
   [12.8, "corn", "raspberry/redraspberry/goldraspberry", "strawberry/zinnia", "grape"],
   [19.3, null, "cherry/oregano+basil+thyme+parsley+mint+basil+chives", "roma/heirloom", null],
-  [24.0, null, "banana/jalapeno", "zucchini/strawberry", null],
-  [28.7, null, "raspberry/goldraspberry/redraspberry/beet+radish", "cucumber/bell", null],
-  [35.8, "potato", "thyme+sage+rosemary+lavender+oregano+dill/zinnia", "pumpkin", "corn"],
+  [24.0, null, "banana/jalapeno/potato", "zucchini/strawberry", null],
+  [28.7, null, "raspberry/goldraspberry/redraspberry/beet+radish", "cucumber/bell/sweetpotato", null],
+  [35.8, "thyme+sage+rosemary+lavender+oregano+dill/zinnia", "potato", "pumpkin", "corn"],
   [40.5, "sweetpotato/onion", "carrot/squash", "marigold/kale", "whitepumpkin"],
   [45.2, "polebean/greenbean", "kale/bell", "cabbage/zinnia", "sunflower"],
   // Beside and behind where you start

@@ -1,7 +1,8 @@
 // Every crop in the garden: how it looks, where its produce hangs, and when it grows.
 // season: [sprouts, full size, ripe from, ripe until, gone], in months from January = 0.
 // Values past 12 run into the next year. colors: one per plant, in turn; leaves goes with them.
-// bySize: ripe when big, not when it changes colour. whole: picking takes the plant, and a seedling follows. shape and fruit are drawn in scenes/garden.js.
+// bySize: ripe when big, not when it changes colour. whole: a click anywhere takes the plant with
+// all its produce, and a seedling follows. shape and fruit are drawn in scenes/garden.js.
 const TAU = Math.PI * 2;
 const ring = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, i / n));
 const around = (angle, reach, y, r) => [Math.cos(angle) * reach, y, Math.sin(angle) * reach, r];
@@ -64,11 +65,11 @@ export const CROPS = {
     at: (s) => ring(6, (i) => around(s * 6 + i * 2.4, 0.17, 0.45 + 0.27 * i, 0.055)) },
   greenbean: { bySize: true, one: "green bean", many: "green beans", shape: 52, tall: 0.55, wide: 0.5, gap: 0.5, cols: 4, leaf: "#84cc66", fruit: 52, colors: ["#a6dc6c", "#a6dc6c", "#f4dc6c"], season: [4.5, 5.8, 6, 9.2, 9.8],
     at: (s) => ring(5, (i) => around(s * 7 + i * 2.4, 0.18, 0.24 + 0.04 * i, 0.045)) },
-  sweetpotato: { one: "sweet potato", many: "sweet potatoes", shape: 53, tall: 0.35, wide: 0.7, gap: 0.8, cols: 2, leaf: "#9cd07a", fruit: 53, colors: ["#e8875a", "#b070b0", "#f0d8a8"], season: [5, 7.6, 8, 10.2, 10.6],
+  sweetpotato: { whole: true, one: "sweet potato", many: "sweet potatoes", shape: 53, tall: 0.35, wide: 0.7, gap: 0.58, cols: 2, leaf: "#9cd07a", fruit: 53, colors: ["#e8875a", "#b070b0", "#f0d8a8"], season: [5, 7.6, 8, 10.9, 11.3],
     at: () => [[-0.14, 0.045, -0.17, 0.09], [0.15, 0.035, 0.16, 0.075]] },
   onion: { whole: true, one: "onion", many: "onions", shape: 54, tall: 0.6, wide: 0.32, gap: 0.36, cols: 5, leaf: "#9ad8a8", fruit: 54, colors: ["#f0c070", "#c8709c", "#f4ecdc"], season: [2.2, 5, 5.6, 12.6, 13],
     at: () => [[0, 0.075, 0, 0.085]] },
-  potato: { one: "potato", many: "potatoes", shape: 55, tall: 0.62, wide: 0.55, gap: 0.62, cols: 3, leaf: "#7cbc62", fruit: 55, colors: ["#e4bd84", "#d88a86", "#a98ac8"], season: [3.3, 5.4, 6, 9.6, 10],
+  potato: { whole: true, one: "potato", many: "potatoes", shape: 55, tall: 0.62, wide: 0.55, gap: 0.58, cols: 3, leaf: "#7cbc62", fruit: 55, colors: ["#e4bd84", "#d88a86", "#a98ac8"], season: [3.3, 5.4, 6, 10.9, 11.4],
     at: () => [[-0.14, 0.04, -0.17, 0.07], [0.15, 0.035, 0.14, 0.062], [0.03, 0.045, -0.02, 0.055]] },
   cabbage: { whole: true, one: "cabbage", many: "cabbages", shape: 56, tall: 0.45, wide: 0.6, gap: 0.85, cols: 3, leaf: "#8ec8a4", fruit: 56, colors: ["#b8e0a4", "#b8e0a4", "#c080c0"], season: [2.6, 5, 5.5, 13.6, 14],
     at: () => [[0, 0.225, 0, 0.17]] },

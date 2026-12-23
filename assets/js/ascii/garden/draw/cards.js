@@ -39,7 +39,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < 6; i++) {
     vec4 slot = texelFetch(uCards, ivec2(4 + i, id), 0);
-    float picked = i < 4 ? a[i] : b[i - 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
+    float picked = whole ? a.x : i < 4 ? a[i] : b[i - 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
     vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }

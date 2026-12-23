@@ -1,12 +1,13 @@
 // Where Percy is and what he is up to. He keeps loosely to wherever the visitor is.
-import { BED } from "./plan.js";
+import { BED, FENCE } from "./plan.js";
 
 const SIZE = 1.18; // a little larger than life, so he reads as himself from across the garden
 const SIT = 0, STRETCH = 1, SLEEP = 2, PASSING = 3, AWAY = 4, TOWARDS = 5;
 const SPOTS = [ // x, z, height, pose
   [0.42, 2.9, 0, SIT], [1.03, 5.12, BED.height, SIT], [-0.4, 5.75, 0, STRETCH], [-1.03, 9.8, BED.height, SIT], [0.4, 10.45, 0, STRETCH],
   [-0.62, 15.6, 0, SIT], [0.66, 21.65, 0, SLEEP], [-0.66, 26.35, 0, SLEEP], [1.03, 22.4, BED.height, SIT],
-  [0.6, 33.2, 0, SIT], [-0.4, 38.15, 0, STRETCH], [1.03, 37.5, BED.height, SIT], [0.4, 42.85, 0, STRETCH], [0.55, 49.6, 0, SIT],
+  [0.6, 33.2, 0, SIT], [-0.4, 38.15, 0, STRETCH], [1.03, 37.5, BED.height, SIT], [0.4, 42.85, 0, STRETCH], [0.62, 50.9, 0, SIT],
+  [-0.42, -3.9, 0, STRETCH], [1.03, -4.4, BED.height, SIT], [-0.5, -8.4, 0, SIT], [0.42, -12.6, 0, SLEEP],
 ];
 const PACE = 0.62, TROT = 1.7; // metres a second
 const params = new URLSearchParams(location.search);
@@ -39,7 +40,7 @@ export function update({ eye, fwd, side }, step) {
   const unseen = !place;
   if (step > 0 && unseen && away > 9) {
     const back = fwd[1] < 0 ? 1 : -1;
-    Object.assign(cat, { x: (cat.x < 0 ? -1 : 1) * 0.5, z: Math.min(50, Math.max(-3.4, eye[2] + back * 3.2)), y: 0 });
+    Object.assign(cat, { x: (cat.x < 0 ? -1 : 1) * 0.5, z: Math.min(50, Math.max(FENCE.from + 1.2, eye[2] + back * 3.2)), y: 0 });
     if ((cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1] < 0.5) setOff(choose(eye, fwd));
   }
   if (cat.route.length) {

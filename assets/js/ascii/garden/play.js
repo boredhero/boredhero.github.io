@@ -1,7 +1,7 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
 import * as percy from "./percy.js";
-import { BED, BEDS, DOOR, FENCE, GLASS, PLANTS, WALK } from "./plan.js";
+import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
 const COLUMNS = 13; // texels per plant, see fill()
@@ -54,7 +54,8 @@ export function startRoam(state) {
 const BODY = 0.28;
 function blocked(x, z) {
   // Stop a pace short of the fence, so it stays in view
-  if (Math.abs(x) > FENCE.half - 0.7 || z < FENCE.from + 0.9 || z > FENCE.to - 0.9) return true;
+  if (Math.abs(x) > FENCE.half - 0.7 || z < FENCE.from + 0.9 || z > FENCE.to + 0.35) return true;
+  if (z > FENCE.to - 0.9 && Math.abs(x) > GATE - BODY) return true; // only the gap leads to the cottage door
   if (BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width + BODY && Math.abs(z - bz) < BED.length + BODY)) return true;
   const beside = z > GLASS.from - BODY && z < GLASS.to + BODY;
   if (beside && Math.abs(Math.abs(x) - GLASS.half) < BODY) return true; // side walls

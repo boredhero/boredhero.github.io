@@ -5,8 +5,9 @@ export const BED = { width: 1.15, length: 1.95, height: 0.34 };
 export const NEAR = 2.15; // bed centres either side of the path
 export const FAR = 5.5;
 export const GLASS = { from: 16.4, to: 32.4, half: 3.9 };
-export const FENCE = { half: 8.4, from: -4.6, to: 51.4 };
+export const FENCE = { half: 8.4, from: -14.2, to: 51.4 };
 export const DOOR = 0.95;
+export const GATE = 1.05; // half the opening in the fence at the cottage door
 export const WALK = { from: -1.6, to: 43.5 };
 
 // centre z: [far left, near left, near right, far right]; "a/b" splits a bed between two crops
@@ -20,6 +21,10 @@ const ROWS = [
   [35.8, "sunflower", "rosemary/zinnia", "pumpkin", "corn"],
   [40.5, "corn", "carrot/squash", "marigold/kale", "pumpkin"],
   [45.2, "pumpkin", "kale/bell", "garlic/zinnia", "sunflower"],
+  // Beside and behind where you start
+  [-1.3, "sunflower/zinnia", "strawberry/garlic", "beet/marigold", "corn"],
+  [-6.0, "roma/cherry", "kale/rosemary", "carrot/pea", "raspberry/squash"],
+  [-10.7, "corn", "zinnia/bell", "banana/kale", "pumpkin"],
 ];
 
 export const BEDS = [];

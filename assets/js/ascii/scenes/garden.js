@@ -2,7 +2,7 @@
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
-import { BED, BEDS, FENCE, GLASS, WALK } from "../garden/plan.js";
+import { BED, BEDS, FENCE, GATE, GLASS, WALK } from "../garden/plan.js";
 import { FOCAL, camera, cards, choose, press, startRoam, uniforms, walk } from "../garden/play.js";
 
 export default {
@@ -21,6 +21,7 @@ const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, 
 const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
 const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
+const float GATE = ${GATE.toFixed(2)};
 const float EAVES = 2.35, RIDGE = 4.0;
 uniform vec4 uSeason; // spring, summer, autumn, winter
 vec3 eye;
@@ -170,7 +171,7 @@ vec4 scene(vec2 p) {
   float ahead = f.z < 0.0 ? -1.0 : 1.0, first = floor(eye.z / 1.15);
   for (int i = 0; i < 16; i++) {
     float z = (first + ahead * float(i) + 0.5) * 1.15; // spacing matches glow()
-    if (z < 0.0 || z > 48.0) continue;
+    if (z < FENCE_FROM + 1.0 || z > 48.0) continue;
     bool in_ = z > GLASS_FROM - 0.4 && z < GLASS_TO + 0.4;
     for (int j = 0; j < 2; j++) {
       vec3 at = in_ ? vec3(j == 0 ? -2.15 : 2.15, 2.22, z) : vec3(j == 0 ? -1.05 : 1.05, 2.3 - 0.16 * abs(sin(z * 1.366)), z);
@@ -190,7 +191,7 @@ vec4 scene(vec2 p) {
     float x = j == 0 ? -1.05 : 1.05, t = (x - eye.x) / rd.x;
     if (t < 0.3 || t > min(best, 22.0)) continue;
     vec3 q = eye + rd * t;
-    if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < 0.0 || q.z > 48.0) continue;
+    if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < FENCE_FROM + 1.0 || q.z > 48.0) continue;
     float pad = cell * t, wire = 2.36 - 0.16 * abs(sin(q.z * 1.366));
     bool post = abs(fract(q.z / 2.3) - 0.5) * 2.3 > 1.15 - max(0.02, pad * 0.5 * length(rd.xz) / max(abs(rd.x), 0.05)) && q.y < 2.36 && q.y > 0.0 && mod(floor(q.z / 2.3 + 0.5), 2.0) < 0.5;
     if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.6 : 0.42, SOLID, 0.2, 0.0); paint(vec3(0.86, 0.72, 0.66), 0.8); own = true; }
@@ -248,7 +249,7 @@ vec4 scene(vec2 p) {
     if (t < 0.05 || t > best) continue;
     vec3 q = eye + rd * t;
     float run = ends ? q.x : q.z, pad = cell * t;
-    if (q.y < 0.0 || q.y > 1.05 || ends && abs(q.x) > FENCE_HALF || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
+    if (q.y < 0.0 || q.y > 1.05 || ends && abs(q.x) > FENCE_HALF || i == 1 && abs(q.x) < GATE || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
     float slat = abs(fract(run / 0.24) - 0.5) * 0.24, tip = 1.0 - slat * 1.3;
     bool blurred = pad > 0.07;
     bool rail = abs(q.y - 0.3) < max(0.035, pad * 0.6) || abs(q.y - 0.75) < max(0.035, pad * 0.6);

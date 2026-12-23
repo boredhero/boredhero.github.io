@@ -7,8 +7,20 @@ const KEY = "harvest";
 const board = document.querySelector("#harvest");
 const list = board.querySelector("ul");
 const total = board.querySelector("#harvest-total");
+const toggle = board.querySelector("#harvest-toggle");
 let counts = {};
 try { counts = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { /* private mode: count without saving */ }
+
+function fold(folded) {
+  board.classList.toggle("folded", folded);
+  toggle.setAttribute("aria-expanded", !folded);
+}
+try { fold(sessionStorage.getItem("harvest-folded") === "1"); } catch { /* see above */ }
+toggle.addEventListener("click", () => {
+  const folded = !board.classList.contains("folded");
+  fold(folded);
+  try { sessionStorage.setItem("harvest-folded", folded ? "1" : "0"); } catch { /* see above */ }
+});
 
 export const picked = () => Object.values(counts).reduce((a, b) => a + b, 0);
 
@@ -16,6 +28,7 @@ export function showBoard(visible) {
   board.hidden = !visible || picked() === 0;
   if (board.hidden) return;
   total.textContent = picked();
+  toggle.disabled = !document.documentElement.classList.contains("bare"); // only the total shows while reading
   list.replaceChildren(...Object.entries(counts).filter(([id]) => CROPS[id]).sort((a, b) => b[1] - a[1]).map(([id, n]) => {
     const row = document.createElement("li");
     row.style.setProperty("--crop", CROPS[id].color || CROPS[id].colors[0]);

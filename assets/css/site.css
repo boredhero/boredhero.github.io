@@ -786,7 +786,61 @@ footer {
 }
 
 .harvest .window-title {
+  position: sticky;
+  top: 0;
+  width: 100%;
   padding: 0.4rem var(--s2);
+  background: #2d1c2f;
+  border-width: 0 0 1px;
+  border-radius: 0;
+  font-size: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.harvest .window-title:hover:enabled {
+  background: var(--plum);
+}
+
+.harvest .window-title:focus-visible {
+  outline-offset: -3px;
+}
+
+/* Points down when open, right when folded away */
+.harvest .window-title::after {
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: -0.2rem 0.15rem 0;
+  content: "";
+  border: solid currentcolor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.harvest.folded {
+  width: auto;
+}
+
+.harvest.folded ul {
+  display: none;
+}
+
+.harvest.folded .window-title {
+  border-bottom: 0;
+}
+
+.harvest.folded .window-title::after {
+  margin: 0 0.3rem 0 0;
+  transform: rotate(-45deg);
+}
+
+/* Nothing to unfold while the page is showing */
+.harvest .window-title:disabled {
+  cursor: default;
+}
+
+.harvest .window-title:disabled::after {
+  display: none;
 }
 
 .harvest .window-title b {

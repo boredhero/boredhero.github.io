@@ -13,6 +13,10 @@ const switchButton = document.querySelector("#scene-switch");
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
+const sheet = document.querySelector("#scene-sheet");
+const moreButton = document.querySelector("#scene-more");
+const countLabel = document.querySelector("#scene-count");
+const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
 const params = new URLSearchParams(location.search);
@@ -86,6 +90,7 @@ function showSpeed(now) {
   if (now - speed.since < 1000) return;
   const fps = Math.round((speed.frames * 1000) / (now - speed.since));
   nameLabel.textContent = `${fps} fps ${level().name}`;
+  if (compact.matches) { countLabel.hidden = false; countLabel.textContent = nameLabel.textContent; }
   speed.since = now;
   speed.frames = 0;
 }
@@ -113,6 +118,7 @@ function setPlaying(value) {
 
 // Hides the page's windows so the whole scene can be played with.
 function setBare(value) {
+  if (sheet.matches(":popover-open")) sheet.hidePopover();
   root.classList.toggle("bare", value);
   clearButton.setAttribute("aria-pressed", value);
   clearButton.textContent = value ? "Show windows" : "Hide windows";
@@ -123,17 +129,20 @@ function setBare(value) {
   } else state.roam = undefined;
   state.turn = 0;
   roamInput.enable(Boolean(state.roam));
+  label();
   run();
 }
 
 function label() {
   const { play } = scenes[current];
-  const small = innerWidth < 1000;
+  const small = innerWidth < 1000 || compact.matches;
   clearButton.hidden = !play;
   root.classList.toggle("playable", Boolean(play));
   state.turn = play ? state.turn : 0;
   if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
   showBoard(play && !small);
+  countLabel.textContent = `${picked()} picked`;
+  countLabel.hidden = !(play && compact.matches && picked() && root.classList.contains("bare"));
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
 }
@@ -222,7 +231,7 @@ const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
 const aim = (event) => [renderer.toScene(event.clientX, event.clientY), ((event.pointerType === "touch" ? REACH.touch : REACH.mouse) * renderer.dpr) / renderer.scale];
 addEventListener("click", (event) => {
   const { play } = scenes[current];
-  if (!renderer || !play || drag.travelled > 6 || !onScene(event.target)) return;
+  if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
   const result = play.press(...aim(event));
   if (result?.picked) { add(result, event.clientX, event.clientY); label(); }
   if (result && !playing) paint();
@@ -234,8 +243,28 @@ addEventListener("pointermove", (event) => {
   looked = event.timeStamp;
   root.classList.toggle("can-pick", onScene(event.target) && Boolean(play.find(...aim(event))));
 }, { passive: true });
+// Small screens keep only the essentials out; the rest moves into a sheet.
+function arrange() {
+  if (sheet.matches(":popover-open")) sheet.hidePopover();
+  moreButton.hidden = !compact.matches;
+  if (compact.matches) {
+    const row = document.createElement("label");
+    row.append("Quality", qualitySelect);
+    sheet.replaceChildren(nameLabel, switchButton, row);
+  } else {
+    controls.prepend(nameLabel, switchButton);
+    moreButton.before(qualitySelect);
+    sheet.replaceChildren();
+  }
+}
+arrange();
+compact.addEventListener("change", () => { arrange(); label(); });
+// A tap that only closes the sheet must not also pick something.
+let closing = false;
+addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
+
 clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
-addEventListener("keydown", (event) => { if (event.key === "Escape" && root.classList.contains("bare")) setBare(false); });
+addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
 addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {

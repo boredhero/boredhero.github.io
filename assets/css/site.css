@@ -27,6 +27,7 @@
   --s5: 2rem;
   --s6: 3rem;
   --bar: 4rem;
+  --edge: 0.75rem;
   --gutter: clamp(1rem, 4vw, 4rem);
   --view: clamp(7rem, 26vh, 17rem); /* open scene between windows */
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Baskerville, Georgia, serif;
@@ -741,7 +742,7 @@ footer {
 }
 
 /* Touch screens get the pad, everything else gets the hint */
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (min-width: 601px) {
   .pad {
     display: none;
   }
@@ -872,42 +873,145 @@ footer {
   }
 }
 
-@media (max-width: 480px) {
+/* Small screens. Reading: a short block at the bottom. Playing: everything but the
+   pad moves under the top bar, so the plants stay clear and tappable. */
+.scene-count,
+.scene-sheet {
+  color: var(--accent);
+  background: #1b101d;
+  border: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.scene-count {
+  position: fixed;
+  z-index: 8;
+  top: calc(var(--bar) + 0.5rem);
+  left: var(--edge);
+  display: grid;
+  place-items: center;
+  height: 2.875rem;
+  margin: 0;
+  padding-inline: var(--s2);
+  pointer-events: none;
+}
+
+.scene-count[hidden] {
+  display: none;
+}
+
+.scene-more {
+  width: 2.75rem;
+}
+
+.scene-more::before {
+  display: block;
+  width: 0.25rem;
+  height: 0.25rem;
+  margin: auto;
+  content: "";
+  background: currentcolor;
+  box-shadow: -0.45rem 0 currentcolor, 0.45rem 0 currentcolor;
+}
+
+.scene-sheet {
+  position: fixed;
+  inset: auto var(--edge) calc(max(var(--edge), env(safe-area-inset-bottom)) + 3.375rem) auto;
+  width: 16rem;
+  margin: 0;
+  padding: 0;
+}
+
+.bare .scene-sheet {
+  inset: calc(var(--bar) + 3.875rem) var(--edge) auto auto;
+}
+
+.scene-sheet > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0 var(--s2);
+}
+
+.scene-controls .scene-sheet > * {
+  color: var(--cream);
+  border: 0;
+}
+
+.scene-controls .scene-sheet > * + * {
+  border-top: 1px solid var(--line);
+}
+
+.scene-controls .scene-sheet .scene-name {
+  color: var(--accent);
+}
+
+.scene-controls .scene-sheet label {
+  padding-right: 0;
+}
+
+.scene-controls .scene-sheet select {
+  border: 0;
+  font-size: 1rem; /* below this iOS zooms the page on focus */
+}
+
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .scene-controls {
-    flex-wrap: wrap;
-    max-width: 21rem;
+    right: var(--edge);
+    bottom: max(var(--edge), env(safe-area-inset-bottom));
+    background: #1b101d;
   }
 
-  .scene-controls > * {
-    order: 2;
+  .bare .scene-controls {
+    top: calc(var(--bar) + 0.5rem);
+    bottom: auto;
   }
 
-  /* Name and quality share the first row, buttons the second */
-  .scene-controls .scene-name {
-    flex: 1 0 60%;
-    order: 0;
-  }
-
-  .scene-controls select {
-    flex: 1 0 20%;
-    order: 1;
-    min-height: 2.25rem;
-  }
-
-  .scene-controls button {
-    flex: 1 0 auto;
-    white-space: nowrap;
-    border-top: 1px solid var(--line);
-  }
-
-  .scene-controls .scene-name + button {
+  .scene-controls > button:first-of-type,
+  .scene-controls > [hidden] + button {
     border-left: 0;
   }
 
-  .scene-controls .scene-pause {
-    flex: none;
+  .roam-hint {
+    display: none;
   }
 
+  .pad {
+    bottom: max(var(--edge), env(safe-area-inset-bottom));
+    left: var(--edge);
+    gap: 0.25rem;
+    pointer-events: none;
+  }
+
+  .pad button {
+    width: 3rem;
+    height: 3rem;
+    background: rgb(27 16 29 / 0.66);
+    pointer-events: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  :root {
+    --edge: 0.5rem;
+  }
+
+  .scene-controls > button:not(.scene-pause, .scene-more),
+  .scene-count {
+    padding-inline: 0.5rem;
+  }
+
+  .pad button {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+}
+
+@media (max-width: 480px) {
   .bar-name span {
     display: none;
   }
@@ -974,6 +1078,7 @@ footer {
   .harvest,
   .pad,
   .roam-hint,
+  .scene-count,
   .scene-controls {
     display: none;
   }

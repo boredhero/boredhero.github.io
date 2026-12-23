@@ -13,7 +13,7 @@ const params = new URLSearchParams(location.search);
 const now = () => performance.now() / 1000;
 
 const cat = { x: SPOTS[0][0], z: SPOTS[0][1], y: SPOTS[0][2], pose: SIT, stride: 0, facing: 1, heading: [0, 0], until: 0, route: [], spot: 0, petted: -99, pets: 0, blinkAt: 5 };
-let place; // where he is on screen, for clicks
+let place; // where he is on screen, if anywhere
 
 function settle(index) {
   const [x, z, y, pose] = SPOTS[index];
@@ -62,26 +62,21 @@ export function update({ eye, fwd, side }, step) {
   if (t > cat.blinkAt + 0.35) cat.blinkAt = t + 2.5 + Math.random() * 4;
   place = undefined;
   const d = (cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1];
-  if (d > 0.7 && d < 26) place = { across: (cat.x - eye[0]) * side[0] + (cat.z - eye[2]) * side[1], depth: d };
+  if (d > 0.3 && d < 45) place = { across: (cat.x - eye[0]) * side[0] + (cat.z - eye[2]) * side[1], depth: d };
 }
 
 export function uniforms() {
   const t = now(), purr = Math.max(0, 1 - (t - cat.petted) / 5);
   const slow = t > cat.blinkAt ? Math.sin(Math.min(1, (t - cat.blinkAt) / 0.35) * Math.PI) : 0;
   return {
-    uPercy: place ? [place.across, place.depth, cat.y, cat.pose] : [0, -1, 0, 0],
+    uPercy: [cat.x, cat.y, cat.z, cat.pose],
     uPercyState: [cat.facing, Math.max(slow, Math.min(1, purr * 3)), cat.stride, purr],
     uPercySize: [SIZE],
   };
 }
 
-// a, b: the clicked ray in the ground frame used by play.js. Returns his depth if he was hit.
-export function hit(a, b, eyeY, slack) {
-  if (!place) return undefined;
-  const u = (a * place.depth - place.across) / SIZE * cat.facing, v = (eyeY + b * place.depth - cat.y) / SIZE, s = slack * place.depth;
-  const [w, h, at] = cat.pose === STRETCH ? [0.4, 0.44, 0] : cat.pose === SLEEP ? [0.26, 0.24, 0] : cat.pose === PASSING ? [0.33, 0.5, 0] : [0.2, 0.52, 0];
-  return Math.abs(u - at) < w + s && v > -s && v < h + s ? place.depth : undefined;
-}
+export const visible = () => Boolean(place);
+export const distance = (eye) => Math.hypot(cat.x - eye[0], cat.z - eye[2]);
 export function pet() {
   const t = now();
   cat.pets = t - cat.petted < 12 ? cat.pets + 1 : 1;

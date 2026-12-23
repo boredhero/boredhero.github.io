@@ -24,7 +24,6 @@ const ROWS = [
 
 export const BEDS = [];
 export const PLANTS = [];
-export const PATCHES = []; // each crop's stretch of bed, for the distance
 const random = (() => { let s = 7; return () => (s = (s * 16807) % 2147483647) / 2147483647; })();
 
 for (const [z, ...sides] of ROWS) {
@@ -38,8 +37,6 @@ for (const [z, ...sides] of ROWS) {
       const crop = CROPS[name];
       const room = (2 * BED.length - 0.3) / parts.length;
       const start = z - BED.length + 0.15 + room * part;
-      const patch = { crop, name, inside, x, z: start + room / 2, half: room / 2, plants: [] };
-      PATCHES.push(patch);
       const rows = Math.max(1, Math.floor(room / crop.gap));
       for (let r = 0; r < rows; r++) for (let c = 0; c < crop.cols; c++) {
         const seed = random();
@@ -52,7 +49,6 @@ for (const [z, ...sides] of ROWS) {
           color: crop.colors ? crop.colors[Math.floor(random() * crop.colors.length)] : crop.color,
           slots: crop.at(seed), picked: [], shaken: -99,
         });
-        patch.plants.push(PLANTS.at(-1));
       }
     });
   });

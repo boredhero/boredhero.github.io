@@ -240,11 +240,11 @@ function look(step, moved) {
 
 // Playing in a scene. A click, unlike a touch, never fires for a scroll.
 const REACH = { mouse: 8, touch: 20 }; // forgiveness in pixels
-const aim = (event) => [renderer.toScene(event.clientX, event.clientY), ((event.pointerType === "touch" ? REACH.touch : REACH.mouse) * renderer.dpr) / renderer.scale];
+const aim = (event) => [event.clientX, event.clientY, event.pointerType === "touch" ? REACH.touch : REACH.mouse];
 addEventListener("click", (event) => {
   const { play } = scenes[current];
   if (!renderer || !play || closing || drag.travelled > 6 || !onScene(event.target)) return;
-  const result = play.press(...aim(event));
+  const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note("Percy purrs", "#ffb072", event.clientX, event.clientY);
   if (result?.picked) {
     add(result, event.clientX, event.clientY);
@@ -259,7 +259,8 @@ addEventListener("pointermove", (event) => {
   const { play } = scenes[current];
   if (!renderer || !play || event.pointerType === "touch" || event.timeStamp - looked < 60) return;
   looked = event.timeStamp;
-  root.classList.toggle("can-pick", onScene(event.target) && Boolean(play.find(...aim(event))));
+  if (!onScene(event.target)) root.classList.remove("can-pick");
+  else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
 }, { passive: true });
 // Small screens keep only the essentials out; the rest moves into a sheet.
 function arrange() {

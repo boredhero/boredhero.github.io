@@ -1,4 +1,5 @@
 // Draws a scene at one sample per character, then draws the characters.
+import { Cards } from "./cards.js";
 import { VERTEX, TEXT, GLYPHS, sceneShader } from "./shaders.js";
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
@@ -24,13 +25,15 @@ export class Renderer {
     this.sizeKey = "";
     this.text = this.program(TEXT);
     this.mix = 1;
-    gl.bindVertexArray(gl.createVertexArray());
+    this.vao = gl.createVertexArray();
+    gl.bindVertexArray(this.vao);
+    this.cards = new Map();
   }
 
-  program(fragment) {
+  program(fragment, vertex = VERTEX) {
     const gl = this.gl;
     const p = gl.createProgram();
-    const shaders = [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
+    const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
       const shader = gl.createShader(type);
       gl.shaderSource(shader, source);
       gl.compileShader(shader);
@@ -150,6 +153,7 @@ export class Renderer {
   show(scene, instant) {
     this.fresh = true; // no earlier frame of this scene to ease from
     this.sceneProgram(scene); // compile before committing to the switch
+    this.cardsOf(scene);
     if (this.scene && !instant) {
       [this.textures.now, this.textures.before] = [this.textures.before, this.textures.now];
       this.from = this.palette;
@@ -160,23 +164,19 @@ export class Renderer {
     if (instant || !this.from) this.from = this.palette;
   }
 
-  // A scene can pass extra uniforms and one table of floats, read with texelFetch.
-  sceneInputs(program, view, level) {
-    const gl = this.gl;
-    const table = this.scene.table?.(view, level);
-    for (const [name, value] of Object.entries(this.scene.uniforms?.(view) || {})) {
-      gl[`uniform${value.length}f`](program.at[name], ...value);
-    }
-    if (!table) return;
-    gl.activeTexture(gl.TEXTURE3);
-    if (!this.textures.table) {
-      this.textures.table = this.texture();
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, table.width, table.height);
-    }
-    gl.bindTexture(gl.TEXTURE_2D, this.textures.table);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, table.width, table.height, gl.RGBA, gl.FLOAT, table.array);
-    gl.uniform1i(program.at.uTable, 3);
-    gl.uniform1i(program.at.uCount, table.count);
+  setUniforms({ at }, values) {
+    for (const [name, value] of Object.entries(values)) if (at[name]) this.gl[`uniform${value.length}f`](at[name], ...value);
+  }
+  cardsOf(scene) {
+    if (!scene.cards) return undefined;
+    if (!this.cards.has(scene.id)) this.cards.set(scene.id, new Cards(this, scene));
+    return this.cards.get(scene.id);
+  }
+  // Card parts near a point on the page, nearest first. With done, answers later without stalling.
+  under(x, y, reach, done) {
+    const cards = this.cardsOf(this.scene), at = [x * this.dpr, this.canvas.height - y * this.dpr, reach * this.dpr];
+    if (!cards) return [];
+    return done ? cards.ask(...at, done) : cards.under(...at);
   }
 
   draw(state, level) {
@@ -185,6 +185,10 @@ export class Renderer {
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
     const { now, before, past, atlas } = this.textures;
+    const view = this.scene.camera?.(state);
+    const cards = this.cardsOf(this.scene);
+    const extra = this.scene.uniforms?.(state, view) || {};
+    cards?.draw(state, view, extra);
     gl.useProgram(scene.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, now.fb);
     gl.viewport(0, 0, this.cols, this.rows);
@@ -195,7 +199,6 @@ export class Renderer {
     gl.uniform1f(scene.at.uScroll, state.scroll);
     gl.uniform2f(scene.at.uPointer, ...state.pointer);
     gl.uniform1f(scene.at.uPointerOn, state.pointerOn);
-    const view = this.scene.camera?.(state);
     if (view) {
       gl.uniform3f(scene.at.uEye, ...view.eye);
       gl.uniform3f(scene.at.uTarget, ...view.target);
@@ -210,7 +213,8 @@ export class Renderer {
     gl.uniform1i(scene.at.uPastDye, 7);
     gl.uniform1f(scene.at.uKeep, this.fresh || !state.step ? 0 : Math.exp(-state.step * 13));
     this.fresh = false;
-    this.sceneInputs(scene, state, level);
+    this.setUniforms(scene, extra);
+    cards?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const text = this.text;

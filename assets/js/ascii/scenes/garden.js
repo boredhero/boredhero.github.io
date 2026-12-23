@@ -1,15 +1,9 @@
 // A kitchen garden at night. Scrolling walks the path between the beds and through
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
-import field from "../garden/draw/field.js";
-import fruiting from "../garden/draw/fruiting.js";
-import kit from "../garden/draw/kit.js";
-import percy from "../garden/draw/percy.js";
-import * as cat from "../garden/percy.js";
-import leafy from "../garden/draw/leafy.js";
+import { CARDS_IN_SCENE } from "../cards.js";
+import art from "../garden/draw/cards.js";
 import { BED, BEDS, FENCE, GLASS, WALK } from "../garden/plan.js";
-import { COLUMNS, FOCAL, MOST, camera, find, pack, press, seasons, startRoam, stubCount, walk } from "../garden/play.js";
-
-const LIMIT = { light: 40, medium: 76, full: 110 };
+import { FOCAL, camera, cards, choose, press, startRoam, uniforms, walk } from "../garden/play.js";
 
 export default {
   id: "garden",
@@ -17,54 +11,24 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  uniforms: () => ({ uSeason: seasons(), uStubs: [stubCount()], ...cat.uniforms() }),
-  table: (state, level) => pack(state, LIMIT[level.name]),
-  play: { find, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
+  uniforms,
+  cards: { ...cards, art: art(cards) },
+  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
-const int BEDS = ${BEDS.length}, COLUMNS = ${COLUMNS};
+const int BEDS = ${BEDS.length};
 const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
 const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
 const float GLASS_FROM = ${GLASS.from.toFixed(1)}, GLASS_TO = ${GLASS.to.toFixed(1)}, GLASS_HALF = ${GLASS.half.toFixed(1)};
-const int STUB_ROW = ${MOST};
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
-uniform float uStubs, uPercySize;
-uniform vec4 uPercy; // across, depth, height off the ground, pose
-uniform vec4 uPercyState;
 const float EAVES = 2.35, RIDGE = 4.0;
-uniform highp sampler2D uTable;
-uniform int uCount;
 uniform vec4 uSeason; // spring, summer, autumn, winter
-vec3 eye; float turn; // turn: the way the view faces, for leaves
+vec3 eye;
 
 vec3 WARM = vec3(1.0, 0.80, 0.58);
 void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
 
-${kit}
-${fruiting}
-${leafy}
-${field}
-Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
-  Ink ink = Ink(vec4(0), rgb, -2.0);
-  float row = seed * 37.0;
-  if (!fruitingPlant(q, kind, h, row, pad, rgb, dry, ink) && !leafyPlant(q, kind, h, row, pad, rgb, dry, ink)) fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
-  return ink;
-}
-// d is relative to the fruit's centre, r its size, both in metres.
-bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, float pad, inout Ink ink) {
-  r = max(r, pad * 1.1);
-  vec2 k = d / r;
-  if (abs(k.x) > 3.2 || abs(k.y) > 3.6) return false;
-  vec3 rgb = mix(rawRgb, ripeRgb, smoothstep(0.55, 0.97, ripe)), green = vec3(0.6, 0.76, 0.48);
-  float inside = 9.0, lum = 0.0, skin = SKIN, thin = pad / r, shine = smoothstep(1.3, 0.1, length(k - vec2(-0.35, 0.4)));
-  if (kind == 9 || kind == 15) skin = PETAL;
-  else if (kind == 4) skin = BERRY;
-  else if (kind == 5 || kind == 11) skin = SEED;
-  if (!fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin) && !leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin)) fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL, ink);
-}
-
-${percy}
+${CARDS_IN_SCENE}
 
 // ---- The garden itself ----
 bool box(vec3 rd, vec3 c, vec3 h, inout float best, out vec3 n) {
@@ -193,13 +157,12 @@ vec4 scene(vec2 p) {
   vec3 rd = r * p.x + up * p.y + f * FOCAL + vec3(1e-5);
   float reach = length(rd);
   rd /= reach;
-  turn = atan(r.z, r.x);
   float cell = 0.5 * cellHeight() / FOCAL;
   float sky = 0.95 + 0.3 * uSky.y + 0.12 * uSky.z + 0.1 * uSky.x;
   float best = 1e4, haze = 0.0, lamp = 0.0;
   vec4 c = vec4(0);
   vec3 n;
-  bool own = false, grew = false, furry = false;
+  bool own = false, carded = false;
 
   if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
@@ -296,81 +259,9 @@ vec4 scene(vec2 p) {
     paint(mix(vec3(0.88, 0.78, 0.84), vec3(0.94, 0.94, 1.0), uSeason.w * step(tip - 0.09, q.y)), 0.85);
   }
 
-  // Beds too far off for real plants: a row of foliage in the crop's own colours
-  for (int i = 0; i < int(uStubs); i++) {
-    vec4 at = texelFetch(uTable, ivec2(0, STUB_ROW + i), 0); // x, z, half length, height
-    vec3 half_ = vec3(BED_HALF.x - 0.08, at.w * 0.5, at.z), mid = vec3(at.x, BED_HALF.y * 2.0 + half_.y, at.y);
-    float t = best;
-    if (!box(rd, mid, half_, t, n)) continue;
-    vec3 q = eye + rd * t;
-    float run = q.x * 1.9 + q.z * 2.3, y = (q.y - BED_HALF.y * 2.0) / at.w;
-    float clump = noise(vec2(run * 1.7, float(i))), shape = 0.5 + 0.34 * clump + 0.16 * noise(vec2(run * 7.0, 3.0));
-    if (n.y < 0.5 && y > shape) { // over the shoulder of the row: try the plane down its middle
-      bool lengthwise = abs(rd.x) > abs(rd.z);
-      t = lengthwise ? (at.x - eye.x) / rd.x : (at.y - eye.z) / rd.z;
-      q = eye + rd * t;
-      if (t < 0.0 || t > best || abs(q.x - at.x) > half_.x || abs(q.z - at.y) > half_.z) continue;
-      run = q.x * 1.9 + q.z * 2.3 + 5.0; y = (q.y - BED_HALF.y * 2.0) / at.w;
-      if (y < 0.0 || y > 0.5 + 0.34 * noise(vec2(run * 1.7, float(i))) + 0.16 * noise(vec2(run * 7.0, 3.0))) continue;
-    } else if (n.y > 0.5) continue;
-    vec4 leaf_ = texelFetch(uTable, ivec2(1, STUB_ROW + i), 0), crop_ = texelFetch(uTable, ivec2(2, STUB_ROW + i), 0), alt = texelFetch(uTable, ivec2(3, STUB_ROW + i), 0);
-    float tuft = noise(vec2(run * 9.0, q.y * 11.0)), snow = indoors(q) ? 0.0 : uSeason.w;
-    best = t; own = false; grew = true;
-    c = vec4(0.2 + 0.5 * tuft * (0.45 + 0.75 * y) + 0.12 * clump, hash(floor(vec2(run * 12.0, q.y * 9.0))) > 0.45 ? LEAFY : STROKE, 0.0, 0.5 + 0.9 * (tuft - 0.5));
-    paint(mix(mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), leaf_.w * 0.8), vec3(0.9, 0.92, 1.0), snow * step(0.62, tuft)), 0.92);
-    vec2 g = floor(vec2(run * 3.4, q.y * 5.5));
-    bool low = alt.w > 5.5 && alt.w < 8.5 || alt.w == 4.0 || alt.w > 39.5 && alt.w < 42.5, high = alt.w > 13.5 && !low; // roots and squash sit low, flowers high
-    float want = (low ? step(y, 0.3) : high ? step(0.42, y) : 1.0) * crop_.w;
-    if (hash(g + float(i)) < 0.34 * want && length(fract(vec2(run * 3.4, q.y * 5.5)) - 0.5) < 0.36) {
-      c = vec4(0.62 + 0.3 * tuft, high ? PETAL : SKIN, 0.1, 0.0);
-      paint(mix(crop_.rgb, alt.rgb, step(0.5, hash(g + 7.0))), 0.95);
-    }
-  }
-
-  // Plants, nearest first, so the first one hit is the one you see
-  vec2 fwd = normalize(f.xz);
-  float along = dot(rd.xz, fwd);
-  if (along > 0.05) {
-    float a = dot(rd.xz, r.xz) / along, b = rd.y / along;
-    if (uPercy.y > 0.0 && uPercy.y < best * along) {
-      vec2 q = vec2(a * uPercy.y - uPercy.x, eye.y + b * uPercy.y - uPercy.z) / uPercySize;
-      if (abs(q.x) < 0.56 && q.y > -0.02 && q.y < 0.72) {
-        Cat cat = percy(q, int(uPercy.w + 0.5), uPercyState, cell * uPercy.y / uPercySize);
-        if (cat.on) { best = uPercy.y / along; c = vec4(cat.lum, cat.mat, 0.06, cat.angle); paint(cat.rgb, 1.0); own = false; furry = true; }
-      }
-    }
-    float limit = best * along;
-    for (int i = 0; i < uCount; i++) {
-      vec4 at = texelFetch(uTable, ivec2(0, i), 0); // across, depth, height, half width
-      if (at.y > limit) break;
-      vec2 q = vec2(a * at.y - at.x, eye.y + b * at.y - BED_HALF.y * 2.0);
-      if (abs(q.x) > at.w * 1.15 || q.y < -0.04 || q.y > at.z + 0.42) continue;
-      vec4 it = texelFetch(uTable, ivec2(1, i), 0), how = texelFetch(uTable, ivec2(2, i), 0);
-      vec4 tone = texelFetch(uTable, ivec2(3, i), 0), ripe = texelFetch(uTable, ivec2(4, i), 0);
-      float pad = cell * at.y, h = max(at.z, 0.05), tall = q.y / h;
-      float gust = noise(vec2(uTime * 0.45 + at.x * 0.4, it.y * 9.0)) - 0.5;
-      q.x -= (gust * 0.034 + how.x * 0.75) * tall * tall * min(h, 1.2);
-      float grow = max(how.y, 0.05);
-      vec3 rgb = mix(tone.rgb, vec3(0.86, 0.72, 0.5), how.w * 0.8);
-      Ink ink = plant(q / grow, int(it.x + 0.5), h / grow, it.y, pad / grow, rgb, how.w);
-      for (int j = 0; j < 6; j++) {
-        if (float(j) >= it.w) break;
-        vec4 fr = texelFetch(uTable, ivec2(5 + j, i), 0);
-        if (fr.z <= pad * 0.5) continue; // too far away to make out
-        if (produce(q - fr.xy, fr.z, int(tone.w + 0.5), fr.w, ripe.rgb, ripe.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink) && ink.c.y >= PETAL && ink.c.y <= SEED) break;
-      }
-      if (ink.c.y < 0.5) continue;
-      best = at.y / along;
-      c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true; furry = false;
-      vec3 w = eye + rd * best;
-      if (!indoors(w) && uSeason.w > 0.5 && (c.y == STROKE || c.y >= LEAFY)) { // frost, fading in and out so it does not flicker
-        float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);
-        dye.rgb = mix(dye.rgb, vec3(0.9, 0.92, 1.0), frost * 0.85);
-        c.x += 0.16 * frost;
-      }
-      break;
-    }
-  }
+  // Plants and Percy, already drawn and sorted by the card pass
+  float card = cardAt(rd, f);
+  if (card < best) { best = card; c = cardInk(); paint(cardColor(), 0.95); own = false; carded = true; }
 
   bool ground = false;
   if (c.y < 0.5) {
@@ -406,7 +297,7 @@ vec4 scene(vec2 p) {
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
     float lit = glow(q), fog = exp(-max(best - 7.0, 0.0) * 0.034);
-    c.x *= (furry ? 0.9 * sky + 0.12 * lit : grew && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
+    c.x *= (c.y == FUR ? 0.9 * sky + 0.12 * lit : carded && c.y >= PETAL && c.y <= SEED ? 0.82 * sky + 0.3 * lit : 0.86 * sky + 0.8 * lit) * mix(0.55, 1.0, fog);
     c.z = clamp(c.z + lit * (ground ? 0.34 : 0.22), 0.0, 0.7);
     dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - lit));
   }

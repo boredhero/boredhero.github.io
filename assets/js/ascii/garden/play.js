@@ -1,13 +1,11 @@
-// Garden state: which plants are in view, what is ripe, and what a click does.
+// Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
 import * as percy from "./percy.js";
-import { BED, BEDS, DOOR, FENCE, GLASS, PATCHES, WALK } from "./plan.js";
+import { BED, BEDS, DOOR, FENCE, GLASS, PLANTS, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
-export const COLUMNS = 11; // texels per plant, see pack()
-export const MOST = 110; // plants drawn in full
-const STUBS = 64; // patches further off, drawn as rows of foliage
-const CLOSE = 13; // metres
+const COLUMNS = 13; // texels per plant, see fill()
+const CAT = PLANTS.length; // Percy's card number
 const REGROW = 240; // seconds from picked to ripe again
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
 const NOTHING = { size: 0, ripe: 0, dry: 0 };
@@ -16,11 +14,8 @@ const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 25
 const colors = new Map();
 const color = (hex) => colors.get(hex) || colors.set(hex, rgb(hex)).get(hex);
 const seconds = () => performance.now() / 1000;
-const table = new Float32Array((MOST + STUBS) * COLUMNS * 4);
-let stubs = 0;
-export const stubCount = () => stubs;
-let visible = [];
-let view;
+const table = new Float32Array(PLANTS.length * COLUMNS * 4);
+const dirty = new Set();
 
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
@@ -92,106 +87,65 @@ function ripeness(plant, slot, stage) {
   return stage.ripe * Math.min(1, since / REGROW);
 }
 
-// Fills the table the shader reads: plants in view, nearest first.
-export function pack(state, limit) {
+// One row per plant, read by draw/cards.js. It stays on the GPU, which works out growth,
+// shaking and ripening from the times stored here; only a click changes a row.
+function fill(plant, row) {
+  const { crop } = plant, stage = growth(plant), at = row * COLUMNS * 4;
+  table.set([plant.x, plant.z, crop.tall, crop.wide], at);
+  table.set([crop.shape, plant.seed, Math.min(6, plant.slots.length), plant.inside ? 1 : 0], at + 4);
+  table.set([...color(crop.leaf), crop.fruit], at + 8);
+  table.set([...color(plant.color), crop.unripe ? 1 : 0], at + 12);
+  for (let i = 0; i < 6; i++) {
+    const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];
+    table.set([x, y, z, r * plant.scale], at + 16 + i * 4);
+    table[at + 44 + i] = plant.picked[i] ?? -1e4;
+  }
+  table.set([plant.scale * stage.size, stage.dry, plant.shaken, stage.ripe], at + 40);
+}
+PLANTS.forEach(fill);
+
+// The plants in view, nearest first, and any rows a click has changed.
+function update(state) {
   const { eye, target } = camera(state);
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
-  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  const side = [fwd[1], -fwd[0]];
-  const facing = Math.atan2(side[1], side[0]);
+  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat], side = [fwd[1], -fwd[0]];
   const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
-  view = { eye, target };
-  percy.update({ eye, fwd, side }, state.step || 0);
-  visible = [];
-  // Nearest patches get real plants until the budget runs out; the rest become stubs.
-  const patches = PATCHES.map((patch) => {
-    const dx = patch.x - eye[0], dz = patch.z - eye[2];
-    return { patch, away: Math.hypot(dx, dz), depth: dx * fwd[0] + dz * fwd[1], across: Math.abs(dx * side[0] + dz * side[1]), stage: growth(patch) };
-  }).filter(({ depth, across, stage }) => stage.size > 0 && depth > -2.2 && across < Math.max(depth, 0) * half + 3.2)
-    .sort((p, q) => p.away - q.away);
-  const distant = [];
-  for (const item of patches) {
-    if (item.away > CLOSE || distant.length || visible.length + item.patch.plants.length > Math.min(limit, MOST)) { distant.push(item); continue; }
-    for (const plant of item.patch.plants) {
-      const dx = plant.x - eye[0], dz = plant.z - eye[2];
-      const depth = dx * fwd[0] + dz * fwd[1], across = dx * side[0] + dz * side[1];
-      if (depth > 0.95 && Math.abs(across) < depth * half + 1) visible.push({ plant, depth, across, stage: item.stage });
-    }
-  }
-  visible.sort((p, q) => p.depth - q.depth);
-  const now = seconds();
-  table.fill(0);
-  visible.forEach((item, row) => {
-    const { plant, depth, across, stage } = item, { crop } = plant;
-    const size = plant.scale * stage.size, at = row * COLUMNS * 4;
-    const age = now - plant.shaken;
-    const shake = age < 2.5 ? Math.exp(-age * 2.4) * Math.sin(age * 15) * 0.22 : 0;
-    table.set([across, depth, crop.tall * size, crop.wide * size], at);
-    table.set([crop.shape, plant.seed, facing, plant.slots.length], at + 4);
-    table.set([shake, size, BED.height, stage.dry], at + 8);
-    table.set([...color(crop.leaf), crop.fruit], at + 12);
-    table.set([...color(plant.color), crop.unripe ? 1 : 0], at + 16);
-    item.size = size;
-    item.fruit = plant.slots.slice(0, 6).map(([x, y, z, r], slot) => {
-      const ripe = ripeness(plant, slot, stage);
-      const c = Math.cos(facing), s = Math.sin(facing);
-      const u = x * c + z * s, toward = x * s - z * c; // turn the plant to face the view
-      const hidden = ripe <= 0.02 || (toward < -0.12 && crop.tall > 0.7);
-      const fruit = { u: u * size, v: y * size, r: hidden ? 0 : r * plant.scale * (0.35 + 0.65 * Math.min(1, ripe * 1.4)), ripe, slot };
-      table.set([fruit.u, fruit.v, fruit.r, ripe], at + 20 + slot * 4);
-      return fruit;
-    });
+  const near = [];
+  PLANTS.forEach((plant, id) => {
+    if (table[id * COLUMNS * 4 + 40] <= 0) return; // not growing at this time of year
+    const dx = plant.x - eye[0], dz = plant.z - eye[2], depth = dx * fwd[0] + dz * fwd[1];
+    if (depth > -0.6 && Math.abs(dx * side[0] + dz * side[1]) < Math.max(depth, 0) * half + 1.4) near.push([dx * dx + dz * dz, id]);
   });
-  stubs = Math.min(distant.length, STUBS);
-  distant.slice(0, STUBS).forEach(({ patch, stage }, i) => {
-    const { crop } = patch, at = (MOST + i) * COLUMNS * 4;
-    table.set([patch.x, patch.z, patch.half, crop.tall * stage.size * 1.2], at);
-    table.set([...color(crop.leaf), stage.dry], at + 4);
-    table.set([...color(crop.color || crop.colors[0]), stage.ripe], at + 8);
-    table.set([...color(crop.color || crop.colors[1]), crop.shape], at + 12);
-  });
-  return { array: table, width: COLUMNS, height: MOST + STUBS, count: visible.length };
+  if (percy.visible()) near.push([percy.distance(eye) ** 2, CAT]);
+  near.sort((a, b) => a[0] - b[0]);
+  const changed = [...dirty];
+  dirty.clear();
+  return { ids: near.map(([, id]) => id), dirty: changed };
+}
+export const cards = { data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
+
+// Percy moves before anything is drawn, so every pass agrees on where he is.
+export function uniforms(state, { eye, target }) {
+  const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
+  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
+  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0);
+  return { uSeason: seasons(), ...percy.uniforms() };
 }
 
-// Finds what is under a point given in scene units. reach is a forgiving radius in the same units.
-export function find([px, py], reach) {
-  if (!view) return undefined;
-  const { eye, target } = view;
-  let f = target.map((v, i) => v - eye[i]);
-  const len = Math.hypot(...f);
-  f = f.map((v) => v / len);
-  const flat = Math.hypot(f[0], f[2]), r = [f[2] / flat, 0, -f[0] / flat];
-  const up = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
-  const rd = f.map((v, i) => r[i] * px + up[i] * py + v * FOCAL);
-  const k = (rd[0] * f[0] + rd[2] * f[2]) / flat;
-  if (k < 0.05) return undefined;
-  const a = (rd[0] * r[0] + rd[2] * r[2]) / k, b = rd[1] / k;
-  const cat = percy.hit(a, b, eye[1], reach / FOCAL);
-  let body;
-  for (const item of visible) {
-    if (cat !== undefined && item.depth > cat) return { percy: true };
-    const u = a * item.depth - item.across, v = eye[1] + b * item.depth - BED.height;
-    const slack = (reach * item.depth) / FOCAL;
-    let best;
-    for (const fruit of item.fruit) {
-      const d = Math.hypot(u - fruit.u, v - fruit.v);
-      if (fruit.r > 0 && fruit.ripe >= 0.97 && d < fruit.r * 1.5 + slack && (!best || d < best.d)) best = { d, slot: fruit.slot };
-    }
-    if (best) return { plant: item.plant, slot: best.slot };
-    const { crop } = item.plant;
-    if (!body && Math.abs(u) < crop.wide * item.size * 0.6 && v > -0.05 && v < crop.tall * item.size) body = { plant: item.plant };
-  }
-  return cat !== undefined && !body ? { percy: true } : body;
-}
+const ripe = ({ id, part }) => part > 0 && ripeness(PLANTS[id], part - 1, growth(PLANTS[id])) >= 0.97;
+// found: what the pointer is over, nearest first. Ripe produce wins, then Percy, then a plant.
+export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || found.find((f) => f.id === CAT) || found[0];
 
 // Shakes the plant, and picks the produce if it was ripe. Returns the crop picked, if any.
-export function press(point, reach) {
-  const hit = find(point, reach);
+export function press(found) {
+  const hit = choose(found);
   if (!hit) return undefined;
-  if (hit.percy) { percy.pet(); return { petted: true }; }
-  hit.plant.shaken = seconds();
-  if (hit.slot === undefined) return { shaken: true };
-  hit.plant.picked[hit.slot] = seconds();
-  return { shaken: true, picked: hit.plant.name, crop: hit.plant.crop, color: hit.plant.color };
+  if (hit.id === CAT) { percy.pet(); return { petted: true }; }
+  const plant = PLANTS[hit.id], pick = ripe(hit);
+  plant.shaken = seconds();
+  if (pick) plant.picked[hit.part - 1] = seconds();
+  fill(plant, hit.id);
+  dirty.add(hit.id);
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color } : { shaken: true };
 }

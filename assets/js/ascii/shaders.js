@@ -6,7 +6,7 @@ void main() {
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
-const NOISE = `
+export const NOISE = `
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -23,6 +23,12 @@ float noise(vec2 p) {
 // A scene returns vec4(brightness, material, accent amount, stroke angle / PI).
 export const SOLID = 1, STROKE = 2, WATER = 3, LIGHT = 4, SPARK = 5;
 
+export const MATERIALS = `
+const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
+// Textures, each with its own characters. See GLYPHS.
+const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
+  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0;`;
+
 export const sceneShader = (body) => `#version 300 es
 precision highp float;
 uniform vec2 uCell, uCenter, uPointer;
@@ -35,10 +41,7 @@ uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
 layout(location = 0) out vec4 outCell;
 layout(location = 1) out vec4 outDye;
 vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
-const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
-// Textures, each with its own characters. See GLYPHS.
-const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
-  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0;
+${MATERIALS}
 ${NOISE}
 float cellHeight() { return uCell.y / uScale; }
 ${body}

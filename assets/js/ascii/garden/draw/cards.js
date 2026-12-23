@@ -168,6 +168,8 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
     ink.rgb = mix(ink.rgb, vec3(0.9, 0.92, 1.0), frost * 0.85);
     ink.c.x += 0.16 * frost;
   }
+  // The leaves of beets, kale and zinnias are painted in dabs
+  if ((it.x == 6.0 || it.x == 13.0 || it.x == 15.0) && (ink.c.y == LEAFY || ink.c.y == VEIN)) ink.c.y = DAB;
   ink_ = ink.c;
   rgb = ink.rgb;
   return true;

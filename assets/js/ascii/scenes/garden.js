@@ -245,6 +245,44 @@ bool drifting(vec2 p, float best, inout vec4 c) {
   return false;
 }
 
+// Snow lies in soft drifts, blue in the hollows, with a glint here and there
+vec4 snowfield(vec2 at, float pad) {
+  float drift = 0.6 * noise(at * vec2(0.8, 1.1) + 3.0) + 0.3 * noise(at * 2.3) + 0.1 * noise(at * 9.0) * smoothstep(0.12, 0.04, pad);
+  vec2 g = floor(at * 7.0);
+  float s = hash(g + 17.0);
+  if (s > 0.955 && length(fract(at * 7.0) - 0.5) < max(0.12, pad * 4.0)) {
+    paint(vec3(1.0, 0.99, 0.94), 1.0);
+    return vec4(0.62 + 0.38 * sin(uTime * 0.8 + s * 900.0), SPARK, 0.0, 0.0);
+  }
+  paint(mix(vec3(0.58, 0.64, 0.94), vec3(0.97, 0.97, 1.0), smoothstep(0.25, 0.7, drift)), 0.95);
+  return vec4(0.4 + 0.42 * drift, SNOW, 0.0, 0.0);
+}
+// Where Percy has been: a line of paw prints
+bool pawprint(vec2 at, float pad) {
+  float run = at.y / 0.3, n = floor(run), side = mod(n, 2.0) * 2.0 - 1.0;
+  vec2 d = vec2(abs(at.x) - 3.82 - 0.16 * sin(at.y * 0.7) - side * 0.06, (fract(run) - 0.5) * 0.3);
+  if (pad > 0.05 || abs(d.x) > 0.1) return false;
+  if (length(d / vec2(0.038, 0.034)) < 1.0) return true;
+  vec2 toe = vec2(abs(abs(d.x) - 0.024) - 0.012, d.y - 0.055 + 0.5 * abs(d.x)); // four toes
+  return length(toe) < max(0.013, pad * 0.45);
+}
+// Earthworms, out in the spring soil. Each stretches and bunches up as it goes
+bool worm(vec2 at, float pad, float many, inout vec4 c) {
+  vec2 g = floor(at / 0.8);
+  float s = hash(g + 5.0);
+  if (s > many || pad > 0.05) return false;
+  float a = hash(g + 9.0) * 6.28318, t = uTime * 0.7 + s * 90.0;
+  vec2 d = at - (g + 0.5 + 0.36 * (vec2(hash(g + 1.0), hash(g + 2.0)) - 0.5)) * 0.8, way = vec2(cos(a), sin(a));
+  d = vec2(dot(d, way) - 0.05 * sin(t * 0.35), dot(d, vec2(-way.y, way.x)));
+  float len = 0.115 + 0.022 * sin(t), along = d.x / len;
+  if (abs(along) > 1.0) return false;
+  float off = abs(d.y - 0.022 * sin(along * 5.0 - t) * (0.6 + 0.4 * along)), thick = max(0.016 * sqrt(1.0 - 0.8 * along * along), pad * 0.6);
+  if (off > thick) return false;
+  float band = smoothstep(0.13, 0.08, abs(along - 0.42)), ring = 0.5 + 0.5 * cos(along * 38.0);
+  c = vec4(0.95 - 0.3 * off / thick - 0.12 * ring * smoothstep(0.012, 0.004, pad), SKIN, 0.0, 0.0);
+  paint(mix(vec3(0.98, 0.56, 0.58), vec3(1.0, 0.74, 0.66), band), 1.0);
+  return true;
+}
 vec4 scene(vec2 p) {
   eye = uEye;
   vec3 f = normalize(uTarget - eye), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
@@ -310,9 +348,11 @@ vec4 scene(vec2 p) {
     if (n.y > 0.5) {
       vec2 rim = BED_HALF.xz - abs(q.xz - b);
       bool edge = min(rim.x, rim.y) < 0.06;
-      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.3, 0.55, noise(q.xz * 3.0));
+      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
       c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
-      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.9, 0.9, 1.0), edge ? snow * 0.8 : cover), 0.9);
+      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
+      if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
+      if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
     } else {
       float along = abs(n.x) > 0.5 ? q.z : q.x, board = fract(q.y / 0.15);
       float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
@@ -374,11 +414,20 @@ vec4 scene(vec2 p) {
         float pad = cell * t * 7.0 / max(-rd.y, 0.1);
         bool gap = pad < 0.8 && (j.x > 0.45 || j.y > 0.38);
         c = vec4(gap ? 0.08 : 0.32 + 0.3 * hash(floor(k)), BRICK, 0.0, 0.0);
-        paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.88, 0.88, 1.0), snow * 0.55 * step(0.35, noise(q.xz * 2.0))), 0.9);
+        float dust = snow * smoothstep(0.5, 0.95, abs(q.x) + 0.45 * noise(q.xz * 2.2) - 0.1); // swept, but it gathers at the sides
+        paint(mix(mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0)), vec3(0.93, 0.94, 1.0), gap ? snow : 0.85 * dust), 0.9);
+        if (gap) c = vec4(mix(0.08, 0.5 + 0.2 * noise(q.xz * 8.0), snow), snow > 0.5 ? SNOW : BRICK, 0.0, 0.0); // and in the joints
+        else c.x = mix(c.x, 0.7, 0.6 * dust);
+        if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
       } else {
         float blade = noise(q.xz * vec2(9.0, 5.0));
-        c = vec4(mix(0.2 + 0.4 * blade, 0.3 + 0.34 * blade, snow), snow > 0.5 && blade < 0.6 ? SNOW : STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
+        float pad = cell * t / max(-rd.y, 0.1);
+        c = vec4(0.2 + 0.4 * blade, STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
         paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)), 0.88);
+        if (snow > 0.5) {
+          if (pawprint(q.xz, pad)) { c = vec4(0.34, SNOW, 0.0, 0.0); paint(vec3(0.42, 0.46, 0.8), 0.95); }
+          else c = snowfield(q.xz, pad);
+        }
         vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
         float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
         bool here = abs(d.x) < max(0.045, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));

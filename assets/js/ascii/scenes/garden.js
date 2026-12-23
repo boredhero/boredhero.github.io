@@ -5,7 +5,7 @@ import art from "../garden/draw/cards.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, Light } from "../garden/light.js";
-import { FOCAL, camera, cards, choose, press, sizes, startRoam, uniforms, walk } from "../garden/play.js";
+import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, uniforms, walk } from "../garden/play.js";
 
 export default {
   id: "garden",
@@ -16,7 +16,7 @@ export default {
   uniforms: (state, view) => ({ ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
   light: (renderer) => new Light(renderer, sizes()),
-  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk },
+  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};
@@ -98,6 +98,29 @@ ${HEAVENS}
 vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
   return spring * uSeason.x + summer * uSeason.y + autumn * uSeason.z + winter * uSeason.w;
 }
+// Heaped clouds with flat bases, drifting round the sky. Returns how solid one is here, and how sunlit.
+vec2 heaped(float az, float el) {
+  vec3 best = vec3(0); // solid, sunlit, nearness to the front
+  float ragged = noise(vec2(az * 26.0 - uTime * 0.02, el * 34.0)) - 0.5;
+  for (int layer = 0; layer < 2; layer++) {
+    float f = float(layer), many = 11.0 + 4.0 * f, at = (az / 6.28318 + 1.0) * many - uTime * (0.007 - 0.002 * f), g = floor(at);
+    for (int j = -1; j <= 1; j++) {
+      vec2 id = vec2(mod(g + float(j), many), f * 7.0 + 3.0);
+      if (hash(id) < 0.18) continue;
+      float size = 0.036 + 0.03 * hash(id + 11.0) - 0.008 * f, base = 0.19 + 0.13 * f + 0.07 * hash(id + 23.0);
+      vec2 q = vec2((at - g - float(j) - 0.5 - 0.4 * (hash(id + 31.0) - 0.5)) * 6.28318 / many, el - base);
+      if (q.y < -0.01 || q.y > size * 3.4 || abs(q.x) > size * 4.0) continue;
+      for (int k = 0; k < 6; k++) {
+        float u = float(k) - 2.5, r = size * (1.25 - 0.11 * u * u) * (0.75 + 0.55 * hash(id + 41.0 + float(k)));
+        vec2 d = (q - vec2(u * size * 0.95, r * 0.55 + size * 0.75 * max(0.0, 1.0 - 0.3 * u * u) * hash(id + 53.0 + float(k)))) / r;
+        float in_ = 1.0 - length(d) + ragged * 0.35;
+        if (in_ < best.z) continue;
+        best = vec3(smoothstep(0.0, 0.16, in_) * smoothstep(-0.006, 0.006, q.y), clamp(0.5 + 0.42 * d.y - 0.12 * d.x + 0.25 * min(q.y / size - 0.6, 0.6) + 0.3 * ragged, 0.0, 1.0), in_);
+      }
+    }
+  }
+  return best.xy;
+}
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
@@ -122,7 +145,9 @@ vec4 beyond(vec3 rd) {
   float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
   float puff = smoothstep(0.5, 0.85, drift), high = smoothstep(0.1, 0.6, el);
   vec4 c = vec4(0);
-  if (sunOrMoon(rd, puff, c)) return c;
+  float day = 1.0 - uSky.w;
+  vec2 heap = day > 0.05 ? heaped(az, el) : vec2(0);
+  if (heap.x * day < 0.4 && sunOrMoon(rd, day > 0.5 ? 0.0 : puff, c)) return c;
   float bright = dot(uSky.xyz, vec3(0.42, 0.76, 0.42)); // black at night, blue by day, warm at dawn and dusk
   vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
   float s = hash(g + 3.0);
@@ -139,10 +164,11 @@ vec4 beyond(vec3 rd) {
   vec3 air = uSky.y * mix(vec3(0.5, 0.76, 1.0), vec3(0.26, 0.54, 1.0), high)
     + uSky.z * mix(mix(vec3(1.0, 0.58, 0.4), vec3(0.8, 0.42, 0.62), smoothstep(0.08, 0.3, el)), vec3(0.34, 0.3, 0.68), high)
     + uSky.x * mix(mix(vec3(1.0, 0.76, 0.58), vec3(0.86, 0.62, 0.8), smoothstep(0.08, 0.3, el)), vec3(0.42, 0.5, 0.86), high);
-  vec3 cloud = uSky.y * vec3(0.96, 0.97, 1.0) + uSky.z * vec3(1.0, 0.7, 0.62) + uSky.x * vec3(1.0, 0.86, 0.82);
-  float day = 1.0 - uSky.w;
-  paint(mix(air, cloud, puff * 0.85) / max(day, 0.01), 0.95);
-  return vec4(bright * (0.86 - 0.16 * high + 0.5 * puff) + 0.05 * (drift - 0.5), WATER, 0.0, 0.0);
+  vec3 lit = uSky.y * vec3(1.0, 0.99, 0.96) + uSky.z * vec3(1.0, 0.72, 0.56) + uSky.x * vec3(1.0, 0.87, 0.78);
+  vec3 shade = uSky.y * vec3(0.55, 0.65, 0.86) + uSky.z * vec3(0.55, 0.33, 0.56) + uSky.x * vec3(0.62, 0.52, 0.74);
+  float wisp = 0.2 * puff * (1.0 - heap.x);
+  paint(mix(mix(air, lit, wisp), mix(shade, lit, heap.y), heap.x) / max(day, 0.01), 0.95);
+  return vec4(bright * mix(0.86 - 0.16 * high + 0.2 * wisp, 0.84 + 0.6 * heap.y, heap.x), WATER, 0.0, 0.0);
 }
 // Petals, fireflies, leaves or snow, drifting in layers.
 bool drifting(vec2 p, float best, inout vec4 c) {

@@ -13,6 +13,7 @@ const switchButton = document.querySelector("#scene-switch");
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
+const monthSelect = document.querySelector("#scene-month");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
 const countLabel = document.querySelector("#scene-count");
@@ -145,6 +146,8 @@ function label() {
   document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
   clearButton.hidden = !play;
+  monthSelect.hidden = !play?.setMonth;
+  if (monthRow) monthRow.hidden = monthSelect.hidden;
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) { if (root.classList.contains("bare")) setBare(false); root.classList.remove("can-pick"); }
@@ -183,6 +186,18 @@ switchButton.addEventListener("click", () => {
 });
 pauseButton.addEventListener("click", () => setPlaying(!playing));
 qualitySelect.addEventListener("change", () => { auto.reset(); if (!playing) paint(); });
+monthSelect.addEventListener("change", () => {
+  const scene = scenes[current];
+  if (!renderer || !scene.play?.setMonth) return;
+  scene.play.setMonth(monthSelect.value === "" ? null : Number(monthSelect.value) + 0.45); // mid-month
+  try {
+    renderer.relight(scene);
+    renderer.show(scene, !playing); // scrambles from one season into the next
+    auto.reset();
+    if (!playing) paint();
+  } catch (error) { fail(error); }
+  if (state.roam) monthSelect.blur(); // so the walking keys work again
+});
 reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
 document.addEventListener("visibilitychange", run);
 
@@ -264,16 +279,20 @@ addEventListener("pointermove", (event) => {
   else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
 }, { passive: true });
 // Small screens keep only the essentials out; the rest moves into a sheet.
+let monthRow;
 function arrange() {
   if (sheet.matches(":popover-open")) sheet.hidePopover();
   moreButton.hidden = !compact.matches;
   if (compact.matches) {
     const row = document.createElement("label");
     row.append("Quality", qualitySelect);
-    sheet.replaceChildren(nameLabel, switchButton, row);
+    monthRow = document.createElement("label");
+    monthRow.append("Month", monthSelect);
+    sheet.replaceChildren(nameLabel, switchButton, monthRow, row);
   } else {
     controls.prepend(nameLabel, switchButton);
-    moreButton.before(qualitySelect);
+    monthRow = undefined;
+    moreButton.before(monthSelect, qualitySelect);
     sheet.replaceChildren();
   }
 }

@@ -178,6 +178,11 @@ export class Renderer {
     if (scene.light && !this.lights.has(scene.id)) this.lights.set(scene.id, scene.light(this));
     return this.lights.get(scene.id);
   }
+  relight(scene) { // after its shapes have changed
+    this.lights.get(scene.id)?.drop();
+    this.lights.delete(scene.id);
+    this.lightOf(scene);
+  }
   // Card parts near a point on the page, nearest first. With done, answers later without stalling.
   under(x, y, reach, done) {
     const cards = this.cardsOf(this.scene), at = [x * this.dpr, this.canvas.height - y * this.dpr, reach * this.dpr];

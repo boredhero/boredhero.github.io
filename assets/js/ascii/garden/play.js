@@ -19,7 +19,9 @@ const dirty = new Set();
 
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
+let chosen = null; // a month picked from the calendar, or null for today
 export function month() {
+  if (chosen !== null) return chosen;
   if (pinned !== null) return Number(pinned) % 12;
   const now = new Date();
   return now.getMonth() + (now.getDate() - 1) / 31;
@@ -104,6 +106,10 @@ function fill(plant, row) {
   table.set([plant.scale * stage.size, stage.dry, plant.shaken, stage.ripe], at + 40);
 }
 PLANTS.forEach(fill);
+export function setMonth(value) {
+  chosen = value;
+  PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
+}
 export const sizes = () => PLANTS.map((_, i) => table[i * COLUMNS * 4 + 40]);
 
 // The plants in view, nearest first, and any rows a click has changed.

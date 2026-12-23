@@ -208,6 +208,7 @@ export class Light {
     gl.bindTexture(gl.TEXTURE_3D, texture);
     if (place) gl.uniform1i(place, unit);
   }
+  drop() { for (const t of [this.leaves, this.light]) this.gl.deleteTexture(t); }
   bind({ at }) {
     this.use(at.uLeaves, 11, this.leaves);
     this.use(at.uLight, 12, this.light);

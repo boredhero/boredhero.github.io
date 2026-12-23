@@ -27,7 +27,8 @@ export const MATERIALS = `
 const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
 // Textures, each with its own characters. See GLYPHS.
 const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
-  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0;`;
+  SKIN = 12.0, SEED = 13.0, SNOW = 14.0, ROOF = 15.0, LEAFY = 16.0, VEIN = 17.0, FUR = 18.0,
+  DAB = 19.0; // brush strokes, for the few plants whose leaves are painted`;
 
 export const sceneShader = (body) => `#version 300 es
 precision highp float;
@@ -109,6 +110,7 @@ vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
   vec3 own = mix(mix(lo, hi, c.r), dye.rgb * (0.4 + 0.6 * c.r), dye.a);
   return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
+bool dabbed(int mat) { return mat == 19; } // painted, not lettered
 void main() {
   vec2 f = gl_FragCoord.xy;
   vec2 grid = vec2(textureSize(uNow, 0));
@@ -130,7 +132,10 @@ void main() {
   { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : 0.26); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
-  if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
+  bool painted = uRich && dabbed(mat);
+  if (!uRich && dabbed(mat)) mat = 17; // the light level has letters only
+  if (painted) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.3; } // a wash of colour under the dabs
+  else if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
     int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat - 1;
     float jitter = (hash(vec2(i)) - 0.5) * 0.12 * step(0.06, c.r);
     float g = floor(clamp(c.r + jitter, 0.0, 0.999) * STEPS);
@@ -142,15 +147,34 @@ void main() {
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
-    vec4 behind = vec4(0);
+    vec4 behind = vec4(0), dab = vec4(0); // the topmost dab of paint here
+    float over = -1.0;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       ivec2 n = i + ivec2(x, y);
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
       vec4 s = cellAt(n);
       int by = int(s.g * 32.0 + 0.5);
       if (mat != 3 && by == 3 || mat == 5 && by == 14) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * (by == 3 ? 0.5 : 0.42 + 0.26 * uSun), air.a); } // sky, or snow behind a flake
-      if (int(s.g * 32.0 + 0.5) != 2 || s.r < 0.05) continue;
       vec2 z = vec2(n);
+      if (dabbed(by) && s.r > 0.05) { // broken colour, as the Impressionists laid it: no two dabs quite alike
+        float h1 = hash(z + 3.0), h2 = hash(z + 11.0), h3 = hash(z + 23.0);
+        if (h3 < over) continue;
+        float a = (s.a + (h1 - 0.5) * 0.3) * 3.14159, reach = uCell.y * (0.5 + 0.34 * h2);
+        vec2 way = vec2(cos(a), sin(a)), w = f - (z + 0.5 + (vec2(h2, h1) - 0.5) * 0.8) * uCell;
+        float t = dot(w, way) / reach;
+        if (abs(t) > 1.0) continue;
+        float off = abs(dot(w, vec2(-way.y, way.x)) - uCell.y * 0.12 * sin(t * 2.8 + h1 * 6.3)), half_ = uCell.y * (0.13 + 0.07 * h2) * sqrt(1.0 - t * t);
+        float ink = smoothstep(half_ + 0.5 * uPx, half_ - 0.5 * uPx, off);
+        if (ink < 0.05) continue;
+        vec4 own = dyeAt(n);
+        vec3 leaning = mix(vec3(0.8, 0.94, 1.3), vec3(1.24, 1.08, 0.7), smoothstep(0.15, 0.85, h1 * 0.7 + 0.45 * s.r)); // cool in shade, warm in light
+        if (h2 > 0.93) leaning *= vec3(1.25, 0.8, 1.2); // now and then a stray violet
+        s.r = clamp(s.r * (0.8 + 0.42 * h3) + 0.05, 0.0, 1.0);
+        own.rgb *= leaning;
+        over = h3; dab = vec4(tint(s, uSolidLo, uSolidHi, own), ink);
+        continue;
+      }
+      if (by != 2 || s.r < 0.05) continue;
       vec2 mid = (z + 0.5 + vec2(hash(z) - 0.5, hash(z + 9.0) - 0.5) * 0.9) * uCell;
       float a = (s.a + (hash(z + 5.0) - 0.5) * 0.14) * 3.14159;
       vec2 dir = vec2(cos(a), sin(a)), w = f - mid;
@@ -159,6 +183,7 @@ void main() {
       float ink = smoothstep(0.95 * uPx, 0.25 * uPx, across) * smoothstep(reach, reach * 0.6, abs(along));
       if (ink > 0.01) color = max(color, ink * tint(s, uFlowLo, uFlowHi, dyeAt(n)));
     }
+    color = mix(color, max(color * 0.35, dab.rgb), dab.a);
     if (mat != 3 && behind.a > 0.0) color += behind.rgb / max(behind.a, 4.0) * (mat == 4 ? 0.3 : 1.0); // the sky shows through thin things
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);

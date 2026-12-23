@@ -349,7 +349,11 @@ vec4 scene(vec2 p) {
       best = at.y / along;
       c = ink.c; paint(ink.rgb, 0.92); own = false; grew = true;
       vec3 w = eye + rd * best;
-      if (!indoors(w) && uSeason.w > 0.5 && (c.y == STROKE || c.y >= LEAFY) && noise(vec2(q.x * 26.0, q.y * 26.0)) > 0.66) { paint(vec3(0.9, 0.92, 1.0), 0.9); c.x += 0.2; if (c.y >= LEAFY) c.y = SNOW; } // frost
+      if (!indoors(w) && uSeason.w > 0.5 && (c.y == STROKE || c.y >= LEAFY)) { // frost, fading in and out so it does not flicker
+        float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);
+        dye.rgb = mix(dye.rgb, vec3(0.9, 0.92, 1.0), frost * 0.85);
+        c.x += 0.16 * frost;
+      }
       break;
     }
   }

@@ -8,6 +8,7 @@ import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
+import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
@@ -408,6 +409,7 @@ ${MEADOW}
 const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
 ${SUNLIGHT}
+${MATERIAL_LIGHTING}
 void sunbeams(vec3 rd, float best, inout vec4 c) {
   float day = smoothstep(0.4, 0.9, uSky.y);
   if (day <= 0.0) return;
@@ -448,6 +450,8 @@ vec4 scene(vec2 p) {
   vec4 c = vec4(0);
   vec3 n;
   bool own = false, carded = false;
+  vec3 boardNormal = vec3(0, 1, 0);
+  float fruitY = 0.0;
 
   if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
@@ -496,6 +500,7 @@ vec4 scene(vec2 p) {
     if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
     vec3 q = eye + rd * best;
     own = false;
+    boardNormal = n;
     bool sheltered = indoors(q);
     float snow = sheltered ? 0.0 : uSeason.w;
     if (n.y > 0.5) {
@@ -577,7 +582,12 @@ vec4 scene(vec2 p) {
 
   // Plants and Percy, already drawn and sorted by the card pass
   float card = cardAt(rd, f);
-  if (card < best) { best = card; c = cardInk(); paint(cardColor(), 0.95); own = false; carded = true; }
+  if (card < best) {
+    best = card; c = cardInk(); own = false; carded = true;
+    vec4 color = cardColor();
+    paint(color.rgb, 0.95);
+    fruitY = color.a;
+  }
 
   bool ground = false;
   vec2 leaving = (mix(vec2(-FENCE_HALF, FENCE_FROM), vec2(FENCE_HALF, FENCE_TO), step(0.0, rd.xz)) - eye.xz) / rd.xz;
@@ -643,8 +653,10 @@ vec4 scene(vec2 p) {
     vec3 q = eye + rd * best;
     vec2 off = p - uPointer;
     vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
-    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c);
-    if (uDirectSun.w > 0.0) shadeSun(q, ground, carded, fence, c);
+    LampLight lamps;
+    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c, lamps);
+    float sun = uDirectSun.w > 0.0 ? shadeSun(q, ground, carded, fence, c) : 0.0;
+    shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge
       c.x = max(c.x, wood * 0.95 * uSky.w);
       paint(mix(dye.rgb, vec3(0.74, 0.76, 1.0), 0.75 * uSky.w), 0.85);

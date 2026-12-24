@@ -81,26 +81,83 @@ void frTomatoLeaf(vec2 q, vec2 at, vec2 dir, float len, float bend, float near, 
   ink.c = vec4(lum, close < 0.4 || line > 0.35 || stalk > 0.5 && s < 0.8 ? STROKE : LEAFY, 0.0, (way + turned) / 3.14159 + 2.0);
   ink.rgb = mix(rgb * mix(vec3(0.78, 0.92, 0.96), vec3(1.06, 1.03, 0.9), fold), vec3(0.88, 0.96, 0.66), 0.4 * max(line, stalk)) * (0.9 + 0.2 * r);
 }
-// Little cherry tomatoes strung along a drooping truss. They ripen from the top down, and each can be picked.
-int frPart; // the one drawn here, counted from 1 after the six big ones, or 0
-void frTruss(vec2 q, vec2 a, float side, float near, float pad, int first, inout Ink ink) {
-  vec2 d = q - a;
-  float t = -d.y / 0.4;
-  if (abs(d.x) > 0.16 || t < -0.06 || t > 1.06 || near < ink.front) return;
-  float mid = side * 0.05 * t * (1.6 - t), x = d.x - mid;
-  for (int j = 0; j < 7; j++) {
-    float f = float(j), k = (f + 0.6) / 7.0;
-    vec2 at = vec2((mod(f, 2.0) < 0.5 ? -1.0 : 1.0) * 0.027, -0.07 - 0.32 * k), e = vec2(x, d.y) - at;
-    float r = max(0.023 - 0.0011 * f, pad * 0.9);
-    if (length(e) > r) continue;
-    float ripe = ripeness(first + j), in_ = length(e) / (r * min(1.0, 0.3 + 2.5 * ripe));
-    if (in_ > 1.0 || ripe < 0.02) continue;
-    ink.c = vec4(0.42 + 0.42 * smoothstep(1.2, 0.0, length(e / r - vec2(-0.3, 0.35))) - 0.16 * smoothstep(0.6, 1.0, in_), SKIN, 0.12 * smoothstep(0.9, 1.0, ripe), 0.5);
-    ink.rgb = mix(mix(vec3(0.62, 0.8, 0.44), vec3(0.95, 0.82, 0.4), smoothstep(0.35, 0.75, ripe)), own, smoothstep(0.7, 0.97, ripe));
-    ink.front = near; frPart = first + j + 1;
-    return;
+// The stem of a truss: out from the main stem at from, over a knee, and down to low under the weight.
+void trussStem(vec2 q, vec2 from, vec2 knee, float low, float thick, float near, float pad, vec3 rgb, inout Ink ink) {
+  float in_ = 0.3 * (knee.x - from.x), y = knee.y - q.y;
+  bool on = frLine(q, from, vec2(knee.x - in_, knee.y), 0.016, thick, pad, 0.86, rgb, near, ink);
+  if (y >= 0.0 && q.y > low && near >= ink.front) {
+    float fall = exp(-y / 0.035), off = (q.x - knee.x + in_ * fall - 0.007 * sin(y * 24.0) * (1.0 - fall)) / sqrt(1.0 + pow(in_ * fall / 0.035, 2.0)) / max(thick * 0.9, pad * 0.75);
+    if (abs(off) < 1.0) { ink.c = vec4(0.84 * (1.0 - 0.45 * off * off) - 0.1 * off, SKIN, 0.0, 0.5); ink.rgb = rgb; ink.front = near; on = true; }
   }
-  if (t > 0.0 && t < 0.95 && abs(x) < max(0.005, pad * 0.6)) { ink.c = vec4(0.6, STROKE, 0.0, 0.5); ink.rgb = vec3(0.72, 0.86, 0.5); ink.front = near; frPart = 0; }
+  if (on) ink.c.y = SKIN;
+}
+// The short stalk of one tomato, bent at a swollen knuckle, from its truss to the top of the fruit.
+void trussJoin(vec2 q, vec2 from, vec2 to, float thick, float near, float pad, vec3 rgb, inout Ink ink) {
+  vec2 lift = mix(from, to, 0.55) + vec2(0.0, thick * 1.6), e = (q - lift) / max(thick * 1.5, pad * 0.9);
+  bool on = frLine(q, from, lift, 0.0, thick, pad, 0.84, rgb, near, ink);
+  if (frLine(q, to, lift, 0.0, thick, pad, 0.84, rgb, near, ink)) on = true;
+  if (on) ink.c.y = SKIN;
+  if (dot(e, e) < 1.0 && near >= ink.front) { ink.c = vec4(0.7 + 0.14 * e.y, SKIN, 0.0, 0.5); ink.rgb = rgb; ink.front = near; }
+}
+vec3 trussTone(vec3 rgb) { return mix(rgb, vec3(0.62, 0.8, 0.36), 0.6); }
+// Little cherry tomatoes further down a truss. They ripen from the top down, and each can be picked.
+int frPart; // the one drawn here, counted from 1 after the six big ones, or 0
+void frTruss(vec2 q, vec2 a, float near, float shown, float pad, int first, vec3 tone, inout Ink ink) {
+  vec2 d = q - a;
+  if (abs(d.x) > 0.075 || d.y > 0.02 || d.y < -0.37 || near < ink.front) return;
+  for (int j = 0; j < 7; j++) {
+    float f = float(j), side = mod(f, 2.0) < 0.5 ? 1.0 : -1.0;
+    float r = max((0.0265 - 0.0013 * f) * shown, pad * 0.9), ripe = ripeness(first + j), grown = min(1.0, 0.3 + 2.5 * ripe);
+    vec2 at = vec2(side * (0.036 - 0.002 * f), -0.1 - 0.035 * f), e = (d - at) / (r * grown);
+    if (ripe < 0.02) continue;
+    float in_ = length(e);
+    if (in_ < 1.0) {
+      float gleam = smoothstep(0.3, 0.12, length(e - vec2(-0.32, 0.36))) * detail(r * 0.5, pad);
+      ink.c = vec4(0.5 + 0.34 * smoothstep(1.3, 0.0, length(e - vec2(-0.3, 0.35))) - 0.2 * smoothstep(0.6, 1.0, in_) + 0.25 * gleam, SKIN, 0.12 * smoothstep(0.9, 1.0, ripe), 0.5);
+      ink.rgb = mix(mix(mix(vec3(0.56, 0.78, 0.38), vec3(0.95, 0.76, 0.34), smoothstep(0.35, 0.75, ripe)), own, smoothstep(0.7, 0.97, ripe)), vec3(1.0, 0.97, 0.9), 0.7 * gleam);
+      ink.front = near; frPart = first + j + 1;
+      if (e.y > 0.55 && abs(e.x) < 0.62 && abs(fract(e.x * 2.4) - 0.5) < 0.62 - 0.5 * abs(e.y - 0.95)) { ink.c.x = 0.6; ink.rgb = tone * 0.72; }
+    }
+    trussJoin(q, a + vec2(0.0, at.y + r * 1.3), a + at + vec2(-side * r * 0.1, r * grown * 0.8), 0.0032, near + 0.02, pad, tone, ink);
+    if (in_ < 1.0) return;
+  }
+}
+// Which way the top of an heirloom faces: in towards the stem of its truss.
+vec2 trussFace(int i) {
+  int t = i / 4 * 4;
+  return normalize(vec2(clamp((0.5 * (vFruit[t].x + vFruit[t + 1].x) - vFruit[i].x) / max(vFruit[i].z, 0.02), -1.0, 1.0) * 0.8, 0.75));
+}
+// Stems and stalks for the big fruit, drawn after them so that every tomato is seen to hang from its truss.
+void trussStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, int part, inout Ink ink) {
+  if (kind != 1 && kind != 50) return;
+  bool cherry = kind == 1 && h > 1.85, big = kind == 50;
+  int each = big ? 4 : 3, trusses = kind == 1 && !cherry ? 3 : 2;
+  float size = max(vHow.x, 0.05), thick = big ? 0.0105 : cherry ? 0.0052 : 0.007;
+  vec3 tone = mix(trussTone(rgb) * (big ? 0.86 : 1.0), vec3(0.76, 0.64, 0.44), 0.7 * dry);
+  for (int t = 0; t < trusses; t++) {
+    vec4 one = vFruit[t * each], two = vFruit[t * each + 1], last = vFruit[t * each + each - 1];
+    if (max(max(one.z, two.z), last.z) <= max(pad, big ? 0.04 : cherry ? 0.015 : 0.023) * size) continue; // round the back, or picked bare
+    float x = 0.5 * (one.x + two.x) / size, cap = big ? 0.72 : cherry ? 0.9 : 1.3, r = max(one.z, two.z) / size;
+    vec2 knee = vec2(x, one.y / size + r * cap + (big ? 0.03 : 0.035));
+    if (abs(q.x) > 0.5 || q.y > knee.y + 0.12 || q.y < knee.y - 0.6) continue;
+    float y = knee.y - 0.02, front = ink.front;
+    vec2 from = vec2(big ? 0.04 * sin(y * 4.0 + row) : 0.035 * sin(y * 5.0 + row), y);
+    ink.front = -2.0;
+    if (big || cherry || part == 0) trussStem(q, from, knee, cherry ? knee.y - 0.4 : big ? last.y / size : last.y / size + last.z / size * cap + 0.012, thick, 2.0, pad, tone, ink);
+    for (int j = 0; j < each; j++) {
+      vec4 fr = vFruit[t * each + j];
+      if (fr.z <= pad * size) continue;
+      vec2 to = fr.xy / size + (big ? trussFace(t * each + j) : vec2(0.0, 1.0)) * cap * fr.z / size;
+      trussJoin(q, vec2(x, to.y + (big ? 0.012 : 0.02)), to, thick * 0.8, 2.1, pad, tone, ink);
+    }
+    float own_ = fract(row * 0.71 + float(t) * 0.618);
+    if (!cherry && own_ > 0.62 && dry < 0.6 && ink.front < 0.0) { // a leaf from the same joint hangs in front of some
+      ink.front = 0.5;
+      frTomatoLeaf(q, from + vec2(0.0, 0.02), normalize(vec2((x > 0.0 ? 1.0 : -1.0) * 0.9, -0.25 - 0.5 * own_)), 0.28, 0.5, 0.7, own_, pad, rgb, ink);
+      if (ink.front == 0.5) ink.front = front;
+    }
+    if (ink.front < 0.0) ink.front = front;
+  }
 }
 // Five white petals around a yellow eye.
 void frBloom(vec2 q, vec2 at, float r, float near, float pad, vec3 eye_, inout Ink ink) {
@@ -132,10 +189,11 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
     }
     if (dry < 0.3 && uSeason.x < 0.3) for (int i = 0; i < 3; i++) { // the first two carry the big ripe ones, in the fruit slots
       float f = float(i), d = row + 1.8 + f * 2.6, side = cos(d - turn), near = -sin(d - turn);
-      if (!cherry || near < -0.5) continue;
-      vec2 a = vec2(side * 0.22, h * (i == 2 ? 0.62 : 0.44 + 0.33 * f));
-      frTruss(q, a, side, near + 0.6, pad, 6 + 7 * i, ink);
-      frLine(q, vec2(0.0, a.y - 0.02), a, 0.03, 0.006, pad, 0.6, vec3(0.72, 0.86, 0.5), near + 0.5, ink);
+      float shown = smoothstep(-0.19, -0.06, near * 0.18); // fades round the back with the big ones, as in cards.js
+      if (!cherry || shown < 0.2 || i == 2 && near < -0.33) continue;
+      vec2 a = vec2(side * 0.18, h * (i == 2 ? 0.62 : 0.44 + 0.33 * f));
+      if (i == 2) { a.y += 0.06; trussStem(q, vec2(0.035 * sin(a.y * 5.0 + row), a.y - 0.05), a + vec2(0.0, -0.03), a.y - 0.32, 0.0052, near + 2.21, pad, trussTone(rgb), ink); }
+      frTruss(q, a, near + 2.2, i == 2 ? 1.0 : shown, pad, 6 + 7 * i, trussTone(rgb), ink);
     }
   } else if (kind == 9 || kind == 20) { // raspberry and blackberry: arching canes with a pale bloom, leaves in threes
     for (int i = 0; i < 6; i++) {
@@ -227,16 +285,21 @@ bool frStar(vec2 g, float r, float points, float deep) { // sepals spreading fro
 }
 bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
   if (kind == 0) { // round: cherry tomato and squash
-    inside = length(k); lum = 0.36 + 0.6 * shine;
-    if (frStar((k - vec2(0.0, 0.92)) / vec2(1.0, 0.6), 0.62, 5.0, 0.4)) { inside = 0.5; rgb = green; lum = 0.72; }
+    inside = length(k);
+    float gleam = smoothstep(0.26, 0.12, length((k - vec2(-0.36, 0.36)) / vec2(0.8, 1.1))), glow = smoothstep(0.3, 0.0, abs(inside - 0.82)) * smoothstep(0.1, 0.9, k.x - k.y); // a sharp light, and one thrown back from below
+    lum = 0.46 + 0.42 * shine + 0.16 * glow + 0.4 * gleam * detail(0.3, thin);
+    rgb = mix(mix(rgb, rgb * vec3(1.1, 1.3, 0.8), 0.4 * smoothstep(0.3, 1.0, k.y)), vec3(1.0, 0.97, 0.9), 0.8 * gleam * detail(0.3, thin));
+    if (frStar((k - vec2(0.0, 0.86)) / vec2(1.0, 0.55), 0.95, 5.0, 0.2)) { inside = 0.5; rgb = green * vec3(0.62, 0.86, 0.5); lum = 0.68; }
   } else if (kind == 1) { // Roma: a long plum with square shoulders and a small point
     float w = 0.7 - 0.05 * k.y;
     vec2 e = vec2(k.x / w, (k.y + 0.06) / 1.42);
     inside = pow(pow(abs(e.x), 2.3) + pow(abs(e.y), 2.3), 0.4348) + 0.1 * smoothstep(0.55, 1.0, -e.y) * abs(e.x);
-    lum = 0.4 + 0.42 * smoothstep(1.15, 0.1, length(e - vec2(-0.25, 0.25))) + 0.2 * smoothstep(0.26, 0.0, abs(e.x + 0.42)) * smoothstep(0.85, 0.3, abs(e.y)) * detail(0.4, thin);
-    rgb = mix(rgb, rgb * vec3(1.02, 1.32, 0.95), 0.55 * smoothstep(0.35, 0.95, e.y));
-    if (frStar((k - vec2(0.0, 1.32)) / vec2(1.0, 0.72), 0.92, 5.0, 0.24)) { inside = 0.5; rgb = green * vec3(1.05, 1.1, 0.9); lum = 0.78; }
-    if (frStalk(k, 1.35, 2.7, -0.7, 0.09, thin)) { inside = 0.5; rgb = green * vec3(1.05, 1.1, 0.9); lum = 0.66; skin = STROKE; }
+    float gleam = smoothstep(0.17, 0.0, abs(e.x + 0.42)) * smoothstep(0.62, 0.25, abs(e.y - 0.12)), glow = smoothstep(0.2, 0.0, abs(e.x - 0.74)) * smoothstep(0.8, 0.2, abs(e.y));
+    lum = 0.5 + 0.34 * smoothstep(1.2, 0.1, length(e - vec2(-0.25, 0.25))) + 0.12 * glow + 0.3 * gleam * detail(0.35, thin);
+    lum -= 0.1 * smoothstep(0.35, 1.0, abs(sin(e.x * 3.4 + 0.6))) * smoothstep(0.3, 0.9, e.y) * detail(0.25, thin); // faint folds at the shoulders
+    rgb = mix(rgb, rgb * vec3(1.04, 1.4, 0.8), 0.6 * smoothstep(0.35, 0.95, e.y));
+    rgb = mix(rgb, vec3(1.0, 0.97, 0.9), 0.7 * gleam * detail(0.35, thin));
+    if (frStar((k - vec2(0.0, 1.27)) / vec2(1.0, 0.62), 0.86, 5.0, 0.17)) { inside = 0.5; rgb = green * vec3(0.66, 0.9, 0.52); lum = 0.7; }
   } else if (kind == 4) { // raspberry: one berry, a blunt cone of beads under a small cap
     vec2 e = vec2(k.x / (0.9 + 0.1 * k.y), (k.y + 0.08) / 1.06);
     skin = BERRY;

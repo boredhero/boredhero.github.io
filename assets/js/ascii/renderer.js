@@ -190,9 +190,17 @@ export class Renderer {
       this.textures[key] = this.target();
     }
     this.mix = 1;
+    this.open = open;
+    this.frame();
+  }
+
+  // Where the scene sits on the canvas, and how large.
+  frame() {
+    const { width, height } = this.canvas, { open } = this;
     // Wide screens keep the subject right of the text; tall ones put it above.
     const wide = width / height > 1.15;
-    this.scale = wide ? height * 0.5 : Math.min(width * (open ? 0.95 : 0.7), height * 0.5);
+    const across = open ? this.scene?.tall ?? 0.95 : 0.7; // smaller sees further to each side
+    this.scale = wide ? height * 0.5 : Math.min(width * across, height * 0.5);
     this.center = wide ? [width * 0.63, height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
   }
 
@@ -211,6 +219,7 @@ export class Renderer {
       this.mix = 0;
     }
     this.scene = scene;
+    this.frame();
     this.palette = paletteOf(scene);
     if (instant || !this.from) this.from = this.palette;
   }

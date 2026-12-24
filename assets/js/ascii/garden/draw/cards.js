@@ -29,7 +29,12 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vec2 way = normalize(foot.xz - uEye.xz + 1e-4), side = vec2(way.y, -way.x); // square to the viewer
   if (id >= ${cat}) {
     q = vec2(corner.x * 1.16 - 0.58, corner.y * 0.8 - 0.03);
-    world = foot + vec3(side.x * q.x, q.y, side.y * q.x) * uPercySize;
+    // Pivot at his feet so looking down doesn't flatten him. Leave shallow
+    // views alone and cap the tilt so he still stands up at close range.
+    float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
+    float lean = min(0.55, 0.62 * max(angle - 0.21, 0.0));
+    vec3 up = vec3(way.x * sin(lean), cos(lean), way.y * sin(lean));
+    world = foot + (vec3(side.x, 0, side.y) * q.x + up * q.y) * uPercySize;
     vHow = vec4(0);
     for (int i = 0; i < ${SLOTS}; i++) vFruit[i] = vec4(0);
     return;

@@ -100,7 +100,9 @@ move highlights across rounded fruit. Brick stays matte, while the raised
 beds catch light along the grain. These effects run once per character.
 
 The garden precomputes lamp light, one bounce of indirect light and sky
-visibility. At dawn and dusk, exposed surfaces pick up the sky's colors.
+visibility. To build the foliage map, it calculates each plant's density by
+height and distance from the stem separately, then combines those values
+for each cell. At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
 character. The pointer lantern and fixed lamps share the same rules for
 greenhouse brick, glass and open doorways.

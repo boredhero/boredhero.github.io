@@ -69,6 +69,7 @@ export class Renderer {
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
     const sources = [[TEXT], [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...families.map((f) => cardShaders(scene, f))];
+    if (scene.cards?.contacts) sources.push(scene.cards.contacts.shaders);
     const fresh = sources.filter(([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at);
     if (!fresh.length) return;
     const programs = fresh.map((s) => this.compile(...s).p);

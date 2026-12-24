@@ -1,6 +1,18 @@
 // Percy, a stout orange tabby. Drawn flat, like the plants, in metres from his feet; he faces +x.
 // Poses: 0 sitting, 1 stretched out, 2 curled up asleep, 3 walking past, 4 walking away, 5 walking towards you.
+// Walking poses share paw placement with the contact shadow. Return x and
+// fractional lift so that the shadow softens as each foot leaves the path.
+export const GAIT = `
+vec2 passingPaw(float anchor, float phase) {
+  return vec2(anchor + 0.075 * sin(phase), max(0.0, cos(phase)));
+}
+vec2 facingPaw(float side, float phase) {
+  return vec2(0.066 * side, max(0.0, -side * sin(phase)));
+}`;
+
 export default `
+${GAIT}
+vec2 pawPosition(vec2 foot, float lift) { return vec2(foot.x, 0.022 + lift * foot.y); }
 struct Cat { float lum; float mat; float angle; vec3 rgb; bool on; };
 const vec3 GINGER = vec3(1.0, 0.63, 0.30), RUST = vec3(0.86, 0.43, 0.19), CREAM = vec3(1.0, 0.91, 0.80), PINK = vec3(1.0, 0.64, 0.62);
 
@@ -190,8 +202,8 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     tail(q, vec2(-0.21, 0.27), vec2(-0.35, 0.33), vec2(-0.31 + lazy, 0.53), pad, cat);
     for (int i = 0; i < 2; i++) { // far legs first
       float o = i == 0 ? 3.1416 : 0.0, dim = i == 0 ? 0.02 : 0.0;
-      leg(q, vec2(-0.15 + dim, 0.18), vec2(-0.15 + dim + 0.075 * sin(s + o), 0.022 + 0.035 * max(0.0, cos(s + o))), 0.034, pad, cat);
-      leg(q, vec2(0.14 + dim, 0.18), vec2(0.14 + dim + 0.075 * sin(s + o + 1.9), 0.022 + 0.035 * max(0.0, cos(s + o + 1.9))), 0.032, pad, cat);
+      leg(q, vec2(-0.15 + dim, 0.18), pawPosition(passingPaw(-0.15 + dim, s + o), 0.035), 0.034, pad, cat);
+      leg(q, vec2(0.14 + dim, 0.18), pawPosition(passingPaw(0.14 + dim, s + o + 1.9), 0.035), 0.032, pad, cat);
       if (i == 0) { cat.lum *= 0.6; lay(limb(q, vec2(-0.12, 0.23), vec2(0.12, 0.238), 0.128), tabby(stripe, 0.95, pad, 0.05), 0.84, 0.05, cat); }
     }
     vec2 h = q - vec2(0.235, 0.345 + 0.008 * sin(s * 2.0)); h = nod(h);
@@ -201,8 +213,8 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     float s = step_ * 6.2832, sway = 0.012 * sin(s);
     if (!away) tail(q, vec2(0.02, 0.33), vec2(0.07, 0.47), vec2(0.1 + lazy, 0.6), pad, cat);
     if (away) { vec2 h = q - vec2(-sway, 0.4); face(h, 0.95, 0.0, false, pad, cat); hat(h / 0.95, int(uHoliday + 0.5), false, pad / 0.95, cat); }
-    leg(q, vec2(-0.07, 0.15), vec2(-0.066, 0.022 + 0.04 * max(0.0, sin(s))), 0.036, pad, cat);
-    leg(q, vec2(0.07, 0.15), vec2(0.066, 0.022 + 0.04 * max(0.0, -sin(s))), 0.036, pad, cat);
+    leg(q, vec2(-0.07, 0.15), pawPosition(facingPaw(-1.0, s), 0.04), 0.036, pad, cat);
+    leg(q, vec2(0.07, 0.15), pawPosition(facingPaw(1.0, s), 0.04), 0.036, pad, cat);
     lay(oval(q, vec2(sway, 0.235), vec2(0.17, 0.155)), tabby(sin(abs(q.x - sway) * 66.0), 0.9, pad, 0.045), 0.84, 0.5 - q.x, cat);
     if (away) tail(q, vec2(sway, 0.3), vec2(0.03, 0.5), vec2(0.01 + lazy, 0.62), pad, cat);
     else {

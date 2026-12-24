@@ -9,6 +9,8 @@ import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
 import { moonBeam, MOONLIGHT } from "../garden/moon.js";
+import { SoilContacts } from "../garden/soil.js";
+import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -30,7 +32,7 @@ export default {
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },
-  cards: { ...cards, art: art(cards), shadows: SunShadows },
+  cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
   shaders: LIGHT_SHADERS,
   light: (renderer) => new Light(renderer, sizes(), today()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
@@ -421,6 +423,7 @@ const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
 ${SUNLIGHT}
 ${MATERIAL_LIGHTING}
+${CONTACT_LIGHTING}
 void sunbeams(vec3 rd, float best, inout vec4 c) {
   float day = smoothstep(0.4, 0.9, uSky.y);
   if (day <= 0.0) return;
@@ -461,6 +464,8 @@ vec4 scene(vec2 p) {
   vec4 c = vec4(0);
   vec3 n;
   bool own = false, carded = false;
+  float bedRim = -1.0; // distance from the inner edge on top, negative elsewhere
+  bool bedWall = false;
   vec3 boardNormal = vec3(0, 1, 0);
   float fruitY = 0.0;
 
@@ -512,11 +517,14 @@ vec4 scene(vec2 p) {
     vec3 q = eye + rd * best;
     own = false;
     boardNormal = n;
+    bedWall = n.y <= 0.5;
+    bedRim = -1.0;
     bool sheltered = indoors(q);
     float snow = sheltered ? 0.0 : uSeason.w;
     if (n.y > 0.5) {
       vec2 rim = BED_HALF.xz - abs(q.xz - b);
-      bool edge = min(rim.x, rim.y) < 0.06;
+      bedRim = min(rim.x, rim.y);
+      bool edge = bedRim < 0.06;
       float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
       c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
       paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
@@ -675,6 +683,7 @@ vec4 scene(vec2 p) {
     float sun = uDirectSun.w > 0.0 ? shadeSun(q, ground, carded, fence, c) : 0.0;
     shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun + moonlight * 0.42, c);
     if (moonlit) shadeMoon(moonlight, carded, lamps.baked, lamps.lantern, c);
+    if (!fence) shadeContacts(q, best, ground, carded, bedRim, bedWall, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge
       c.x = max(c.x, wood * 0.95 * uSky.w);
       paint(mix(dye.rgb, vec3(0.74, 0.76, 1.0), 0.75 * uSky.w), 0.85);

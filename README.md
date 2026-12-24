@@ -90,6 +90,11 @@ location. When the moon is new or below the horizon, dim skylight and
 the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
+Short contact shadows anchor stems and low fruit to the soil and darken
+the seams along the raised beds. Percy's shadow follows his posture and
+the lift of each paw. These details fade with distance and leave picking
+unchanged.
+
 The same light samples give leaf ridges a sheen, warm backlit petals and
 move highlights across rounded fruit. Brick stays matte, while the raised
 beds catch light along the grain. These effects run once per character.

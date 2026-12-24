@@ -1,4 +1,4 @@
-// Tomatoes, peppers, raspberries, blackberries, blueberries and strawberries: how each plant and its produce is drawn.
+// Tomatoes, raspberries, blackberries, blueberries and strawberries: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js. See crops.js for sizes, colours and where fruit hangs.
 // Two crops share a shape number, so their height (crops.js "tall") tells them apart here.
 // Trusses, canes and fruit stalks use the same angles as the fruit slots in crops.js: seed * 37 + step.
@@ -137,19 +137,6 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
       frTruss(q, a, side, near + 0.6, pad, 6 + 7 * i, ink);
       frLine(q, vec2(0.0, a.y - 0.02), a, 0.03, 0.006, pad, 0.6, vec3(0.72, 0.86, 0.5), near + 0.5, ink);
     }
-  } else if (kind == 2) { // pepper bush: a short stem that forks, with smooth pointed leaves
-    bool slim = h > 0.925; // banana pepper
-    vec2 fork = vec2(0.0, h * 0.34);
-    if (q.y < fork.y + 0.02) stem(q, 0.0, 0.014, fork.y + 0.02, pad, rgb * vec3(0.95, 0.95, 0.8), 0.0, ink);
-    for (int i = 0; i < 14; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 13.0, d = row + f * 2.4, side = cos(d - turn), near = -sin(d - turn);
-      vec2 at = vec2(side * (0.17 - 0.08 * k), h * (0.4 + 0.5 * k));
-      if (abs(q.x - at.x) > 0.34 || abs(q.y - at.y) > 0.36) continue;
-      frLine(q, fork, at, 0.0, 0.006, pad, 0.44, rgb * vec3(0.95, 0.95, 0.8), -1.2, ink);
-      vec2 way = normalize(vec2(side + 0.12 * (r - 0.5), 0.45 * k - 0.15 - 0.75 * max(near, 0.0) + 0.3 * r));
-      float len = (slim ? 0.25 : 0.27) * (0.8 + 0.3 * r) * (1.0 - 0.2 * k) * (0.72 + 0.28 * abs(side));
-      frBlade(q, at, way, len, (slim ? 0.046 : 0.068) * (0.85 + 0.25 * r), vec3(0.72, 0.95, 2.95), 0.32, 6.0, 0.0, 0.0, near, pad, rgb, 0.16, ink);
-    }
   } else if (kind == 9 || kind == 20) { // raspberry and blackberry: arching canes with a pale bloom, leaves in threes
     for (int i = 0; i < 6; i++) {
       float f = float(i), d = row + f * 1.35, side = cos(d - turn), near = -sin(d - turn), top = frCaneTop(h, f, row), reach = side * 0.68;
@@ -250,19 +237,6 @@ bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout 
     rgb = mix(rgb, rgb * vec3(1.02, 1.32, 0.95), 0.55 * smoothstep(0.35, 0.95, e.y));
     if (frStar((k - vec2(0.0, 1.32)) / vec2(1.0, 0.72), 0.92, 5.0, 0.24)) { inside = 0.5; rgb = green * vec3(1.05, 1.1, 0.9); lum = 0.78; }
     if (frStalk(k, 1.35, 2.7, -0.7, 0.09, thin)) { inside = 0.5; rgb = green * vec3(1.05, 1.1, 0.9); lum = 0.66; skin = STROKE; }
-  } else if (kind == 2) { // banana pepper: long, smooth, tapering to a curved tip
-    float t = (1.0 - k.y) / 4.1, w = 0.66 * sqrt(clamp(1.0 - t, 0.0, 1.0)) * (1.0 - 0.28 * t) * smoothstep(-0.03, 0.05, t), x = k.x - 0.55 * t * t;
-    inside = t < 0.0 || t > 1.0 ? 9.0 : abs(x) / max(w, 0.05);
-    lum = 0.62 + 0.22 * smoothstep(0.9, -0.5, x / max(w, 0.05)) + 0.2 * smoothstep(0.3, 0.0, abs(x / max(w, 0.05) + 0.4)) * detail(0.35, thin);
-    rgb = mix(rgb, vec3(0.86, 0.94, 0.5), 0.45 * smoothstep(0.25, 0.0, t));
-    if (abs(k.x) < 0.42 && k.y > 0.9 && k.y < 1.22 || frStalk(k, 1.1, 2.0, -0.35, 0.14, thin)) { inside = 0.5; rgb = green; lum = 0.72; }
-  } else if (kind == 3) { // bell pepper: three lobes, broad shoulders, sunken top
-    float x = abs(k.x), lobes = abs(cos(k.x * 3.3)), taper = 1.02 - 0.16 * smoothstep(0.4, -1.0, k.y);
-    float top = 0.98 - 0.26 * smoothstep(0.42, 0.0, x), foot = -1.12 + 0.16 * (1.0 - lobes);
-    float y = k.y > 0.0 ? k.y / top : k.y / foot;
-    inside = pow(pow(x / taper, 3.4) + pow(max(y, 0.0), 3.4), 0.294);
-    lum = 0.34 + 0.3 * shine + 0.34 * smoothstep(0.15, 0.95, lobes);
-    if (frStalk(k, 0.5, 1.45, 0.3, 0.13, thin) || length((k - vec2(0.0, 0.7)) / vec2(0.42, 0.14)) < 1.0) { inside = 0.5; rgb = green; lum = 0.76; }
   } else if (kind == 4) { // raspberry: one berry, a blunt cone of beads under a small cap
     vec2 e = vec2(k.x / (0.9 + 0.1 * k.y), (k.y + 0.08) / 1.06);
     skin = BERRY;

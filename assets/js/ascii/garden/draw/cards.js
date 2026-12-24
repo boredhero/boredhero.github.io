@@ -12,7 +12,7 @@ import peppers from "./peppers.js";
 import percy from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
-const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 1, 9: 1, 10: 1, 20: 1, 21: 1, 62: 5 };
+const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 9: 1, 10: 1, 20: 1, 21: 1, 62: 5 };
 export const FAMILIES = 10, PERCY = 9;
 export const SLOTS = 10, PICKS = 28; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
@@ -159,7 +159,9 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
     if (fr.z <= pad * 0.5) continue; // too far away to make out
     if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
   }
-#if FAMILY == 1
+#if FAMILY == 7
+  peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
+#elif FAMILY == 1
   if (part == 0) part = frPart;
 #endif
   if (ink.c.y < 0.5) return false;

@@ -121,7 +121,7 @@ export class Renderer {
       ctx.beginPath();
       ctx.rect(x * w, y * h, w, h);
       ctx.clip();
-      ctx.fillText(glyph, (x + 0.5) * w, (y + 0.54) * h);
+      ctx.fillText(glyph, (x + 0.5) * w, (y + 0.54) * h, w);
       ctx.restore();
     }));
     if (this.textures.atlas) gl.deleteTexture(this.textures.atlas);
@@ -168,7 +168,10 @@ export class Renderer {
     const small = box.width < 700;
     const css = small ? level.smallCell : level.cell;
     this.dpr = dpr;
-    this.cell = [Math.max(5, Math.round(css[0] * dpr)), Math.max(9, Math.round(css[1] * dpr))]; // smallest legible size
+    // Ultra rounds down to fit more characters at native resolution (4 × 8 at 150%, 6 × 11 at 200%).
+    this.cell = level.name === "ultra"
+      ? [Math.floor(css[0] * dpr), Math.floor(css[1] * dpr)]
+      : [Math.max(5, Math.round(css[0] * dpr)), Math.max(9, Math.round(css[1] * dpr))];
     const width = Math.max(1, Math.round(box.width * dpr));
     const height = Math.max(1, Math.round(box.height * dpr));
     const sizeKey = [width, height, ...this.cell, open].join();

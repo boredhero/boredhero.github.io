@@ -20,7 +20,7 @@ const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
 const speedLabel = document.querySelector("#scene-speed");
 const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
-const highDensity = matchMedia("(min-resolution: 2dppx)");
+const ultraDisplay = matchMedia("(min-resolution: 2dppx), (pointer: fine) and (min-resolution: 1.5dppx)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
 const params = new URLSearchParams(location.search);
@@ -44,18 +44,16 @@ const level = () => {
   return LEVELS[chosen < 0 ? auto.level : chosen];
 };
 
-// Only offer the finer grid where a phone can give each character 6 × 11 pixels.
+// Recheck when zooming or moving the window between displays.
 function configureQuality() {
-  const allowUltra = compact.matches && highDensity.matches;
-  if (auto && ultraOption.hidden === !allowUltra) return;
+  const allowUltra = ultraDisplay.matches;
   if (!allowUltra && qualitySelect.value === "ultra") qualitySelect.value = "full";
   ultraOption.hidden = ultraOption.disabled = !allowUltra;
   auto = new AutoQuality(allowUltra);
   if (renderer && !playing) paint();
 }
 configureQuality();
-compact.addEventListener("change", configureQuality);
-highDensity.addEventListener("change", configureQuality);
+ultraDisplay.addEventListener("change", configureQuality);
 
 // Weights for dawn, day, dusk and night from the visitor's own clock.
 function hourNow() {

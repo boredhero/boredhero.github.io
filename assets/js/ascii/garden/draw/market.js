@@ -46,6 +46,25 @@ bool marketFrond(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, f
   ink.rgb = mix(rgb, pale, clamp(0.9 * rib + 0.65 * vein, 0.0, 1.0));
   return true;
 }
+// A cabbage leaf: broad and round-ended with a wavy rim, a thick pale rib and veins that branch out to the edge.
+bool cabbageLeaf(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, float seed, float near, float pad, vec3 rgb, vec3 pale, inout Ink ink) {
+  vec2 d = q - at;
+  float s = dot(d, dir) / len;
+  if (s <= 0.0 || s >= 1.0 || near < ink.front) return false;
+  float v = d.y * dir.x - d.x * dir.y + bend * s * s * len * dir.x, av = abs(v), side = v < 0.0 ? -1.0 : 1.0;
+  float w = wide * pow(s, 0.5) * sqrt(max(1.0 - pow(s, 4.5), 0.0)) * (1.0 + detail(wide * 0.3, pad) * (0.07 * sin(s * 17.0 + seed + side * 1.7) + 0.04 * sin(s * 39.0 + seed * 2.0 + side)));
+  if (av > max(w, pad * 0.6)) return false;
+  float h = av / max(w, 0.01), e = max(h, smoothstep(0.55, 1.0, s)), thick = wide * mix(0.13, 0.03, s);
+  float rib = (1.0 - smoothstep(0.55, 1.2, av / max(thick, pad * 0.6))) * smoothstep(0.97, 0.75, s);
+  float fork = s - 0.62 * av / wide + 0.12 * h * h, vein = smoothstep(0.8, 0.99, cos(fork * 31.4 + side * 0.9)) * detail(len * 0.12, pad) * (1.0 - rib) * smoothstep(1.0, 0.75, h) * smoothstep(0.08, 0.25, s);
+  float lum = 0.58 + 0.1 * near + 0.12 * s - 0.1 * side * sign(dir.x) + 0.14 * vein + 0.2 * rib + 0.07 * (noise(q * 34.0 + seed) - 0.5);
+  lum += 0.16 * marketBump(e, 0.86, 0.07) * detail(wide * 0.2, pad);
+  lum *= (1.0 - 0.5 * smoothstep(0.4, 0.0, s)) * (1.0 - 0.6 * smoothstep(1.0 - max(0.05, 1.1 * pad / wide), 1.0, e)); // dark in the heart, and a dark line keeps one leaf off the next
+  ink.front = near;
+  ink.c = vec4(lum, wide > pad * 3.0 ? LEAFY : STROKE, 0.0, atan(dir.y, dir.x) / 3.14159 + 2.0);
+  ink.rgb = mix(rgb, pale, clamp(0.85 * rib + 0.55 * vein + 0.2 * marketBump(e, 0.88, 0.07), 0.0, 1.0));
+  return true;
+}
 // A bean leaf: three broad pointed leaflets, the middle one on a longer stalk.
 void marketTrefoil(vec2 q, vec2 at, vec2 way, float len, float near, float pad, vec3 rgb, inout Ink ink) {
   vec2 d = q - at, across = vec2(-way.y, way.x);
@@ -252,15 +271,21 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       }
       if (ink.front > 1.05 && ink.c.y == PETAL && ink.rgb.b > 0.8 && fract(row * 2.3) > 0.5) ink.rgb = vec3(0.86, 0.74, 1.0);
     }
-  } else if (kind == 56) { // cabbage: a loose rosette; the front leaves cup the head
+  } else if (kind == 56) { // cabbage: big loose leaves sprawling round a small tight head, with a few more cupped against it
     float red = smoothstep(0.55, 0.7, marketTone.r) * smoothstep(0.75, 0.6, marketTone.g);
-    vec3 waxy = mix(rgb, vec3(0.68, 0.56, 0.86), red), pale = mix(vec3(0.88, 0.97, 0.86), vec3(0.92, 0.66, 0.86), red);
-    for (int i = 0; i < 11; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), e = row + f * 2.4 - turn, side = cos(e), near = -sin(e), toward = max(near, 0.0);
-      vec2 way = normalize(vec2(side + 0.15 * (r - 0.5), 0.62 - 0.3 * toward + 0.25 * r));
-      float len = (0.42 + 0.06 * r) * (1.0 - 0.72 * toward);
-      if (marketFrond(q, vec2(side * 0.05, 0.03 - 0.05 * toward), way, len, 0.15 + 0.03 * r, 0.35 * abs(side), 0.11, 5.0, near, pad, waxy * (0.84 + 0.3 * r), pale, ink)) marketCover = near > 0.2;
+    vec3 waxy = mix(rgb, vec3(0.5, 0.4, 0.66), red), pale = mix(vec3(0.86, 0.95, 0.76), vec3(0.88, 0.54, 0.78), red);
+    float hem = 0.008 + 0.62 * q.x * q.x + 0.022 * abs(sin(q.x * 13.0 + row)); // the front leaves lie in a ring on the soil, so the near edge is round
+    if (q.y > hem) for (int i = 0; i < 15; i++) {
+      float f = float(i), r = fract(f * 0.618 + row * 0.37), seed = row + f * 2.3;
+      bool outer = i < 9;
+      float e = row + f * (outer ? 0.698 : 1.047) + 0.3 * r - turn, side = cos(e), near = -sin(e), toward = max(near, 0.0);
+      vec3 tone = waxy * (outer ? 0.78 + 0.26 * r : 0.98 + 0.16 * r) * mix(vec3(1.0), vec3(1.06, 1.06, 0.84), step(0.7, fract(r * 7.0)));
+      bool hit;
+      if (outer) hit = cabbageLeaf(q, vec2(side * 0.04, 0.05 - 0.03 * toward), normalize(vec2(side * 1.15 + 0.12 * (r - 0.5), 0.62 - 0.42 * toward - 0.1 * near + 0.2 * r)), (0.35 + 0.05 * r) * (1.0 - 0.42 * toward), 0.125 + 0.025 * r, 0.42 * abs(side), seed, near * 0.6 - 0.1, pad, tone, pale, ink);
+      else hit = cabbageLeaf(q, vec2(side * 0.07, 0.05 - 0.02 * near), normalize(vec2(side * 0.75, 0.9)), 0.27 - 0.11 * toward + 0.03 * r, 0.1 + 0.02 * r, -0.12 * abs(side), seed, 0.3 + near * 0.6, pad, mix(tone, pale, 0.12), pale, ink);
+      if (hit) marketCover = near > 0.1;
     }
+    if (q.y > hem && ink.front > -5.0) ink.c.x *= 0.5 + 0.5 * smoothstep(0.0, 0.022, q.y - hem);
   } else if (kind == 57) { // romaine: long upright leaves round a pale heart
     // A rosette in four layers: leaves fanned out behind, a ring standing up, the heart, and a few that flop over in front.
     // The heart is small and loose until it is ripe, then stands up full and bright

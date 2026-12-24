@@ -1,6 +1,6 @@
 // Ray-traced light for the garden. Leaves become a coarse 3D map of how much light they stop.
 // Rays from every point to the lamps nearby dim as they pass through it, then bounce once.
-// The lamps never move, so this is traced once, into a 3D texture the scene reads for each
+// The lamps never move, so this is traced once, into 3D textures the scene reads for each
 // character. Only the lantern under the pointer is traced live.
 import { BED, BEDS, FENCE, GLASS, PLANTS } from "./plan.js";
 
@@ -84,7 +84,7 @@ const BAKE = `#version 300 es
 precision highp float;
 precision highp int;
 uniform float uLayer;
-out vec4 result;
+layout(location = 0) out vec4 result;
 ${TRACE}
 vec3 here() { return (MAP_MIN + MAP_SIZE * vec3(gl_FragCoord.xy, uLayer + 0.5) / vec3(${list(GRID)})).xzy; }`;
 
@@ -122,9 +122,11 @@ void main() {
   result = vec4(sqrt(sum * 0.5), 1); // square root: finer steps in the dark
 }`;
 
-// Second pass: add one bounce off leaves, brick and soil, the moon, and how open the sky is (alpha)
+// Second pass: trace one bounce and sky visibility once. Keep the original
+// blue fill for daytime and a lamp-only result for the moving moon at night.
 const BOUNCE = `${BAKE}
 uniform highp sampler3D uDirect;
+layout(location = 1) out vec4 lampOnly;
 vec3 direct(vec3 q) { vec3 l = texture(uDirect, onMap(q)).rgb; return l * l * 2.0; }
 void main() {
   vec3 q = here(), sum = vec3(0);
@@ -146,8 +148,10 @@ void main() {
     }
     if (y > 0.0) { open += left * y; most += y; }
   }
-  vec3 moon = indoors(q) ? vec3(0) : vec3(0.05, 0.065, 0.12) * through(q, q + vec3(-1.9, 2.8, -1.3), 12);
-  result = vec4(sqrt(clamp((direct(q) + sum * 0.08 + moon) * 0.5, 0.0, 1.0)), open / most);
+  vec3 lamps = direct(q) + sum * 0.08;
+  vec3 fill = indoors(q) ? vec3(0) : vec3(0.05, 0.065, 0.12) * through(q, q + vec3(-1.9, 2.8, -1.3), 12);
+  result = vec4(sqrt(clamp((lamps + fill) * 0.5, 0.0, 1.0)), open / most);
+  lampOnly = vec4(sqrt(clamp(lamps * 0.5, 0.0, 1.0)), open / most);
 }`;
 
 // For the scene pass, which defines eye, FOCAL and dye
@@ -155,24 +159,37 @@ export const LIGHT_IN_SCENE = `
 #define OWN_POINTER
 ${TRACE}
 ${WALLS}
-uniform highp sampler3D uLight;
+uniform highp sampler3D uLight, uLampOnly;
 uniform vec4 uPercy;
 // Keep the light reaching this character for material shading, including occlusion.
 struct LampLight { float baked; float lantern; vec3 direction; };
 // q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
-void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, inout vec4 c, out LampLight lamps) {
+void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, float moonlight, inout vec4 c, out LampLight lamps) {
   lamps = LampLight(0.0, 0.0, vec3(0, 1, 0));
   if (carded && (c.y == LIGHT || c.y == EYE)) return; // shines by itself, as cats' eyes do
   bool fur = c.y == FUR, petal = carded && c.y >= PETAL && c.y <= SEED;
   vec3 s = q - rd * 0.14; // just in front of the surface
   s.y = max(s.y, 0.0) + (ground ? 0.07 : 0.03);
-  vec4 l = texture(uLight, onMap(s));
+  // Only twilight samples both volumes. Blend after decoding to linear light.
+  vec3 uv = onMap(s);
+  vec4 l = uNight == 1.0 ? texture(uLampOnly, uv) : texture(uLight, uv);
   l.rgb *= l.rgb * 2.0;
+  bool inside = indoors(q);
+  float lampPower = 0.0;
+  if (uNight > 0.0) {
+    vec3 night = l.rgb;
+    if (uNight < 1.0) {
+      night = texture(uLampOnly, uv).rgb;
+      night *= night * 2.0;
+    }
+    lampPower = dot(night, vec3(0.3, 0.5, 0.2));
+    l.rgb = mix(l.rgb, night, uNight);
+    if (!inside) l.rgb += moonFill(l.a, lampPower, moonlight);
+  }
   vec3 cat = uPercy.xyz + vec3(0, 0.23, 0);
   if (!carded) l *= 1.0 - 0.6 * (1.0 - smoothstep(0.1, 0.42, length((q - uPercy.xyz) * vec3(1, 2, 1)))); // Percy's shadow
-  bool inside = indoors(q);
   float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = inside ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
-  lamps.baked = lit;
+  lamps.baked = inside ? lit : mix(lit, lampPower, uNight);
   c.x *= (fur ? 0.72 * sky + 0.5 * lit : petal ? 1.15 * around + 0.8 * lit : around + 2.0 * lit) * mix(0.55, 1.0, fog);
   c.z = clamp(c.z + lit * (ground ? 0.3 : 0.16), 0.0, 0.7);
   vec3 hue = l.rgb / max(lit, 0.02);
@@ -227,6 +244,7 @@ export class Light {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     const direct = this.volume(gl.RGBA8), fb = gl.createFramebuffer();
     this.light = this.volume(gl.RGBA8);
+    this.lampOnly = this.volume(gl.RGBA8);
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.viewport(0, 0, GRID[0], GRID[1]);
     for (const [source, from, to] of [[DIRECT, null, direct], [BOUNCE, direct, this.light]]) {
@@ -235,8 +253,10 @@ export class Light {
       gl.uniform1f(at.uHoliday, holiday);
       this.use(at.uLeaves, 11, this.leaves);
       this.use(at.uDirect, 12, from);
+      if (source === BOUNCE) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       for (let y = 0; y < GRID[2]; y++) {
         gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, to, 0, y);
+        if (source === BOUNCE) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, this.lampOnly, 0, y);
         gl.uniform1f(at.uLayer, y);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -259,9 +279,10 @@ export class Light {
     gl.bindTexture(gl.TEXTURE_3D, texture);
     if (place) gl.uniform1i(place, unit);
   }
-  drop() { for (const t of [this.leaves, this.light]) this.gl.deleteTexture(t); }
+  drop() { for (const t of [this.leaves, this.light, this.lampOnly]) this.gl.deleteTexture(t); }
   bind({ at }) {
     this.use(at.uLeaves, 11, this.leaves);
     this.use(at.uLight, 12, this.light);
+    this.use(at.uLampOnly, 5, this.lampOnly);
   }
 }

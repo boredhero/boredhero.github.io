@@ -56,12 +56,12 @@ export class SunShadows {
   }
 
   draw(view, uniforms, revision, drawCards) {
-    const sun = uniforms.uDirectSun;
-    if (!sun[3]) return;
+    const beam = uniforms.uDirectSun[3] ? uniforms.uDirectSun : uniforms.uMoonBeam;
+    if (!beam?.[3]) return;
     if (this.plants === undefined) this.allocate();
-    if (this.disabled) { sun[3] = 0; return; }
+    if (this.disabled) { beam[3] = 0; return; }
     const { gl } = this.renderer, { density, cards } = this;
-    const eye = sun.slice(0, 3).map((v) => v * 1e4); // face the cards toward the distant sun
+    const eye = beam.slice(0, 3).map((v) => v * 1e4); // face the cards toward the light
     const render = ({ unit, fb, width, height }, bounds, ids) => {
       gl.activeTexture(gl.TEXTURE0 + unit);
       gl.bindTexture(gl.TEXTURE_2D, null);
@@ -71,18 +71,19 @@ export class SunShadows {
       if (ids.length) drawCards(ids, { eye, density, bounds });
     };
     // Include plants behind the viewer. A minute tick also captures gradual regrowth.
-    if (this.hour !== view.hour || this.revision !== revision) {
+    if (!this.eye || this.hour !== view.hour || this.revision !== revision || eye.some((v, i) => v !== this.eye[i])) {
+      this.eye = eye;
       render(this.plants, GARDEN, cards.casters());
       this.hour = view.hour;
       this.revision = revision;
     }
-    uniforms.uPercyBounds = percyBounds(uniforms.uPercy, sun, density);
+    uniforms.uPercyBounds = percyBounds(uniforms.uPercy, beam, density);
     render(this.percy, uniforms.uPercyBounds, [cards.cat]);
   }
 
   bind(at, fallback) {
     const { gl } = this.renderer;
-    // At night reuse the already initialized card depth for the inactive samplers.
+    // Without a directional light, use the initialized card depth for inactive samplers.
     gl.activeTexture(gl.TEXTURE14);
     gl.bindTexture(gl.TEXTURE_2D, this.plants?.depth ?? fallback);
     gl.uniform1i(at.uSunDepth, 14);
@@ -95,7 +96,7 @@ export class SunShadows {
 export const SUNLIGHT = `
 uniform vec4 uDirectSun, uPercyBounds;
 uniform highp sampler2D uSunDepth, uPercyDepth;
-vec3 SUNWARD;
+vec3 skyDirection;
 
 // Compare heights before averaging, with a small bias to avoid self-shadowing.
 float sunCoverage(highp sampler2D depths, vec2 uv, float ref) {
@@ -108,7 +109,7 @@ float sunCoverage(highp sampler2D depths, vec2 uv, float ref) {
 }
 
 float cardSun(vec3 q) {
-  vec2 floorAt = q.xz - q.y * (SUNWARD.xz / SUNWARD.y);
+  vec2 floorAt = q.xz - q.y * (skyDirection.xz / skyDirection.y);
   float ref = 1.0 - (q.y + 0.043) / 6.0;
   const vec4 garden = vec4(${GARDEN.join(", ")});
   vec2 uv = (floorAt - garden.xy) / garden.zw;
@@ -124,7 +125,7 @@ float structureSun(vec3 q) {
   // Project raised bed rims onto the walk.
   float height = 2.0 * BED_HALF.y;
   if (q.y < height - 0.02) {
-    vec2 top = q.xz + (height - q.y) * SUNWARD.xz / SUNWARD.y;
+    vec2 top = q.xz + (height - q.y) * skyDirection.xz / skyDirection.y;
     float edge = 1.0;
     for (int i = 0; i < BEDS; i++) {
       vec2 d = abs(top - BED[i]) - BED_HALF.xz;
@@ -134,24 +135,24 @@ float structureSun(vec3 q) {
   }
 
   // At solar noon the rays run parallel to the side walls, fence and posts.
-  if (abs(SUNWARD.x) > 1e-5) {
-    float side = sign(SUNWARD.x);
-    float wall = (side * GLASS_HALF - q.x) / SUNWARD.x;
-    vec3 a = q + wall * SUNWARD;
+  if (abs(skyDirection.x) > 1e-5) {
+    float side = sign(skyDirection.x);
+    float wall = (side * GLASS_HALF - q.x) / skyDirection.x;
+    vec3 a = q + wall * skyDirection;
     if (wall > 0.035 && wall < 14.0 && a.z > GLASS_FROM && a.z < GLASS_TO && a.y < EAVES) {
       float d = min(abs(fract(a.z - GLASS_FROM + 0.5) - 0.5), abs(a.y - 1.3));
       vis *= 0.86 * smoothstep(0.0, 0.078, d) * smoothstep(0.4, 0.56, a.y);
     }
-    float reach = (side * FENCE_HALF - q.x) / SUNWARD.x;
-    vec3 hit = q + SUNWARD * reach;
+    float reach = (side * FENCE_HALF - q.x) / skyDirection.x;
+    vec3 hit = q + skyDirection * reach;
     if (reach > 0.03 && hit.z > FENCE_FROM && hit.z < FENCE_TO && hit.y < 1.0) {
       float picket = smoothstep(0.038, 0.09, abs(fract(hit.z / 0.24) - 0.5) * 0.24);
       float rail = min(abs(hit.y - 0.3), abs(hit.y - 0.75));
       vis *= min(picket, smoothstep(0.01, 0.06, rail));
     }
     for (int i = 0; i < 2; i++) {
-      float t = ((i == 0 ? -1.05 : 1.05) - q.x) / SUNWARD.x;
-      vec3 post = q + t * SUNWARD;
+      float t = ((i == 0 ? -1.05 : 1.05) - q.x) / skyDirection.x;
+      vec3 post = q + t * skyDirection;
       if (t < 0.03 || post.y > 2.35 || post.z < LAMPS_FROM || post.z > LAMPS_TO || growLamp(post.z)) continue;
       vis *= smoothstep(0.0, 0.065, abs(fract(post.z / 4.6 + 0.5) - 0.5) * 4.6);
     }
@@ -161,11 +162,11 @@ float structureSun(vec3 q) {
   for (int i = 0; i < 2; i++) {
     float side = i == 0 ? -1.0 : 1.0;
     float rise = (RIDGE - EAVES) / GLASS_HALF;
-    float slope = SUNWARD.y + SUNWARD.x * side * rise;
+    float slope = skyDirection.y + skyDirection.x * side * rise;
     if (abs(slope) < 1e-5) continue;
     float h = (RIDGE - q.y - q.x * side * rise) / slope;
     if (h < 0.05 || h > 15.0) continue;
-    vec3 a = q + SUNWARD * h;
+    vec3 a = q + skyDirection * h;
     if (a.z < GLASS_FROM || a.z > GLASS_TO || a.x * side < 0.0 || abs(a.x) > GLASS_HALF) continue;
     float d = min(abs(fract(a.z - GLASS_FROM + 0.5) - 0.5), 1.5 * abs(fract(a.x / 1.5 + 0.5) - 0.5));
     vis *= 0.88 * smoothstep(0.0, 0.078, d);
@@ -178,7 +179,7 @@ float shadeSun(vec3 q, bool ground, bool carded, bool fence, inout vec4 c) {
   if (c.y == EYE || c.y == LIGHT || c.y == SPARK || c.y == FUR) return 0.0;
   float visible = cardSun(q) * structureSun(q);
   float strength = uDirectSun.w * (carded ? 0.46 : fence ? 0.38 : ground ? 1.0 : 0.74);
-  float warm = 1.0 - SUNWARD.y;
+  float warm = 1.0 - skyDirection.y;
   vec3 light = mix(vec3(1.035, 1.02, 0.96), vec3(1.15, 1.015, 0.78), warm);
   vec3 shadow = mix(vec3(0.82, 0.9, 1.055), vec3(0.78, 0.83, 1.08), warm);
   dye.rgb *= mix(vec3(1), mix(shadow, light, visible), strength);

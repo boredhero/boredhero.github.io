@@ -84,6 +84,12 @@ changes or produce is picked. Percy has a small moving shadow map of his
 own. The garden also accounts for shade from the beds, fence, lamp posts
 and greenhouse frame.
 
+At night, the moon shares those shadow maps. Its phase, height and
+position follow the date and local clock, using the time zone to estimate
+location. When the moon is new or below the horizon, dim skylight and
+the garden lamps keep the path visible. The greenhouse keeps its warm
+lighting throughout the night.
+
 The same light samples give leaf ridges a sheen, warm backlit petals and
 move highlights across rounded fruit. Brick stays matte, while the raised
 beds catch light along the grain. These effects run once per character.
@@ -96,7 +102,7 @@ greenhouse brick, glass and open doorways.
 
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
-`?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
+`?phase=0.5` (full moon when above the horizon), `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
 
 ## Credits
 

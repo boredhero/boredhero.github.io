@@ -1,4 +1,6 @@
 // Building blocks for drawing plants.
+import { MATERIAL_STRENGTH } from "../materials.js";
+
 export default `
 // ---- Leaves and stems. q is in metres, from the foot of the plant. ----
 struct Ink { vec4 c; vec3 rgb; float front; };
@@ -44,8 +46,11 @@ void stem(vec2 q, float x, float w, float top, float pad, vec3 rgb, float lean, 
   if (q.y < top && q.y > 0.0 && abs(q.x - x) < max(w, pad * 0.7)) { ink.c = vec4(0.5, STROKE, 0.0, 0.5 + lean); ink.rgb = rgb; }
 }
 
+uniform vec4 uDirectSun;
+float fruitY = 0.0; // zero in the card colour's alpha channel means no curved surface
+
 // Shared finish for produce: outline, rounding and highlight. ripe is 0 to 1.
-bool finish(vec2 k, float r, float ripe, float pad, float inside, float lum, vec3 rgb, float skin, bool leafy, bool flat_, inout Ink ink) {
+bool finish(int kind, vec2 k, float r, float ripe, float pad, float inside, float lum, vec3 rgb, float skin, bool leafy, bool flat_, inout Ink ink) {
   if (inside > 1.0) {
     if (inside < 1.0 + 0.9 * pad / r && ink.c.y > 0.5) { ink.c.x *= 0.35; return true; } // a dark outline keeps it off the leaves
     return false;
@@ -53,7 +58,13 @@ bool finish(vec2 k, float r, float ripe, float pad, float inside, float lum, vec
   float rim = smoothstep(0.62, 1.0, inside);
   if (!flat_ && !leafy) { // round it off: dark edge, soft highlight
     lum *= 1.0 - 0.5 * rim;
-    float spot = smoothstep(0.42, 0.12, length(k - vec2(-0.32, 0.36)));
+    float spot = 1.0 - smoothstep(0.12, 0.42, length(k - vec2(-0.32, 0.36)));
+    // Tomatoes, berries, grapes and melons. Leave the painted detail on stems and caps.
+    bool roundFruit = kind == 0 || kind == 1 || kind == 4 || kind == 5 || kind == 20 || kind == 21 || kind == 50 || kind == 61 || kind == 83 || kind == 84;
+    if (roundFruit && (skin == SKIN || skin == BERRY || skin == SEED)) {
+      fruitY = clamp(k.y * 0.4 + 0.5, 0.01, 1.0); // ink.c.w below already encodes k.x
+      spot *= 1.0 - (0.18 + 0.66 * uDirectSun.w) * ${MATERIAL_STRENGTH};
+    }
     rgb = mix(mix(rgb, rgb * vec3(0.78, 0.6, 0.72), rim), vec3(1.0, 0.95, 0.86), spot * 0.55);
     lum = max(lum, spot);
   }

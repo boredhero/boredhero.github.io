@@ -165,19 +165,19 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #elif FAMILY == 7
   peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
 #endif
-  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6, ink); // these shade themselves
+  return finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6, ink); // these shade themselves
 }
 
 ${percy}
 ${decor}
 
-bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
+bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
 #if FAMILY == 9
   {
     Cat cat = percy(q, int(uPercy.w + 0.5), uPercyState, pad / uPercySize);
     ink_ = vec4(cat.lum, cat.mat, 0.06, cat.angle);
-    rgb = cat.rgb;
+    color = vec4(cat.rgb, 0.0);
     return cat.on;
   }
 #else
@@ -192,7 +192,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
     Ink ink = Ink(vec4(0), vec3(1), -2.0);
     decor(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, tone.rgb, ink);
     ink_ = ink.c;
-    rgb = ink.rgb;
+    color = vec4(ink.rgb, 0.0);
     return ink.c.y > 0.5;
   }
 #else
@@ -223,7 +223,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   // The leaves of beets, kale and zinnias are painted in dabs
   if ((it.x == 6.0 || it.x == 13.0 || it.x == 15.0) && (ink.c.y == LEAFY || ink.c.y == VEIN)) ink.c.y = DAB;
   ink_ = ink.c;
-  rgb = ink.rgb;
+  color = vec4(ink.rgb, fruitY);
   return true;
 #endif
 #endif

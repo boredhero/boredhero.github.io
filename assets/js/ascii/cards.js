@@ -5,7 +5,8 @@
 // A scene provides `cards`:
 //   data: { array, width, height }   floats, one row per card, kept on the GPU
 //   art: GLSL defining  void place(int id, vec2 corner, out vec3 world, out vec2 q)   (vertex)
-//        and            bool draw(vec2 q, float pad, out vec4 ink, out vec3 rgb, out int part)
+//        and            bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part)
+//   color.a: optional material data for the scene. Picking uses outWho independently.
 //   families, family(id)             one big program takes seconds to compile, so each family of cards
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   present(): the families in use now
@@ -61,10 +62,9 @@ ${scene.cards.art}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
   if (deep < 0.65 && hash(gl_FragCoord.xy) > smoothstep(0.35, 0.65, deep)) discard; // dissolve as you brush past
-  vec4 ink; vec3 rgb; int part;
-  if (!draw(vQ, 0.5 * uCell.y / uScale / uFocal * deep, ink, rgb, part)) discard;
+  vec4 ink; int part;
+  if (!draw(vQ, 0.5 * uCell.y / uScale / uFocal * deep, ink, outDye, part)) discard;
   outInk = vec4(ink.x * 0.5, ink.y / 32.0, ink.z, fract(ink.w));
-  outDye = vec4(rgb, 1.0);
   outWho = vec4(float(vId & 255), float(vId >> 8), float(part), 255.0) / 255.0;
 }`;
 export const cardShaders = (scene, family) => [fragment(scene, family), vertex(scene, family)];
@@ -76,7 +76,7 @@ float cardAt(vec3 rd, vec3 forward) {
   return d >= 1.0 ? 1e6 : ${NEAR.toFixed(2)} / (1.0 - d) / dot(rd, forward);
 }
 vec4 cardInk() { vec4 c = texelFetch(uCardInk, ivec2(gl_FragCoord.xy), 0); return vec4(c.r * 2.0, floor(c.g * 32.0 + 0.5), c.b, c.a); }
-vec3 cardColor() { return texelFetch(uCardDye, ivec2(gl_FragCoord.xy), 0).rgb; }`;
+vec4 cardColor() { return texelFetch(uCardDye, ivec2(gl_FragCoord.xy), 0); }`;
 
 export class Cards {
   constructor(renderer, scene) {

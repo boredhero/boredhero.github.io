@@ -2,11 +2,12 @@
 // along the same arc in garden coordinates, independent of the camera.
 import { sunProgress } from "../heavens.js";
 
+const SUN_STRENGTH = 0.72;
 export function directSun(hour) {
   const k = sunProgress(hour);
   if (!(k > 0 && k < 1)) return [0, 1, 0, 0];
   const arc = Math.sin(k * Math.PI);
-  return [-1.18 * Math.cos(k * Math.PI), 0.26 + 1.23 * arc * arc, 0.52, 0.72 * Math.min(1, 3.5 * arc)];
+  return [-1.18 * Math.cos(k * Math.PI), 0.26 + 1.23 * arc * arc, 0.52, SUN_STRENGTH * Math.min(1, 3.5 * arc)];
 }
 
 const GARDEN = [-9, -15, 18, 68]; // x, z, width, length in metres
@@ -172,8 +173,9 @@ float structureSun(vec3 q) {
   return vis;
 }
 
-void shadeSun(vec3 q, bool ground, bool carded, bool fence, inout vec4 c) {
-  if (c.y == EYE || c.y == LIGHT || c.y == SPARK || c.y == FUR) return;
+// Return the unscaled daylight reaching the surface for material shading.
+float shadeSun(vec3 q, bool ground, bool carded, bool fence, inout vec4 c) {
+  if (c.y == EYE || c.y == LIGHT || c.y == SPARK || c.y == FUR) return 0.0;
   float visible = cardSun(q) * structureSun(q);
   float strength = uDirectSun.w * (carded ? 0.46 : fence ? 0.38 : ground ? 1.0 : 0.74);
   float warm = 1.0 - SUNWARD.y;
@@ -181,4 +183,5 @@ void shadeSun(vec3 q, bool ground, bool carded, bool fence, inout vec4 c) {
   vec3 shadow = mix(vec3(0.82, 0.9, 1.055), vec3(0.78, 0.83, 1.08), warm);
   dye.rgb *= mix(vec3(1), mix(shadow, light, visible), strength);
   c.x *= mix(1.0, mix(0.61, 1.15, visible), strength);
+  return visible * uDirectSun.w / ${SUN_STRENGTH};
 }`;

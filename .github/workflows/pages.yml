@@ -9,21 +9,17 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # One at a time, and never stop one halfway
 concurrency:
   group: pages
   cancel-in-progress: false
 
+# Two jobs, not one: straight after an upload, GitHub may not list the files yet, and the deploy fails
 jobs:
-  publish:
+  pack:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
         with:
@@ -31,5 +27,17 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: .
+
+  publish:
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
       - id: deployment
         uses: actions/deploy-pages@v5

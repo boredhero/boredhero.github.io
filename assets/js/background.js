@@ -300,8 +300,9 @@ function pressScene(event) {
   if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", event.clientX, event.clientY);
   if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
   if (result?.picked) add(result, event.clientX, event.clientY);
-  // The way into the game: pick something or pet Percy while reading, and the page falls away.
-  if ((result?.picked || result?.petted) && play.startRoam && !root.classList.contains("bare")) setBare(true);
+  // The way into the game: press anywhere in the garden while reading, and the page falls away.
+  // Only the button, Escape or a menu link brings it back, so no stray click ends the game.
+  if (play.startRoam && !root.classList.contains("bare")) setBare(true);
   else if (result?.picked) label();
   if (result && !playing) paint();
 }

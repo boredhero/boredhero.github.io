@@ -792,7 +792,7 @@ footer {
   position: fixed;
   z-index: 8;
   top: calc(var(--bar) + 1rem);
-  left: 1rem;
+  left: max(1rem, env(safe-area-inset-left));
   width: 14rem;
   max-height: calc(100vh - var(--bar) - 2rem);
   overflow-y: auto;
@@ -999,7 +999,7 @@ footer {
   position: fixed;
   z-index: 8;
   top: calc(var(--bar) + 0.5rem);
-  left: var(--edge);
+  left: max(var(--edge), env(safe-area-inset-left));
   display: grid;
   place-items: center;
   height: 2.875rem;
@@ -1035,7 +1035,10 @@ footer {
 }
 
 .bare .scene-sheet {
-  inset: calc(var(--bar) + 3.875rem) var(--edge) auto auto;
+  inset: calc(var(--bar) + 3.875rem) max(var(--edge), env(safe-area-inset-right)) auto auto;
+  max-height: calc(100dvh - var(--bar) - 4.375rem - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  touch-action: pan-y;
 }
 
 .scene-sheet > * {

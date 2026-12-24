@@ -39,6 +39,10 @@ background module use the version on `background.js`.
 
 ## ASCII background
 
+On touchscreens, tapping into the garden requests fullscreen where supported.
+If the browser declines, play continues in the tab. **Show windows** restores
+the portfolio and exits fullscreen if the garden requested it.
+
 Ultra uses a finer character grid at the same 2× resolution cap as Full. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.

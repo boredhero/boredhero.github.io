@@ -102,12 +102,12 @@ void trussJoin(vec2 q, vec2 from, vec2 to, float thick, float near, float pad, v
 vec3 trussTone(vec3 rgb) { return mix(rgb, vec3(0.62, 0.8, 0.36), 0.6); }
 // Little cherry tomatoes further down a truss. They ripen from the top down, and each can be picked.
 int frPart; // the one drawn here, counted from 1 after the six big ones, or 0
-void frTruss(vec2 q, vec2 a, float near, float pad, int first, vec3 tone, inout Ink ink) {
+void frTruss(vec2 q, vec2 a, float near, float shown, float pad, int first, vec3 tone, inout Ink ink) {
   vec2 d = q - a;
   if (abs(d.x) > 0.075 || d.y > 0.02 || d.y < -0.37 || near < ink.front) return;
   for (int j = 0; j < 7; j++) {
     float f = float(j), side = mod(f, 2.0) < 0.5 ? 1.0 : -1.0;
-    float r = max(0.0265 - 0.0013 * f, pad * 0.9), ripe = ripeness(first + j), grown = min(1.0, 0.3 + 2.5 * ripe);
+    float r = max((0.0265 - 0.0013 * f) * shown, pad * 0.9), ripe = ripeness(first + j), grown = min(1.0, 0.3 + 2.5 * ripe);
     vec2 at = vec2(side * (0.036 - 0.002 * f), -0.1 - 0.035 * f), e = (d - at) / (r * grown);
     if (ripe < 0.02) continue;
     float in_ = length(e);
@@ -189,10 +189,11 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
     }
     if (dry < 0.3 && uSeason.x < 0.3) for (int i = 0; i < 3; i++) { // the first two carry the big ripe ones, in the fruit slots
       float f = float(i), d = row + 1.8 + f * 2.6, side = cos(d - turn), near = -sin(d - turn);
-      if (!cherry || near < -0.33) continue;
+      float shown = smoothstep(-0.19, -0.06, near * 0.18); // fades round the back with the big ones, as in cards.js
+      if (!cherry || shown < 0.2 || i == 2 && near < -0.33) continue;
       vec2 a = vec2(side * 0.18, h * (i == 2 ? 0.62 : 0.44 + 0.33 * f));
-      if (i == 2) { a.y += 0.06; trussStem(q, vec2(0.035 * sin(a.y * 5.0 + row), a.y - 0.05), a + vec2(0.0, -0.03), a.y - 0.32, 0.0052, near + 1.41, pad, trussTone(rgb), ink); }
-      frTruss(q, a, near + 1.4, pad, 6 + 7 * i, trussTone(rgb), ink);
+      if (i == 2) { a.y += 0.06; trussStem(q, vec2(0.035 * sin(a.y * 5.0 + row), a.y - 0.05), a + vec2(0.0, -0.03), a.y - 0.32, 0.0052, near + 2.21, pad, trussTone(rgb), ink); }
+      frTruss(q, a, near + 2.2, i == 2 ? 1.0 : shown, pad, 6 + 7 * i, trussTone(rgb), ink);
     }
   } else if (kind == 9 || kind == 20) { // raspberry and blackberry: arching canes with a pale bloom, leaves in threes
     for (int i = 0; i < 6; i++) {

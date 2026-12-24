@@ -194,6 +194,10 @@ function label() {
   root.style.setProperty("--accent", scenes[current].colors.accent);
 }
 
+function removeMeadow() {
+  document.querySelector("#meadow")?.remove();
+}
+
 function fail(error) {
   console.warn("ASCII background unavailable:", error);
   cancelAnimationFrame(request);
@@ -202,6 +206,7 @@ function fail(error) {
   canvas.hidden = true;
   controls.hidden = true;
   root.classList.add("no-ascii");
+  removeMeadow();
 }
 
 async function begin() {
@@ -406,6 +411,8 @@ async function boot() {
     controls.hidden = false;
     switchButton.hidden = scenes.length < 2;
     canvas.classList.add("ready");
+    // Let the canvas fade over the meadow. With reduced motion there is no transition.
+    Promise.allSettled(canvas.getAnimations().map((animation) => animation.finished)).then(removeMeadow);
     setPlaying(playing);
     setTimeout(async () => { for (const scene of scenes) await renderer?.ready(scene); }, 3000); // so switching is instant
   } catch (error) { fail(error); }

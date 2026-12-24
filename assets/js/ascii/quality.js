@@ -3,38 +3,45 @@ export const LEVELS = [
   { name: "light", fps: 30, maxDpr: 1, rich: false, cell: [8, 13], smallCell: [7, 11] },
   { name: "medium", fps: 60, maxDpr: 1.5, rich: true, cell: [5.4, 9.4], smallCell: [5, 8.7] },
   { name: "full", fps: 60, maxDpr: 2, rich: true, cell: [3.34, 6], smallCell: [3.3, 6] },
+  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5] },
 ];
-const WINDOW = 75;
+const MIN_FPS = 30;
 
 export class AutoQuality {
-  constructor() {
-    this.level = 1;
-    this.ceiling = LEVELS.length - 1;
+  constructor(allowUltra = false) {
+    this.ceiling = LEVELS.findIndex((level) => level.name === (allowUltra ? "ultra" : "full"));
+    this.restart();
+  }
+
+  // Give each new scene the best available quality. Avoid bouncing between levels during play.
+  restart() {
+    this.level = this.ceiling;
     this.reset();
   }
 
   // Skip the first frames after any change: resizing and compiling are not typical.
   reset() {
-    this.frames = [];
+    this.frames = 0;
+    this.elapsed = 0;
+    this.slowWindows = 0;
     this.skip = 12;
   }
 
   // gap: milliseconds between drawn frames. Returns true when the level changed.
   sample(gap) {
-    if (this.skip-- > 0 || gap > 400) return false;
-    this.frames.push(gap);
-    if (this.frames.length < WINDOW) return false;
-    const target = 1000 / LEVELS[this.level].fps;
-    const slow = this.frames.filter((g) => g > target * 1.45).length / WINDOW;
-    this.frames = [];
-    if (slow > 0.25 && this.level > 0) {
-      this.level--;
-      this.ceiling = this.level; // do not bounce back up to a level that failed
-    } else if (slow < 0.06 && this.level < this.ceiling) {
-      this.level++;
-    } else {
-      return false;
-    }
+    if (this.level === 0 || this.skip-- > 0) return false;
+    this.frames++;
+    this.elapsed += gap;
+    if (this.elapsed < 1000) return false;
+
+    // Require two consecutive slow seconds. Allow 1 ms for rounding at exactly 30 fps.
+    const slow = this.elapsed > this.frames * 1000 / MIN_FPS + 1;
+    this.slowWindows = slow ? this.slowWindows + 1 : 0;
+    this.frames = 0;
+    this.elapsed = 0;
+    if (this.slowWindows < 2) return false;
+
+    this.level--;
     this.reset();
     return true;
   }

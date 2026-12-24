@@ -681,6 +681,17 @@ footer {
   transition: opacity 0.35s, visibility 0.35s;
 }
 
+.bare .bar {
+  display: none;
+}
+
+/* Move only the game controls up. The page underneath keeps its scroll position. */
+.bare .harvest,
+.bare .scene-controls,
+.bare .scene-speed {
+  --bar: env(safe-area-inset-top, 0px);
+}
+
 .bare main,
 .bare footer {
   visibility: hidden;
@@ -973,9 +984,8 @@ footer {
   border: 0;
 }
 
-/* Small screens. Reading: a short block at the bottom. Playing: everything but the
-   pad moves under the top bar, so the plants stay clear and tappable. */
-.scene-count,
+/* On small screens the controls move from the bottom to the top during play. */
+.scene-speed,
 .scene-sheet {
   color: var(--accent);
   background: #1b101d;
@@ -985,7 +995,7 @@ footer {
   font-weight: 600;
 }
 
-.scene-count {
+.scene-speed {
   position: fixed;
   z-index: 8;
   top: calc(var(--bar) + 0.5rem);
@@ -998,7 +1008,7 @@ footer {
   pointer-events: none;
 }
 
-.scene-count[hidden] {
+.scene-speed[hidden] {
   display: none;
 }
 
@@ -1061,7 +1071,7 @@ footer {
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
   .scene-controls {
-    right: var(--edge);
+    right: max(var(--edge), env(safe-area-inset-right));
     bottom: max(var(--edge), env(safe-area-inset-bottom));
     background: #1b101d;
   }
@@ -1069,6 +1079,45 @@ footer {
   .bare .scene-controls {
     top: calc(var(--bar) + 0.5rem);
     bottom: auto;
+  }
+
+  /* Keep the count in place when the list opens below the controls. */
+  .harvest {
+    top: calc(var(--bar) + 0.5rem);
+    left: max(var(--edge), env(safe-area-inset-left));
+    width: auto;
+    overflow: visible;
+    box-shadow: none;
+  }
+
+  .harvest .window-title {
+    position: static;
+    gap: var(--s1);
+    height: 2.75rem;
+    padding: 0 var(--s1);
+    color: var(--accent);
+    background: #1b101d;
+    border: 0;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .harvest .window-title::before,
+  .harvest .window-title span {
+    display: none;
+  }
+
+  .harvest ul {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: -1px;
+    width: min(14rem, 90vw);
+    max-height: min(45dvh, calc(100dvh - var(--bar) - 11rem - env(safe-area-inset-bottom)));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-y;
+    background: var(--window);
+    border: 1px solid var(--line);
   }
 
   .scene-controls > button:first-of-type,
@@ -1083,7 +1132,7 @@ footer {
 
   .pad {
     bottom: max(var(--edge), env(safe-area-inset-bottom));
-    left: var(--edge);
+    left: max(var(--edge), env(safe-area-inset-left));
     gap: 0.25rem;
     pointer-events: none;
   }
@@ -1102,8 +1151,18 @@ footer {
   }
 
   .scene-controls > button:not(.scene-pause, .scene-more),
-  .scene-count {
+  .scene-speed {
     padding-inline: 0.5rem;
+  }
+
+  .harvest .window-title,
+  .scene-controls #scene-clear {
+    font-size: 0.75rem;
+    padding-inline: 0.375rem;
+  }
+
+  .harvest .window-title {
+    gap: 0.25rem;
   }
 
   .pad button {
@@ -1179,7 +1238,7 @@ footer {
   .harvest,
   .pad,
   .roam-hint,
-  .scene-count,
+  .scene-speed,
   .scene-controls {
     display: none;
   }

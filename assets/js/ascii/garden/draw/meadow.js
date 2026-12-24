@@ -8,7 +8,7 @@ export default `${LUPIN}
 const int LAYERS = 12;
 // A turning surface over the meadow. Strokes follow its contours, so the grass streams and whirls
 float eddy(vec2 at) {
-  float t = drift_ * (0.05 + 0.045 * uDream);
+  float t = wind_ * (0.05 + 0.045 * uDream);
   return noise(at * vec2(0.42, 1.5) + vec2(-t, t * 0.4)) + 0.5 * noise(at * vec2(1.1, 2.9) + vec2(-t * 1.6, 9.0 - t * 0.5)) + 0.12 * sin(at.x * 0.9 - t * 6.0 + at.y * 2.0);
 }
 vec3 wildflower(float kind) { // drifts of one kind run into the next
@@ -33,7 +33,7 @@ float meadow(vec3 rd, float cell, float far, inout vec4 c) {
     out_ = out_ * 1.42 + 0.28;
     if (t <= 0.0) continue; // on the doorstep, the nearest layers are behind you
     if (q.z > ${f(FENCE.to)} && q.z < 57.0 && abs(q.x) < 4.6 || q.y > 1.5) continue; // the cottage and its doorstep
-    float along = (side ? q.z + 40.0 * sign(rd.x) : q.x + 90.0 * sign(rd.z)) + k * 17.3, pad = cell * t, clock = drift_ * (0.55 + 0.2 * uDream);
+    float along = (side ? q.z + 40.0 * sign(rd.x) : q.x + 90.0 * sign(rd.z)) + k * 17.3, pad = cell * t, clock = wind_ * (0.55 + 0.2 * uDream);
     // Long swells pass through it, and bend it over as they go
     float swell = sin(along * 0.55 - clock * 1.3 + k * 0.7) + 0.5 * sin(along * 1.35 - clock * 2.1 + k * 1.9);
     float h = tall * (0.3 + 0.62 * noise(vec2(along * 0.33, k * 5.1)) + 0.1 * noise(vec2(along * 1.7, k)) + 0.05 * gust * swell);
@@ -76,7 +76,7 @@ float meadow(vec3 rd, float cell, float far, inout vec4 c) {
     vec2 blade = vec2(-0.55 * gust * swell * up, 1.0); // it grows upwards, and the current takes over
     run = mix(blade, normalize(run + 1e-4) * 1.25, clamp(0.4 * uDream * (0.5 + 0.5 * smoothstep(0.0, 5.0, gone)), 0.0, 0.95));
     run = mix(run, vec2(1.0, 0.12), 0.65 * uSeason.w); // snow lies in drifts
-    float band = 0.5 + 0.5 * sin(here * 15.0 - drift_ * (0.6 + 0.35 * uDream) + k * 0.8), tip = smoothstep(0.35, 1.0, up);
+    float band = 0.5 + 0.5 * sin(here * 15.0 - wind_ * (0.6 + 0.35 * uDream) + k * 0.8), tip = smoothstep(0.35, 1.0, up);
     // Spring is fresh, summer deep with golden heads, autumn ripe and russet, winter snow
     float sort = noise(vec2(along * 0.24 + 3.0, k * 1.7)); // different grasses grow in drifts
     vec3 deep = seasonal(vec3(0.16, 0.5, 0.26), vec3(0.05, 0.32, 0.26), mix(vec3(0.42, 0.14, 0.14), vec3(0.44, 0.26, 0.08), sort), mix(vec3(0.34, 0.44, 0.86), vec3(0.6, 0.64, 0.86), uSky.w));

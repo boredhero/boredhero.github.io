@@ -181,12 +181,16 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     float lobed = smoothstep(0.55, 0.7, fract(row * 1.7)) * 0.85, blush = fract(row * 2.9);
     for (int i = 0; i < 4; i++) {
       float e = row + float(i) * 1.571 - turn, c = cos(e) * 0.66;
-      frLine(q, vec2(0.0, 0.05), vec2(c, 0.05 + 0.08 * sin(e)), 0.025, 0.007, pad, 0.55, vine, -0.9, ink);
+      frLine(q, vec2(0.0, 0.11), vec2(c, 0.05 + 0.08 * sin(e)), 0.025, 0.007, pad, 0.55, vine, -0.9, ink);
+      // Old and woody where they leave the crown
+      if (frLine(q, vec2(0.0, 0.124), vec2(c * 0.36, 0.085 + 0.03 * sin(e)), 0.018, 0.0085, pad, 0.7, mix(vec3(0.66, 0.46, 0.32), vine, smoothstep(0.03, 0.18, abs(q.x))), 0.35, ink) && pad < 0.006) ink.c.y = VEIN;
     }
+    vec2 knot = (q - vec2(0.0, 0.124)) / vec2(0.028, 0.024);
+    if (dot(knot, knot) < 1.0 + 0.3 * sin(knot.x * 6.0 + row) && ink.front < 0.5) { ink.front = 0.5; ink.c = vec4(0.62 + 0.16 * knot.y - 0.2 * smoothstep(0.3, 1.0, abs(sin(knot.x * 5.0 + knot.y * 2.0))) * detail(0.008, pad), VEIN, 0.0, 0.5); ink.rgb = vec3(0.66, 0.45, 0.32); }
     for (int i = 0; i < 14; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), e = row + mod(f, 4.0) * 1.571 + (r - 0.5) * 0.9 - turn, s = (floor(f / 4.0) + 0.8) / 4.2, near = -sin(e) * s;
       vec2 foot = vec2(cos(e) * s * 0.66, 0.05 - 0.09 * near), at = foot + vec2(0.05 * (r - 0.5), h * (0.32 + 0.42 * fract(r * 5.0) + 0.15 * (1.0 - s)) - 0.05 * near);
-      frLine(q, foot, at, 0.01, 0.0045, pad, 0.5, vine, near - 0.1, ink);
+      frLine(q, foot, at, 0.01, 0.0055, pad, 0.66, mix(vec3(0.7, 0.88, 0.44), vine, 0.25 + 0.6 * blush), near - 0.1, ink);
       float d = e + (r - 0.5) * 2.2;
       marketHeart(q, at, normalize(vec2(cos(d) * 0.8, 0.45 * sin(d) - 0.55)), 0.15 + 0.05 * r, lobed, near, pad, mix(rgb * (0.86 + 0.26 * r), vec3(0.72, 0.36, 0.6), smoothstep(0.6, 0.75, r) * smoothstep(0.35, 0.6, blush) * 0.88), mix(vec3(0.86, 0.94, 0.68), vec3(0.86, 0.5, 0.72), blush), ink);
     }
@@ -218,7 +222,16 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   } else if (kind == 55) { // potato: leafy upright stems, starry flowers on top
     for (int i = 0; i < 4; i++) {
       float f = float(i), x = 0.13 * cos(row + f * 1.9 - turn);
-      frLine(q, vec2(x * 0.3, 0.0), vec2(x, h * 0.8), 0.0, 0.009, pad, 0.5, mix(rgb, vec3(0.7, 0.5, 0.6), 0.3), -0.6, ink);
+      float low = smoothstep(0.3, 0.05, q.y);
+      vec3 stalk = mix(mix(rgb, vec3(0.72, 0.88, 0.42), 0.6), mix(vec3(0.95, 0.92, 0.7), own, own.b > 0.5 ? 0.35 : 0.0), low); // thick and juicy, pale at the soil
+      if (frLine(q, vec2(x * 0.45, 0.02), vec2(x, h * 0.8), 0.0, 0.0135, pad, 0.6 + 0.12 * low, stalk, -0.3, ink) && pad < 0.007) ink.c.y = SKIN;
+    }
+    // Earthed up: a low mound of crumbly soil, with the tubers in its sides
+    float side_ = q.x / 0.27, heap = 0.1 * (1.0 - side_ * side_) + 0.018 * (noise(vec2(q.x * 42.0, row)) - 0.4);
+    if (q.y < heap && abs(side_) < 1.0 && ripeness(0) > 0.0004) {
+      float clod = noise(vec2(q.x * 60.0 + row, q.y * 90.0)), crumb = noise(vec2(q.x * 150.0, q.y * 190.0 + row));
+      ink.front = 0.2; ink.c = vec4(0.24 + 0.26 * clod + 0.14 * crumb * detail(0.007, pad) + 0.22 * smoothstep(0.03, 0.0, heap - q.y), SOIL, 0.0, 0.0);
+      ink.rgb = mix(vec3(0.62, 0.4, 0.36), vec3(0.78, 0.54, 0.46), clod);
     }
     for (int i = 0; i < 13; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 12.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d);
@@ -397,16 +410,25 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.94, 1.0, 0.72), 0.35 * marketBump(p.x, -0.3, 0.35));
     if (p.y < 0.05 && p.z < 1.0) { rgb = green * vec3(0.8, 0.95, 0.75); lum = 0.6; }
   } else if (kind == 53) { // sweet potato: a lumpy spindle with a stringy tail
-    float seed = marketRow + 3.1 * float(marketSlot(k)), a = 0.28 * sin(seed * 2.0), dir = sin(seed * 5.0) < 0.0 ? -1.0 : 1.0;
-    vec2 e = vec2(k.x * cos(a) + k.y * sin(a), k.y * cos(a) - k.x * sin(a)); e.x *= dir;
-    float t = clamp(e.x / 1.75, -1.0, 1.0), mid = 0.09 * sin(e.x * 2.6 + seed), w = 0.8 * pow(1.0 - t * t, 0.62) * (1.0 - 0.3 * t) + 0.05 * sin(e.x * 5.0 + seed);
-    float v = (e.y - mid) / max(w, 0.04);
-    inside = abs(e.x) > 1.72 ? 9.0 : abs(v);
-    float line_ = smoothstep(0.7, 1.0, sin(e.x * 7.0 + 1.5 * sin(v * 2.0 + seed))) * smoothstep(0.75, 0.2, abs(v + 0.3 * sin(e.x * 3.0 + seed))) * detail(0.13, thin);
-    lum = 0.44 + 0.28 * smoothstep(-0.7, 0.7, v) + 0.09 * sin(e.x * 3.4 + seed) - 0.2 * line_;
-    rgb = mix(rgb, rgb * vec3(0.7, 0.55, 0.6), 0.6 * line_ + 0.4 * smoothstep(0.65, 1.0, abs(t)));
-    float tail = (abs(e.x) - 1.55) / 0.9;
-    if (tail > 0.0 && tail < 1.0 && abs(e.y - mid + 0.2 * tail * tail) < max(0.09 * (1.0 - 0.6 * tail), thin * 0.5)) { inside = 0.5; rgb = vec3(0.8, 0.52, 0.4); lum = 0.5; skin = STROKE; }
+    int slot = marketSlot(k);
+    float seed = marketRow + 3.1 * float(slot), size = max(vHow.x, 0.05), tall = (vFruit[slot].y + k.y * vFruit[slot].z) / size;
+    vec2 out_ = normalize(vFruit[slot].xy / size - vec2(0.0, 0.15) + vec2(1e-4, 0.0)); // it hangs from the crown, and goes down into the soil
+    float s = dot(k, out_), v0 = k.y * out_.x - k.x * out_.y, t = (s + 1.6) / 3.5, u = clamp(t, 0.0, 1.0);
+    float mid = 0.12 * sin(u * 5.0 + seed) * u, w = 1.9 * pow(u, 0.55) * pow(1.0 - u, 0.72) * (1.0 + 0.07 * sin(u * 16.0 + seed)), v = (v0 - mid) / max(w, 0.04);
+    inside = t < 0.0 || t > 1.0 ? 9.0 : abs(v);
+    if (t > 0.85 && t < 1.35) inside = min(inside, abs(v0 - mid - 0.1 * sin(t * 14.0 + seed)) / max(0.1 * (1.4 - t), thin * 0.6)); // a stringy tail
+    if (t > -0.16 && t < 0.12) inside = min(inside, abs(v0) / max(0.14, thin * 0.6)); // and a woody neck
+    bool pulled = ripeness(0) < 0.0004;
+    float over = pulled ? 9.0 : (tall - 0.004 - 0.22 * (1.0 - surfaced()) - 0.022 * (noise(vec2(k.x * 5.0, seed)) - 0.5)) / 0.08;
+    if (over < 0.0) inside = 9.0;
+    vec3 skin_ = marketTone.r > 0.8 && marketTone.b < 0.5 ? mix(rgb, vec3(0.86, 0.34, 0.36), 0.6) : rgb; // rosy skin on the orange ones
+    float seen = detail(0.12, thin), up = v * (out_.x < 0.0 ? -1.0 : 1.0), ring = smoothstep(0.8, 1.0, sin(s * 13.0 + 1.5 * sin(v * 2.0 + seed))) * smoothstep(0.55, 0.8, noise(vec2(s * 3.0, v * 2.0 + seed))) * seen;
+    float gleam = marketBump(up, 0.35, 0.22) * smoothstep(0.1, 0.25, t) * smoothstep(0.85, 0.5, t), hair = smoothstep(0.8, 1.0, sin(s * 9.0 + v * 7.0 + seed)) * smoothstep(0.68, 0.78, noise(vec2(s * 6.0 + seed, v * 4.0))) * seen;
+    lum = (0.72 + 0.18 * up + 0.05 * noise(vec2(s * 4.0, v * 3.0 + seed)) - 0.2 * ring) * (1.0 - 0.45 * smoothstep(0.65, 1.0, inside)) + 0.14 * gleam + 0.22 * hair;
+    rgb = mix(mix(skin_, skin_ * vec3(0.62, 0.5, 0.56), 0.7 * ring), vec3(0.98, 0.84, 0.72), 0.25 * gleam + 0.6 * hair); // fine pale rootlets
+    rgb = mix(vec3(0.66, 0.45, 0.32), rgb, smoothstep(0.02, 0.14, t));
+    float dirt = max(smoothstep(0.25, 0.0, over - 0.1 * noise(k * 5.0)), 0.6 * smoothstep(0.78, 0.84, noise(k * 4.0 + seed)));
+    rgb = mix(rgb, vec3(0.42, 0.29, 0.26), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
   } else if (kind == 54) { // onion: papery globe, fine lines running pole to pole, dry neck
     float white_ = smoothstep(0.7, 0.8, marketTone.b), neck = 0.23 + 0.34 * exp(-max(k.y - 1.13, 0.0) * 7.0), over = aboveSoil(k, 0.55);
     vec2 e = k / vec2(1.06, k.y > 0.0 ? 1.24 : 0.94); // taller above, since you look down on it
@@ -434,18 +456,26 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.92, 0.94, 1.0), 0.5 * ice); lum += 0.08 * ice;
   } else if (kind == 55) { // potato: smooth, uneven, with a few sunken eyes
     float seed = marketRow + 2.3 * float(marketSlot(k));
-    vec2 e = k / vec2(1.2, 0.86);
+    float lie = 0.7 * sin(seed * 2.0);
+    vec2 g_ = vec2(k.x * cos(lie) + k.y * sin(lie), k.y * cos(lie) - k.x * sin(lie)), e = g_ / vec2(1.22, 0.95); // no two lie the same way
     float a = atan(e.y, e.x + 1e-4);
-    inside = length(e) / (1.0 + 0.07 * sin(a * 2.0 + seed) + 0.05 * sin(a * 3.0 + seed * 2.0));
-    lum = 0.46 + 0.34 * shine;
+    inside = length(e) / (1.0 + 0.06 * sin(a * 2.0 + seed) + 0.04 * sin(a * 3.0 + seed * 2.0));
+    // The mound covers its foot, unevenly
+    float over = ripeness(0) < 0.0004 ? 9.0 : k.y + 0.55 + 0.3 * sin(seed) * k.x - 0.5 * (noise(vec2(k.x * 2.6 + seed, 1.0)) - 0.4) - 0.16 * (noise(k * 7.0) - 0.5) - 1.9 * (1.0 - surfaced());
+    if (over < 0.0) inside = 9.0;
+    rgb = mix(rgb, vec3(0.95, 0.8, 0.5), marketTone.b < 0.53 && marketTone.g > 0.7 ? 0.5 : 0.0); // yellow ones are the colour of butter
+    float gleam = smoothstep(0.5, 0.1, length((k - vec2(-0.3, 0.38)) / vec2(1.2, 0.8)));
+    lum = (0.76 + 0.16 * k.y - 0.06 * k.x) * (1.0 - 0.45 * smoothstep(0.62, 1.0, inside)) + 0.12 * gleam;
+    float russet = smoothstep(0.5, 0.9, noise(e * 6.0 + seed)) * detail(0.12, thin);
+    rgb = mix(rgb, rgb * vec3(0.86, 0.7, 0.56), 0.35 * russet); lum -= 0.03 * russet;
     for (int i = 0; i < 4; i++) {
       float f = float(i), g = seed + f * 2.4, r = 0.28 + 0.13 * f;
       vec2 d = e - vec2(cos(g), sin(g)) * r;
       float pit = marketBump(d.x, 0.0, 0.15) * marketBump(d.y, 0.0, 0.07), brow = marketBump(d.x, 0.0, 0.17) * marketBump(d.y - 0.5 * d.x * d.x, 0.13, 0.05), seen = detail(0.16, thin);
       lum += seen * (0.16 * brow - 0.3 * pit); rgb = mix(rgb, rgb * vec3(0.6, 0.46, 0.46), seen * pit);
     }
-    float soil = smoothstep(0.5, 0.75, noise(k * 2.2 + seed)) * smoothstep(0.3, -0.7, k.y) * detail(0.35, thin);
-    rgb = mix(rgb, vec3(0.5, 0.36, 0.32), 0.65 * soil); lum -= 0.12 * soil;
+    float dirt = max(smoothstep(0.22, 0.0, over), 0.6 * smoothstep(0.76, 0.82, noise(k * 3.4 + seed) * 0.8 + 0.2 * noise(k * 11.0)));
+    rgb = mix(rgb, vec3(0.42, 0.29, 0.26), 0.75 * dirt); lum *= 1.0 - 0.5 * dirt; // soil sticks to it in clods
   } else if (kind == 56) { // cabbage: a tight ball of wrapped leaves
     if (marketCover) return true;
     skin = PETAL;

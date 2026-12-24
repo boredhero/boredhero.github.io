@@ -398,12 +398,12 @@
   </aside>
 
   <div id="pad" class="pad" role="group" aria-label="Walk" hidden>
+    <span id="scene-speed" class="scene-speed" hidden></span>
     <button type="button" data-walk="forward" aria-label="Walk forward"></button>
     <button type="button" data-walk="left" aria-label="Step left"></button>
     <button type="button" data-walk="back" aria-label="Walk back"></button>
     <button type="button" data-walk="right" aria-label="Step right"></button>
   </div>
-  <p id="scene-speed" class="scene-speed" role="status" hidden></p>
   <p id="roam-hint" class="roam-hint window" hidden>WASD to walk, drag to look, click to pick</p>
 
   <div id="scene-controls" class="scene-controls" role="group" aria-label="Background animation" hidden>
@@ -434,7 +434,9 @@
       <option value="light">Light</option>
     </select>
     <button id="scene-more" class="scene-more" type="button" popovertarget="scene-sheet" aria-label="Scene settings" hidden></button>
-    <div id="scene-sheet" class="scene-sheet" popover role="group" aria-label="Scene settings"></div>
+    <div id="scene-sheet" class="scene-sheet" popover role="group" aria-label="Scene settings">
+      <label>Show FPS <input id="show-fps" type="checkbox" autocomplete="off"></label>
+    </div>
   </div>
 </body>
 </html>

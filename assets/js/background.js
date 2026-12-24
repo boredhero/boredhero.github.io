@@ -19,14 +19,15 @@ const ultraOption = qualitySelect.querySelector('[value="ultra"]');
 const monthSelect = document.querySelector("#scene-month");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
+const showFps = document.querySelector("#show-fps");
+const fpsRow = showFps.closest("label");
 const speedLabel = document.querySelector("#scene-speed");
 const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
 const ultraDisplay = matchMedia("(min-resolution: 2dppx), (pointer: fine) and (min-resolution: 1.5dppx)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-// ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
+// ?scene=garden&hour=19 pins the scene and clock.
 const params = new URLSearchParams(location.search);
-const debug = params.has("debug");
-const speed = { since: 0, frames: 0 };
+const speed = { active: false, elapsed: 0, frames: 0 };
 
 const state = {
   time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
@@ -89,9 +90,8 @@ function frame(now) {
   lastDrawn = now;
   const step = Math.min(gap, 100) / 1000;
   if (state.roam) scenes[current].play.move(state.roam, roamInput.read(), step, roamInput.hurry);
-  const automatic = qualitySelect.value === "auto";
-  if (automatic && auto.sample(gap)) resetSpeed(now);
-  else if (debug || (automatic && !compact.matches)) showSpeed(now);
+  if (qualitySelect.value === "auto" && auto.sample(gap)) resetSpeed();
+  else if (speed.active) showSpeed(gap);
   state.step = step;
   if (playing) state.time += step;
   const ease = 1 - Math.exp(-step * 5);
@@ -107,40 +107,31 @@ function frame(now) {
   paint();
 }
 
-function labelAuto(fps) {
-  let text = "Auto";
-  let title = "";
-  if (!compact.matches && qualitySelect.value === "auto") {
-    const preset = LEVELS[auto.level].name;
-    const initial = preset[0].toUpperCase();
-    text += ` ${initial}`;
-    title = `Auto · ${initial}${preset.slice(1)}`;
-    if (fps != null) {
-      text += ` ${fps}`;
-      title += ` · ${fps} fps`;
-    }
-  }
-  if (autoOption.textContent === text) return;
-  autoOption.textContent = text;
-  qualitySelect.title = title;
+function labelSpeed(fps) {
+  const name = level().name;
+  const initial = name[0].toUpperCase();
+  const rate = fps == null ? "" : ` ${fps}`;
+  const desktopAuto = !compact.matches && qualitySelect.value === "auto";
+  const text = desktopAuto ? `Auto ${initial}${name.slice(1)}${rate}` : "Auto";
+  if (autoOption.textContent !== text) autoOption.textContent = text;
+  if (!speedLabel.hidden) speedLabel.textContent = initial + rate;
 }
 
-function resetSpeed(now = performance.now()) {
-  speed.since = now;
+function resetSpeed() {
+  speedLabel.hidden = !compact.matches || !showFps.checked || !state.roam;
+  speed.active = !speedLabel.hidden || (!compact.matches && qualitySelect.value === "auto");
+  speed.elapsed = 0;
   speed.frames = 0;
-  labelAuto();
+  labelSpeed();
 }
 
-function showSpeed(now) {
+// Count only frames that passed the renderer's timing check.
+function showSpeed(gap) {
   speed.frames++;
-  if (now - speed.since < 1000) return;
-  const fps = Math.round((speed.frames * 1000) / (now - speed.since));
-  labelAuto(fps);
-  if (debug) {
-    nameLabel.textContent = `${fps} fps ${level().name}`;
-    if (compact.matches) speedLabel.textContent = nameLabel.textContent;
-  }
-  speed.since = now;
+  speed.elapsed += gap;
+  if (speed.elapsed < 1000) return;
+  labelSpeed(Math.round((speed.frames * 1000) / speed.elapsed));
+  speed.elapsed = 0;
   speed.frames = 0;
 }
 
@@ -219,8 +210,7 @@ function label() {
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
-  speedLabel.hidden = !compact.matches || !debug;
-  const mobileHarvest = compact.matches && root.classList.contains("bare") && !debug;
+  const mobileHarvest = compact.matches && root.classList.contains("bare");
   showBoard(play && (!small || mobileHarvest), compact.matches);
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
@@ -275,6 +265,7 @@ async function bringOn(scene) {
   } catch (error) { fail(error); }
 }
 pauseButton.addEventListener("click", () => setPlaying(!playing));
+showFps.addEventListener("change", () => resetSpeed());
 qualitySelect.addEventListener("change", () => {
   auto.restart();
   resetSpeed();
@@ -408,7 +399,7 @@ function arrange() {
     row.append("Quality", qualitySelect);
     monthRow = document.createElement("label");
     monthRow.append("Month", monthSelect);
-    sheet.replaceChildren(nameLabel, switchButton, monthRow, row);
+    sheet.replaceChildren(nameLabel, switchButton, monthRow, row, fpsRow);
   } else {
     controls.prepend(nameLabel, switchButton);
     monthRow = undefined;
@@ -425,7 +416,7 @@ addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open")
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { if (renderer && !debug) label(); });
+addEventListener("resize", () => { if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });

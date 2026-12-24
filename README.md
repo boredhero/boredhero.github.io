@@ -84,6 +84,10 @@ changes or produce is picked. Percy has a small moving shadow map of his
 own. The garden also accounts for shade from the beds, fence, lamp posts
 and greenhouse frame.
 
+The same light samples give leaf ridges a sheen, warm backlit petals and
+move highlights across rounded fruit. Brick stays matte, while the raised
+beds catch light along the grain. These effects run once per character.
+
 The garden precomputes lamp light, one bounce of indirect light and sky
 visibility. At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest

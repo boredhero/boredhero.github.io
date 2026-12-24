@@ -157,8 +157,11 @@ ${TRACE}
 ${WALLS}
 uniform highp sampler3D uLight;
 uniform vec4 uPercy;
+// Keep the light reaching this character for material shading, including occlusion.
+struct LampLight { float baked; float lantern; vec3 direction; };
 // q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
-void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, inout vec4 c) {
+void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, inout vec4 c, out LampLight lamps) {
+  lamps = LampLight(0.0, 0.0, vec3(0, 1, 0));
   if (carded && (c.y == LIGHT || c.y == EYE)) return; // shines by itself, as cats' eyes do
   bool fur = c.y == FUR, petal = carded && c.y >= PETAL && c.y <= SEED;
   vec3 s = q - rd * 0.14; // just in front of the surface
@@ -169,6 +172,7 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   if (!carded) l *= 1.0 - 0.6 * (1.0 - smoothstep(0.1, 0.42, length((q - uPercy.xyz) * vec3(1, 2, 1)))); // Percy's shadow
   bool inside = indoors(q);
   float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = inside ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
+  lamps.baked = lit;
   c.x *= (fur ? 0.72 * sky + 0.5 * lit : petal ? 1.15 * around + 0.8 * lit : around + 2.0 * lit) * mix(0.55, 1.0, fog);
   c.z = clamp(c.z + lit * (ground ? 0.3 : 0.16), 0.0, 0.7);
   vec3 hue = l.rgb / max(lit, 0.02);
@@ -194,7 +198,7 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   c.x += near * 0.3 * (0.3 + c.x);
   c.z = max(c.z, near * 0.6);
   vec3 at = eye + ahead * min(2.6, ahead.y < 0.0 ? (eye.y - 0.3) / -ahead.y : 9.0), v = at - s;
-  float d2 = dot(v, v);
+  float d2 = max(dot(v, v), 0.00001);
   if (d2 > 20.0) return;
   float w = uPointerOn / (1.0 + 0.8 * d2) * (1.0 - smoothstep(8.0, 20.0, d2)) * walls(s, at);
   if (w <= 0.0) return;
@@ -203,8 +207,10 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
     float k = clamp(dot(cat - s, v) / d2, 0.0, 1.0);
     w *= 1.0 - 0.9 * (1.0 - smoothstep(0.16, 0.4, length((s + v * k - cat) * vec3(1, 0.8, 1))));
   }
-  float back = carded && (c.y == STROKE || c.y >= LEAFY) ? smoothstep(-0.1, 0.5, dot(normalize(v), rd)) : 0.0; // shining through leaves
+  lamps.direction = v * inversesqrt(d2);
+  float back = carded && (c.y == STROKE || c.y >= LEAFY) ? smoothstep(-0.1, 0.5, dot(lamps.direction, rd)) : 0.0; // shining through leaves
   w /= 1.0 + 0.7 * w; // so that nearby ground keeps its texture
+  lamps.lantern = w;
   c.x += w * (1.2 + 0.7 * back) * (0.1 + c.x);
   c.z = max(c.z, w * (0.6 - 0.35 * back));
   dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.15, 1.2, 0.55), back * w);

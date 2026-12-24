@@ -131,7 +131,7 @@ bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
   } else if (kind == 81) { // kohlrabi: a globe swollen from the stem, held clear of the soil, with stalks clasping it all round
     vec3 stalk = purple ? mix(own, vec3(0.62, 0.36, 0.72), 0.5) : vec3(0.78, 0.93, 0.62), blade = purple ? mix(rgb, vec3(0.44, 0.62, 0.56), 0.45) : rgb;
-    float size = mix(0.45, 1.0, smoothstep(0.1, 0.95, ripeness(0))), ball = 0.082 * size, mid = 0.062 + ball;
+    float size = pulled() ? 1.0 : mix(0.45, 1.0, smoothstep(0.1, 0.95, ripeness(0))), ball = 0.082 * size, mid = 0.062 + ball;
     for (int i = 0; i < 10; i++) {
       float f = float(i), k = f / 9.0, r = fract(f * 0.618 + row * 0.37), e = row + f * 2.4 - turn, c = cos(e), n = -sin(e), up = 0.75 * k + 0.1; // the youngest at the top
       vec2 from = vec2(c * ball * sqrt(1.0 - up * up) * 0.94, mid + ball * (up - 0.2 * max(n, 0.0)));
@@ -165,15 +165,15 @@ bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   } else if (kind == 82) { // green onions: five to a clump, each a striped white shank that splits into hollow leaves
     vec3 white_ = vec3(0.97, 0.97, 0.9);
     for (int i = 0; i < 5; i++) {
-      float f = float(i), a = (f - 2.0) * 0.5, m = mod(f, 2.0), r = fract(f * 0.618 + row * 0.37), split = 0.085 + 0.03 * r, near = 0.3 - 0.35 * m;
+      float f = float(i), a = (f - 2.0) * 0.5, m = mod(f, 2.0), r = fract(f * 0.618 + row * 0.37), split = 0.1 + 0.035 * r, near = 0.3 - 0.35 * m;
       float lean = 0.16 * a + 0.05 * sin(row + f * 2.0), x0 = a * 0.044, xs = x0 + lean * split;
       for (int j = 0; j < 3; j++) {
         float g = float(j) - 1.0, u = fract(r * 7.0 + g * 0.38), top = h * (0.74 + 0.4 * u);
-        vec2 from = vec2(xs, split - 0.012 * abs(g)), tip = vec2(xs + (lean * 1.7 + 0.2 * g + 0.1 * (u - 0.5)) * top, top), way = mix(from, tip, 0.55) + vec2(-0.02 * g, 0.012);
+        vec2 from = vec2(xs, split - 0.012 * abs(g)), tip = vec2(xs + (lean * 1.2 + 0.13 * g + 0.08 * (u - 0.5)) * top, top), way = mix(from, tip, 0.55) + vec2(-0.02 * g, 0.012);
         vec3 tone = rgb * mix(vec3(0.7, 0.82, 0.86), vec3(1.16, 1.1, 0.86), fract(u * 3.0 + f * 0.38)); // blue-green to lime, so that each leaf shows
         float n = near - 0.02 * abs(g) + 0.01 * u;
-        marketTube(q, from, way, 0.0056, 0.0076, n, pad, mix(mix(vec3(0.8, 0.93, 0.56), tone, smoothstep(split, split + 0.09, q.y)), tone, 0.2), ink);
-        marketTube(q, way, tip, 0.0076, 0.0012, n + 0.005, pad, mix(tone, vec3(0.95, 0.9, 0.56), 0.6 * smoothstep(top * 0.93, top, q.y) * step(0.6, u)), ink);
+        marketTube(q, from, way, 0.0062, 0.0096, n, pad, mix(mix(vec3(0.8, 0.93, 0.56), tone, smoothstep(split, split + 0.09, q.y)), tone, 0.2), ink);
+        marketTube(q, way, tip, 0.0096, 0.0014, n + 0.005, pad, mix(tone, vec3(0.95, 0.9, 0.56), 0.6 * smoothstep(top * 0.93, top, q.y) * step(0.6, u)), ink);
       }
       float y = q.y + 0.085, w = 0.0095 + 0.0045 * exp(-y * y * 1500.0), v = (q.x - x0 - lean * max(q.y, 0.0)) / w, over = outOfSoil(q - vec2(x0, 0.0), 0.011);
       if (y > 0.0 && q.y < split + 0.012 * abs(v) && abs(v) < max(1.0, pad * 0.6 / w) && over > 0.0 && near + 0.05 > ink.front) {
@@ -234,7 +234,7 @@ bool greensFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
   } else if (kind == 80) { // broccoli: a dome of round florets on a branching pale stalk
     skin = PETAL;
     // A tight button at first, and a full head once it is ripe
-    float grown = mix(0.5, 1.0, smoothstep(0.35, 0.95, vFruit[0].w)), best = -9.0, edge = 9.0, tone = 0.0, small = thin / grown;
+    float grown = pulled() ? 1.0 : mix(0.5, 1.0, smoothstep(0.35, 0.95, vFruit[0].w)), best = -9.0, edge = 9.0, tone = 0.0, small = thin / grown;
     k = (k + vec2(0.0, 0.5)) / grown - vec2(0.0, 0.5);
     vec2 at = vec2(0.0);
     for (int i = 0; i < 14; i++) { // lumps spiral out over the dome; the highest one here is the one seen

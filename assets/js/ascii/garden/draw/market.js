@@ -266,7 +266,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     // The heart is small and loose until it is ripe, then stands up full and bright
     bool red = rgb.r > rgb.g;
     marketCrisp = true;
-    float heart = smoothstep(0.4, 0.97, ripeness(0));
+    float heart = pulled() ? 1.0 : smoothstep(0.4, 0.97, ripeness(0));
     vec3 pale = red ? vec3(0.96, 0.8, 0.8) : vec3(0.86, 0.97, 0.64), young = red ? vec3(0.86, 0.5, 0.56) : vec3(0.66, 1.0, 0.4);
     for (int i = 0; i < 18; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), way_ = 0.16 * sin(row * 3.0 + f * 2.0 + turn), k, len, wide, near, bend = 0.28;

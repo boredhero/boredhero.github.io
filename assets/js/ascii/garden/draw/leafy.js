@@ -122,9 +122,9 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       ink.rgb = mix(mix(rgb, vec3(0.62, 0.42, 0.42), 0.35 * r), red, 0.75 * vein);
     }
   } else if (kind == 7) { // carrot: a bright shoulder in the soil, juicy stalks from its crown, and lacy fronds
-    float crown = 0.095 + 0.04 * fract(row * 0.77), t = (crown - q.y) / 0.3; // the root, down to its tail
+    float crown = 0.08 + 0.035 * fract(row * 0.77), t = (crown - q.y) / 0.3; // the root, down to its tail
     if (t > 0.0 && t < 1.0) {
-      float x = q.x + 0.012 * t * t * sin(row * 3.0), w = 0.0275 * pow(smoothstep(-0.035, 0.1, t), 0.4) * (1.0 - 0.92 * pow(t, 1.15)), v = x / max(w, 0.001), over = outOfSoil(q, 0.026);
+      float x = q.x + 0.012 * t * t * sin(row * 3.0), w = 0.036 * pow(smoothstep(-0.03, 0.12, t), 0.4) * (1.0 - 0.92 * pow(t, 1.15)), v = x / max(w, 0.001), over = outOfSoil(q, 0.032);
       if (abs(x) < max(w, pad * 0.5) && over > 0.0) {
         float seen = detail(0.008, pad), ring = smoothstep(0.62, 0.74, noise(vec2(x * 46.0 + row, q.y * 230.0))) * seen, gleam = leafyBump(v, -0.38, 0.2) * smoothstep(0.02, 0.1, t);
         float dirt = max(smoothstep(0.012, 0.0, over), 0.75 * smoothstep(0.66, 0.76, noise(q * 95.0 + row)) * smoothstep(0.05, 0.01, over));
@@ -196,11 +196,8 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
 
 // k: position in units of the fruit's size. inside < 1 is part of the fruit. thin: one character, in the same units.
 bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
-  if (kind == 10 && leafyKind == 7) { // carrot: an orange shoulder, ringed, green where the light gets to it
-    inside = k.y < -0.6 ? 9.0 : length(k / vec2(0.95 - 0.1 * k.y, 0.88));
-    float top = smoothstep(0.35, 0.85, k.y);
-    lum = 0.66 + 0.3 * shine - 0.13 * (0.5 + 0.5 * cos(k.y * 13.0 + k.x * k.x * 2.0)) * detail(0.24, thin) - 0.16 * top;
-    rgb = mix(rgb, vec3(0.66, 0.72, 0.36), 0.5 * top);
+  if (kind == 10 && leafyKind == 7) { // a carrot is drawn with the rest of its plant
+    return true;
   } else if (kind == 10) { // beet: a round shoulder with a rough, corky crown where the stalks start
     if (leafyKind == 6) { // the root of a beet: dusky skin, and a crown of corky rings the stalks burst from
       float over = aboveSoil(k, 0.55), rough = noise(k * vec2(4.0, 7.0) + leafyRow);
@@ -223,7 +220,6 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
       rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
       return true;
     }
-    // a carrot is drawn with the rest of its plant
   } else if (kind == 12) { // garlic: papery white bulb, purple streaks running up to the neck
     float over = aboveSoil(k, 0.55), wide = max(k.y < 1.15 ? sqrt(max(1.0 - k.y * k.y * 0.75, 0.0)) : 0.0, 0.33 + 0.36 * exp(-max(k.y - 1.0, 0.0) * 6.0) * step(1.0, k.y)), up = smoothstep(1.05, 1.8, k.y);
     float across = k.x / wide, lon = asin(clamp(across, -0.98, 0.98)), clove = abs(cos(lon * 2.5 + 0.5 * sin(leafyRow)));

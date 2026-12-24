@@ -78,6 +78,12 @@ click detection. Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.
 
+The garden precomputes lamp light, one bounce of indirect light and sky
+visibility. At dawn and dusk, exposed surfaces pick up the sky's colors.
+Bright surfaces keep more shading detail as they approach the brightest
+character. The pointer lantern and fixed lamps share the same rules for
+greenhouse brick, glass and open doorways.
+
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
 `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.

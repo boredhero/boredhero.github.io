@@ -101,15 +101,17 @@ void fieldStar(vec2 q, vec2 at, float r, float near, float pad, inout Ink ink) {
 vec2 fieldAt; // set by fieldPlant, read by fieldFruit
 float fieldPad, fieldHigh;
 // Which way a zucchini points on screen, out from the crown, and how much of its length shows.
-vec3 fieldOut(vec2 k) {
+vec4 fieldOut(vec2 k) {
   float best = 1e3;
   vec2 to = vec2(1.0, 0.0);
   for (int i = 0; i < 3; i++) {
     vec2 d = fieldAt - vFruit[i].xy - k * max(vFruit[i].z, fieldPad * 1.1);
     if (vFruit[i].z > fieldPad * 0.5 && dot(d, d) < best) { best = dot(d, d); to = vFruit[i].xy - vec2(0.0, fieldHigh); }
   }
-  return vec3(normalize(to + vec2(1e-4, 0.0)), mix(0.5, 1.0, smoothstep(0.02, 0.24, length(to))));
+  return vec4(normalize(to + vec2(1e-4, 0.0)), mix(0.5, 1.0, smoothstep(0.0, 0.2, abs(to.x))), to.x);
 }
+// How far a fruit on the soil lies to the left or right of its plant, -1 to 1. Its reach is in crops.js.
+float vineLean(float x, int kind) { return clamp(x / (kind == 42 ? 0.5 : kind == 41 ? 0.45 : kind == 83 ? 0.4 : 0.34), -1.0, 1.0); }
 // What holds the fruit of cucumbers, zucchini, melons, squashes and pumpkins: a fleshy stalk from the
 // vine or the crown to the fruit's own stalk end, drawn after the fruit so that it is seen to join.
 void vineStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, int part, inout Ink ink) {
@@ -127,37 +129,39 @@ void vineStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       float y = to.y + 0.03;
       from = vec2(0.08 * sin(y * 5.0 + row), y); // on the climbing stem
     } else if (bush) {
-      vec2 crown = vec2(0.0, h * 0.2), way = mid - crown;
-      from = crown * vec2(1.0, 0.8);
-      to = mid - normalize(way + vec2(1e-4, 0.0)) * r * 2.1 * mix(0.5, 1.0, smoothstep(0.02, 0.24, length(way) * size));
+      vec2 crown = vec2(0.0, h * 0.42), way = mid - crown;
+      from = crown * 0.72;
+      to = mid - normalize(way + vec2(1e-4, 0.0)) * r * 2.1 * mix(0.5, 1.0, smoothstep(0.0, 0.2, abs(way.x) * size));
       bend = 0.012;
-    } else { // on the soil: the vine runs up beside the fruit, and the stalk arches from it to the shoulder
-      if (kind == 41) s = -1.0;
-      to = mid + r * (kind == 41 ? vec2(-1.02, 1.42) : kind == 42 ? vec2(0.2 + 0.03 * s, 1.24) : kind == 60 ? vec2(0.0, 1.05) : vec2(0.42 * s, 0.8));
-      from = vec2(mid.x + s * (r * (kind == 42 ? 1.45 : kind == 41 ? 1.7 : 1.3) + 0.045 + (kind == 41 ? 0.03 : 0.0)), 0.055);
-      bend = 0.35 * r + 0.02;
-      if (part == 0) frLine(q, vec2(0.0, 0.045), from, 0.02, 0.008, pad, 0.6, vine, -0.1, ink);
+    } else { // on the soil, the stalk end turned towards the plant. A short stalk reaches back to the vine it lies beside
+      s = -vineLean(mid.x, kind);
+      float behind = 1.0 - s * s;
+      bool topped = kind == 42 || kind == 60; // pumpkins carry their stalk on top, and it bends over to the vine
+      vec2 a = normalize(vec2(s, 0.55));
+      to = mid + r * (kind == 41 ? a * 1.72 : kind == 42 ? vec2(0.2, 1.26) : kind == 60 ? vec2(0.0, 1.1) : vec2(s * 0.95, 0.42 + 0.45 * behind));
+      from = topped ? mid + r * vec2(s * 1.0, 0.72 + 0.3 * behind) : vec2(to.x + s * 0.085, mix(0.06, to.y + 0.03, behind));
+      bend = topped ? 0.16 * r : 0.018;
     }
     float front = ink.front;
     ink.front = -2.0;
     if (frLine(q, from, to, bend, thick, pad, 0.92, tone, 2.0, ink)) { ink.c.y = SKIN; continue; }
     vec2 e = (q - to) / max(thick * 1.7, pad), n = (q - from) / max(thick * 1.6, pad);
     if (dot(e, e) < 1.0) { ink.c = vec4(0.6 + 0.16 * e.y, SKIN, 0.0, 0.5); ink.rgb = tone * 0.86; ink.front = 2.0; continue; } // it flares where it meets the fruit
-    if (!bush && dot(n, n) < 1.0) { ink.c = vec4(0.66, SKIN, 0.0, 0.5); ink.rgb = tone * 0.94; ink.front = 2.0; continue; }
+    if (climbs && dot(n, n) < 1.0) { ink.c = vec4(0.66, SKIN, 0.0, 0.5); ink.rgb = tone * 0.94; ink.front = 2.0; continue; }
     ink.front = 0.9;
-    if (!bush) fieldCurl(q, from, normalize(vec2(climbs ? s : s * 0.8, 0.8)), climbs ? 0.13 : 0.17, 3.0, 0.015, 1.5, pad, tone, ink);
-    // A leaf from the same joint, over the shoulder of some
-    if (own_ > 0.35 && dry < 0.6 && ink.front < 1.0) {
-      float wide = climbs ? 0.075 : kind == 42 ? 0.15 : kind == 41 ? 0.12 : 0.085;
-      if (climbs) fieldPalm(q, from + vec2(0.05 * s, 0.035), wide, normalize(vec2(0.8 * s, -0.7)), 0.95, 1.2, 0.8, 0.8, 0.0, pad, rgb, ink);
-      else if (kind != 83 && !bush) fieldPalm(q, from + vec2(0.02 * s, 0.05 + wide * 0.6), wide, normalize(vec2(s, -0.35)), 0.74, 1.2, 0.86, 1.5, 0.2, pad, rgb, ink);
+    if (!bush) fieldCurl(q, from, normalize(vec2(s, 0.8)), climbs ? 0.13 : 0.17, 3.0, 0.015, 1.5, pad, tone, ink);
+    // Leaves from the same joint hide part of most fruit, so there is something to hunt for
+    if (own_ > 0.25 && dry < 0.6 && ink.front < 1.0) {
+      float over = 0.25 + 0.45 * fract(own_ * 7.0), wide = (climbs ? 0.085 : kind == 42 ? 0.17 : kind == 41 || kind == 83 ? 0.13 : 0.1) * (0.85 + 0.3 * own_);
+      vec2 at = climbs ? from + vec2(0.05 * s, 0.03) : mix(from, mid + vec2(0.0, 0.75 * r), over) + vec2(0.0, 0.35 * wide), tip = normalize(vec2(climbs ? 0.8 * s : own_ - 0.6, -0.6));
+      if (!bush) fieldPalm(q, at, wide, tip, climbs ? 0.95 : 0.74, 1.2, kind == 83 ? 0.45 : kind == 42 || climbs ? 0.8 : 0.9, climbs ? 0.8 : 1.5, kind == 41 ? 0.5 : 0.1, pad, rgb * (0.86 + 0.2 * own_), ink);
     }
     ink.front = max(front, ink.front > 1.0 ? ink.front : front);
   }
 }
 
 bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
-  fieldAt = q * max(vHow.x, 0.05); fieldPad = pad * max(vHow.x, 0.05); fieldHigh = h * 0.2 * max(vHow.x, 0.05);
+  fieldAt = q * max(vHow.x, 0.05); fieldPad = pad * max(vHow.x, 0.05); fieldHigh = h * 0.42 * max(vHow.x, 0.05);
   if (kind == 0) { // corn
     float y = q.y / h, w = mix(0.027, 0.012, y), joint = abs(fract(y * 7.5) - 0.5) * 2.0; // 1 at a joint
     if (y > 0.0 && y < 0.97 && abs(q.x) < max(w * (1.0 + 0.14 * joint * joint), pad * 0.7)) {
@@ -321,10 +325,10 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     if (k.y > 1.5) { rgb = green; lum = 0.7; }
     if (k.y > 1.7 && k.y < 2.3 && abs(e.x) < max(0.09, thin * 0.6)) { inside = 0.5; rgb = green; lum = 0.6; }
   } else if (kind == 7) { // zucchini
-    vec3 out_ = fieldOut(k);
+    vec4 out_ = fieldOut(k);
     vec2 e = vec2(-dot(k, out_.xy), k.y * out_.x - k.x * out_.y); // the stalk end is towards the crown, the flower end away
     if (out_.x < 0.0) e.y = -e.y;
-    float x = e.x / (2.15 * out_.z), half_ = 0.46 + 0.12 * smoothstep(0.7, -0.7, x); // fuller towards the flower
+    float x = e.x / (2.15 * out_.z), half_ = 0.52 + 0.13 * smoothstep(0.7, -0.7, x); // fuller towards the flower
     inside = pow(pow(abs(x), 5.0) + pow(abs(e.y) / half_, 2.0), 0.42);
     float v = e.y / half_, golden = smoothstep(0.0, 0.2, rgb.r - rgb.g);
     float fleck = smoothstep(0.56, 0.7, noise(vec2(e.x * 6.0, e.y * 12.0) + 3.0)) * detail(0.15, thin), stripe = smoothstep(0.55, 1.0, cos(v * 9.0 + 0.4)) * detail(0.2, thin);
@@ -336,7 +340,7 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     if (x < -0.93) { rgb = vec3(0.95, 0.74, 0.4); lum = 0.66; } // the withered flower
     if (x > 0.84 && abs(e.y) < 0.46 - 0.5 * (x - 0.84)) { rgb = mix(vec3(0.62, 0.82, 0.38), vec3(0.8, 0.92, 0.6), 0.5 + 0.5 * cos(e.y * 22.0) * detail(0.14, thin)); lum = 0.78; } // the ridged, five-sided stalk flares over the end
   } else if (kind == 41) { // butternut: a round base and a long neck, leaning over
-    vec2 e = vec2(k.x * 0.8 + k.y * 0.6, k.y * 0.8 - k.x * 0.6);
+    vec2 a = normalize(vec2(-vineLean(fieldOut(k).w / max(vHow.x, 0.05), 41), 0.55)), e = vec2(k.x * a.y - k.y * a.x, dot(k, a)); // its neck lies towards the vine
     float bulb = length((e - vec2(0.0, -0.62)) / vec2(0.86, 0.8)), y = (e.y - 0.5) / 1.15;
     float neck = pow(pow(abs(e.x) / (0.5 + 0.12 * smoothstep(0.1, -0.8, y)), 2.0) + pow(abs(y), 4.0), 0.45);
     inside = min(bulb, neck);

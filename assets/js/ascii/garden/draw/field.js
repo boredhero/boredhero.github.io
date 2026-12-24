@@ -70,17 +70,18 @@ void fieldStrap(vec2 q, vec2 from, float dir, float len, float rise, float droop
   if (abs(e) < 0.14 * len) e = e < 0.0 ? -0.14 * len : 0.14 * len;
   float s = (q.x - from.x) / e;
   if (s <= 0.0 || s >= 1.0 || near < ink.front) return;
-  float slope = (rise - 2.0 * droop * s) / e;
+  float slope = (rise - 3.6 * droop * s * s) / e;
   float steep = min(sqrt(1.0 + slope * slope), 2.6);
-  float half_ = max(wide * (0.55 + 0.45 * smoothstep(0.0, 0.25, s)) * (1.0 - s * s * s), pad * 0.7);
-  float d = (q.y - from.y - rise * s + droop * s * s) / (half_ * steep);
-  float wave = 1.0 - 0.17 * detail(wide * 0.5, pad) * (0.5 + 0.5 * sin(s * 34.0 + dir * 3.0 + (d > 0.0 ? 0.0 : 2.0)));
+  float half_ = max(wide * (0.62 + 0.38 * smoothstep(0.0, 0.3, s)) * (1.0 - pow(s, 2.2)), pad * 0.7);
+  float d = (q.y - from.y - rise * s + 1.2 * droop * s * s * s) / (half_ * steep);
+  float wave = 1.0 - 0.3 * detail(wide * 0.5, pad) * (0.5 + 0.5 * sin(s * 21.0 + dir * 3.0 + (d > 0.0 ? 0.0 : 2.0)));
   if (abs(d) > wave) return;
   ink.front = near;
-  float rib = (1.0 - smoothstep(0.1, 0.1 + max(0.12, 0.9 * pad / half_), abs(d))) * detail(wide * 0.6, pad);
+  float rib = (1.0 - smoothstep(0.05, 0.05 + max(0.08, 0.9 * pad / half_), abs(d))) * detail(wide * 0.6, pad);
   float over = smoothstep(-0.15, 0.25, d); // the upper half catches the light
-  float lum = 0.36 + 0.3 * over + 0.2 * near + 0.1 * (1.0 - s);
-  lum *= 1.0 - 0.35 * smoothstep(wave - 0.3, wave, abs(d));
+  float lines = (0.5 + 0.5 * cos(d * 24.0)) * detail(wide * 0.16, pad); // fine veins run its whole length
+  float lum = 0.34 + 0.3 * step(0.0, d) + 0.18 * near + 0.1 * (1.0 - s) + 0.1 * (lines - 0.5);
+  lum *= 1.0 - 0.25 * smoothstep(wave - 0.12, wave, abs(d));
   ink.rgb = mix(rgb * (0.84 + 0.3 * hash(from * 31.0 + dir)), vec3(0.97, 0.97, 0.74), 0.6 * rib);
   ink.c = vec4(lum + 0.34 * rib, wide > pad * 2.4 ? VEIN : STROKE, 0.0, fieldLie(vec2(e, slope * e)));
 }
@@ -160,14 +161,38 @@ void vineStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
   }
 }
 
+// Which ear of corn this is, and how it leans: away from the stalk, from a joint. x, y: along the ear, up. z: which one.
+vec3 fieldEar(vec2 k) {
+  float best = 1e3, which = 0.0, lean = 0.0;
+  for (int i = 0; i < 2; i++) {
+    vec2 d = fieldAt - vFruit[i].xy - k * max(vFruit[i].z, fieldPad * 1.1);
+    if (vFruit[i].z > fieldPad * 0.5 && dot(d, d) < best) { best = dot(d, d); which = float(i); lean = vFruit[i].x / max(vHow.x, 0.05); }
+  }
+  return vec3(normalize(vec2(lean, 0.215)), which);
+}
+// The leaf an ear grows behind: its foot clasps the stalk and the bottom of the ear.
+void cornClasp(vec2 q, float pad, vec3 rgb, inout Ink ink) {
+  float size = max(vHow.x, 0.05);
+  for (int i = 0; i < 2; i++) {
+    if (vFruit[i].z <= pad * size) continue;
+    vec2 at = vFruit[i].xy / size, d = q - vec2(at.x * 0.12, at.y - 0.235);
+    float t = (d.y + 0.055) / 0.15, x = d.x - at.x * 0.55 * t * t, w = 0.041 * (1.0 - 0.9 * t * t);
+    if (t < 0.0 || t > 1.0 || abs(x) > max(w, pad * 0.6)) continue;
+    float v = x / w, edge = smoothstep(0.72, 0.95, abs(v));
+    ink.c = vec4(0.62 - 0.16 * v + 0.1 * cos(v * 11.0) * detail(0.008, pad) - 0.24 * edge, VEIN, 0.0, 0.5);
+    ink.rgb = mix(rgb * vec3(1.06, 1.06, 0.92), vec3(0.62, 0.36, 0.36), 0.6 * edge * smoothstep(0.2, 0.7, t)); // with a dry purple rim
+    ink.front = 2.0;
+  }
+}
+
 bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
   fieldAt = q * max(vHow.x, 0.05); fieldPad = pad * max(vHow.x, 0.05); fieldHigh = h * 0.42 * max(vHow.x, 0.05);
   if (kind == 0) { // corn
     float y = q.y / h, w = mix(0.027, 0.012, y), joint = abs(fract(y * 7.5) - 0.5) * 2.0; // 1 at a joint
     if (y > 0.0 && y < 0.97 && abs(q.x) < max(w * (1.0 + 0.14 * joint * joint), pad * 0.7)) {
-      float ring_ = smoothstep(0.86, 0.96, joint) * detail(0.02, pad);
-      ink.c = vec4(0.52 + 0.16 * smoothstep(w, -w, q.x) - 0.3 * ring_, w > pad * 1.6 ? VEIN : STROKE, 0.0, 0.5);
-      ink.rgb = mix(rgb, vec3(0.86, 0.9, 0.6), 0.25); ink.front = -0.25;
+      float ring_ = smoothstep(0.95, 0.985, joint) * detail(0.02, pad);
+      ink.c = vec4(0.58 + 0.2 * smoothstep(w, -w, q.x) - 0.3 * ring_, w > pad * 1.6 ? VEIN : STROKE, 0.0, 0.5);
+      ink.rgb = mix(mix(rgb, vec3(0.8, 0.92, 0.5), 0.45), vec3(0.72, 0.5, 0.36), 0.5 * ring_); ink.front = -0.25;
     }
     if (q.y < 0.12) for (int i = 0; i < 4; i++) { // brace roots
       float a = float(i) - 1.5;
@@ -175,7 +200,7 @@ bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
     }
     for (int i = 0; i < 10; i++) {
       float f = float(i), r = hash(vec2(f, row)), len = h * (0.4 - 0.021 * abs(f - 4.0));
-      fieldStrap(q, vec2(0.0, h * (0.07 + f * 0.083)), row + f * 3.14159 + (r - 0.5) * 1.2, len, h * (0.27 + 0.022 * f), h * (0.24 + 0.27 * r - 0.006 * f + 0.16 * dry), 0.052 * (1.0 - 0.35 * dry), pad, rgb, ink);
+      fieldStrap(q, vec2(0.0, h * (0.07 + f * 0.083)), row + f * 3.14159 + (r - 0.5) * 1.2, len, h * (0.27 + 0.022 * f), h * (0.24 + 0.27 * r - 0.006 * f + 0.16 * dry), 0.068 * (1.0 - 0.35 * dry), pad, rgb, ink);
     }
     float up = q.y - h * 0.94;
     if (up > 0.0 && up < 0.4 && abs(q.x) < 0.2) for (int i = 0; i < 7; i++) { // tassel
@@ -382,21 +407,56 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     rgb = mix(rgb * mix(vec3(1.0, 0.8, 0.62), vec3(1.0), crest), mix(vec3(0.84, 0.2, 0.12), vec3(1.0, 0.7, 0.24), crest * crest * show), red * 0.85);
     rgb = mix(rgb, vec3(1.0, 0.76, 0.3), red * smoothstep(0.42, 0.1, len));
   } else if (kind == 11) { // corn: an ear in its husk, parted to show the kernels, silk at the tip
-    vec2 e = vec2(k.x - 0.14 * k.y, k.y);
-    float y = (e.y + 0.1) / 2.15, half_ = 0.66 * sqrt(max(1.0 - y * y, 0.0)) * (1.0 - 0.22 * y) + 0.03, x = e.x / half_;
-    inside = max(abs(x), abs(y));
-    float part = 0.56 * smoothstep(-0.32, 0.15, y) * smoothstep(0.98, 0.7, y); // half width of the gap in the husk
-    if (abs(x - 0.06) < part) {
-      vec2 g = vec2(e.x * 4.4, e.y * 3.6);
+    vec3 ear = fieldEar(k);
+    float ripe = vFruit[int(ear.z)].w, open_ = smoothstep(0.84, 0.97, ripe), seed = float(vId) * 1.7 + 3.0 * ear.z, seen = detail(0.12, thin);
+    vec2 a = ear.xy;
+    float s = dot(k, a), v = k.x * a.y - k.y * a.x; // along the ear from its foot at -2.7 to its tip at 2.1, and across
+    // Ripe ears have opened: the husk has slipped down to a cup, and its leaves flop over the rim
+    float u = clamp((s + 2.7) / 4.9, 0.0, 1.0), wide = 0.78 * pow(smoothstep(-0.02, 0.4, u), 0.7) * (1.0 - 0.72 * smoothstep(0.55, 1.0, u)), rim = mix(2.3, -0.75, open_) + 0.3 * open_ * cos(v * 5.0 + seed);
+    float c_ = clamp((s + 1.0) / 3.05, 0.0, 1.0), cob = 0.6 * sqrt(max(1.0 - c_ * c_ * c_ * c_, 0.0)) * (1.0 - 0.16 * c_);
+    vec3 husk = mix(vec3(0.72, 0.94, 0.42), vec3(0.88, 0.98, 0.6), 0.5 * open_ + 0.25 * sin(seed));
+    if (s > -1.0 && s < 2.05 && abs(v) < max(cob, thin * 0.6)) { // rows of plump kernels
+      float x = v / cob, lon = asin(clamp(x, -0.99, 0.99));
+      vec2 g = vec2(lon * 2.5 + 0.5, s * 3.3 + 0.5 * mod(floor(lon * 2.5 + 0.5), 2.0) * 0.4), cell = floor(g), b = fract(g) - 0.5;
+      float dome = 1.0 - smoothstep(0.2, 0.56, length(b * vec2(1.0, 0.94))), light_ = smoothstep(0.24, 0.05, length(b - vec2(-0.12, 0.16)));
+      inside = abs(x); rgb = own;
       if (own.b > own.r) { // glass gem: every kernel its own colour
-        float gem = hash(floor(vec2(g.x + 0.5, g.y * 0.5 + 0.5)) + 7.0);
+        float gem = hash(cell + 7.0 + seed);
         rgb = gem < 0.2 ? vec3(0.55, 0.6, 0.98) : gem < 0.4 ? vec3(0.78, 0.48, 0.92) : gem < 0.6 ? vec3(1.0, 0.56, 0.68) : gem < 0.8 ? vec3(1.0, 0.86, 0.5) : vec3(0.6, 0.86, 0.86);
       }
-      lum = 0.8 + 0.18 * cos(g.x * 6.2832) * cos(g.y * 3.1416) * detail(0.24, thin); skin = SEED;
-      lum *= 1.0 - 0.4 * smoothstep(part * 0.7, part, abs(x - 0.06));
-    } else { rgb = mix(vec3(0.56, 0.84, 0.36), vec3(0.8, 0.95, 0.5), 0.5 + 0.4 * y); lum = 0.8 + 0.12 * cos(x * 9.0) * detail(0.3, thin) - 0.12 * x; skin = VEIN; }
-    float up = e.y - 1.72, fan = 0.2 + 0.26 * up;
-    if (up > 0.0 && up < 0.85 && abs(e.x - 0.25 * up * up) < fan) { inside = 0.5; rgb = mix(vec3(0.92, 0.72, 0.46), vec3(0.68, 0.36, 0.24), smoothstep(0.1, 0.7, up)); lum = 0.74; skin = STROKE; }
+      rgb *= 0.92 + 0.14 * hash(cell + seed);
+      float show = detail(0.2, thin);
+      lum = mix(0.82, 0.56 + 0.34 * dome, show) * (1.0 - 0.4 * smoothstep(0.55, 1.0, inside)) + 0.3 * light_ * show;
+      rgb = mix(mix(rgb * vec3(0.82, 0.62, 0.5), rgb, mix(1.0, smoothstep(0.0, 0.4, dome), show)), vec3(1.0, 0.98, 0.86), 0.55 * light_ * show);
+      skin = SEED;
+    }
+    if (s > -2.7 && s < rim && abs(v) < max(wide, thin * 0.6)) { // the husk: leaf wrapped over leaf
+      float x = v / wide, wrap = x - 0.34 * sin(s * 0.9 + seed), fold = smoothstep(0.09, 0.0, abs(wrap)) * seen, second = smoothstep(0.08, 0.0, abs(x + 0.62 - 0.12 * s)) * seen;
+      inside = abs(x); skin = VEIN;
+      lum = (0.84 - 0.12 * x + 0.08 * step(0.0, wrap) + 0.08 * cos((x + 0.05 * s) * 26.0) * seen) * (1.0 - 0.45 * smoothstep(0.6, 1.0, inside)) - 0.3 * fold - 0.16 * second;
+      rgb = mix(husk, vec3(0.92, 0.96, 0.7), 0.35 * smoothstep(0.35, 0.0, rim - s) * open_ + 0.2 * step(0.0, wrap));
+      rgb = mix(rgb, vec3(0.62, 0.4, 0.36), 0.4 * fold);
+      lum -= 0.25 * smoothstep(0.12, 0.0, rim - s) * open_;
+    }
+    if (open_ > 0.05) for (int i = 0; i < 2; i++) { // peeled back on both sides
+      float side = i == 0 ? 1.0 : -1.0, along = (v * side - 0.28) / (1.55 * open_ * (i == 0 ? 1.0 : 0.78)), mid = -0.85 + 0.62 * along - (i == 0 ? 1.7 : 1.35) * along * along;
+      if (along < 0.0 || along > 1.0) continue;
+      float half_ = 0.46 * (1.0 - along * along) * (0.7 + 0.3 * smoothstep(0.0, 0.3, along)) + 0.02, y = (s - mid) / half_;
+      if (abs(y) > 1.0) continue;
+      inside = abs(y); skin = VEIN;
+      lum = (0.86 + 0.12 * y + 0.08 * cos(y * 15.0) * seen) * (1.0 - 0.45 * smoothstep(0.7, 1.0, abs(y))) - 0.2 * smoothstep(0.1, 0.0, abs(y - 0.1)) * seen;
+      rgb = mix(husk, vec3(0.94, 0.98, 0.76), 0.35 + 0.3 * smoothstep(-0.2, 0.8, y));
+    }
+    // Silk spills over the tip and hangs in a long tassel, pale at first, then rosy, then brown
+    vec2 d = k - a * 2.0;
+    float way = a.x > 0.0 ? 1.0 : -1.0, low = 0.3 - d.y, // it falls on the outer side, clear of the kernels
+      long_ = mix(0.9, 2.1, open_), sag = way * 0.86 * (1.0 - exp(-max(low, 0.0) * 4.5)), across = d.x - sag, thick = 0.17 + 0.17 * smoothstep(0.0, 0.5, low) + 0.05 * sin(low * 5.0 + seed);
+    float strand = across * 9.0 + 0.8 * sin(low * 6.0 + across * 9.0 + seed), hair = abs(fract(strand) - 0.5), ends = long_ * (0.72 + 0.4 * hash(vec2(floor(strand), seed)));
+    if (low > 0.0 && low < ends && abs(across) < thick && (hair < 0.4 || seen < 0.5 || low < 0.35)) {
+      inside = 0.5; skin = STROKE;
+      lum = 0.92 + 0.2 * smoothstep(0.35, 0.05, hair) * seen - 0.12 * smoothstep(0.4, 1.0, low / long_);
+      rgb = mix(vec3(0.94, 0.95, 0.62), mix(vec3(1.0, 0.7, 0.78), vec3(0.95, 0.62, 0.48), smoothstep(0.35, 1.0, low / long_) * 0.7), mix(0.35, 1.0, open_) * smoothstep(0.0, 0.3, low));
+    }
   } else if (kind == 14) { // cucumber
     vec2 e = vec2(k.x - 0.07 * k.y * k.y + 0.12, k.y);
     float y = e.y / 2.3, x = e.x / (0.56 + 0.05 * sin(y * 4.0)), lemon = smoothstep(0.75, 0.9, rgb.r);

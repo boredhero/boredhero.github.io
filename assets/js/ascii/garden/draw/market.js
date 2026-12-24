@@ -24,6 +24,7 @@ int marketSlot(vec2 k) {
 float marketFrost(vec2 k, float thin) { return uSeason.w > 0.5 ? smoothstep(0.5, 0.8, noise(k * 2.6 + marketRow)) * detail(0.4, thin) : 0.0; }
 
 // A big soft leaf, widest near its rounded tip, with a pale rib, branching veins and a wavy edge.
+bool marketCrisp = false; // a dark line round each leaf, to keep a crowd of them apart
 bool marketFrond(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, float wave, float ribs, float near, float pad, vec3 rgb, vec3 pale, inout Ink ink) {
   vec2 d = q - at;
   float s = dot(d, dir) / len;
@@ -37,8 +38,9 @@ bool marketFrond(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, f
   float rib = (1.0 - smoothstep(0.6, 1.3, av / max(thick, pad * 0.7))) * detail(thick * 2.0, pad) * smoothstep(1.0, 0.8, s);
   float vein = smoothstep(0.45, 0.98, cos((s - av / len * 0.75) * ribs * 6.2832)) * detail(len * 0.5 / ribs, pad) * (1.0 - rib) * smoothstep(1.0, 0.7, h);
   float up = dir.x < 0.0 ? -side : side;
-  float lum = 0.42 + 0.12 * near + 0.1 * up + 0.12 * s + 0.3 * vein + 0.5 * rib;
+  float lum = 0.42 + 0.12 * near + 0.1 * up + 0.12 * s + 0.24 * vein + 0.34 * rib;
   lum += 0.2 * marketBump(h, 0.93, 0.12) * detail(wide * 0.12, pad) - 0.16 * marketBump(h, 0.7, 0.16); // the rolled edge catches light
+  if (marketCrisp) { lum += 0.1 * h * h - 0.12 * vein; lum *= 1.0 - 0.62 * smoothstep(1.0 - max(0.09, 1.3 * pad / w), 1.0, h); vein *= 0.5; }
   lum *= 1.0 - 0.45 * smoothstep(0.35, 0.0, s);
   ink.c = vec4(lum, wide > pad * 3.0 ? LEAFY : STROKE, 0.0, atan(dir.y, dir.x) / 3.14159 + 2.0);
   ink.rgb = mix(rgb, pale, clamp(0.9 * rib + 0.65 * vein, 0.0, 1.0));
@@ -260,12 +262,27 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       if (marketFrond(q, vec2(side * 0.05, 0.03 - 0.05 * toward), way, len, 0.15 + 0.03 * r, 0.35 * abs(side), 0.11, 5.0, near, pad, waxy * (0.84 + 0.3 * r), pale, ink)) marketCover = near > 0.2;
     }
   } else if (kind == 57) { // romaine: long upright leaves round a pale heart
-    vec3 pale = vec3(0.94, 0.99, 0.8);
-    for (int i = 0; i < 12; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), e = row + f * 2.4 - turn, side = cos(e), near = -sin(e), toward = max(near, 0.0);
-      vec2 way = normalize(vec2(side * (0.17 + 0.16 * r), 1.0));
-      float len = h * (0.98 + 0.14 * r) * (1.0 - 0.68 * toward) * (1.0 - 0.18 * abs(side));
-      if (marketFrond(q, vec2(side * 0.035, 0.0), way, len, 0.074 + 0.012 * r, 0.3, 0.15, 6.0, near, pad, rgb * vec3(0.84, 0.96, 0.8) * (0.76 + 0.42 * r), pale, ink)) marketCover = near > 0.2;
+    // A rosette in four layers: leaves fanned out behind, a ring standing up, the heart, and a few that flop over in front.
+    // The heart is small and loose until it is ripe, then stands up full and bright
+    bool red = rgb.r > rgb.g;
+    marketCrisp = true;
+    float heart = smoothstep(0.4, 0.97, ripeness(0));
+    vec3 pale = red ? vec3(0.96, 0.8, 0.8) : vec3(0.86, 0.97, 0.64), young = red ? vec3(0.86, 0.5, 0.56) : vec3(0.66, 1.0, 0.4);
+    for (int i = 0; i < 18; i++) {
+      float f = float(i), r = fract(f * 0.618 + row * 0.37), way_ = 0.16 * sin(row * 3.0 + f * 2.0 + turn), k, len, wide, near, bend = 0.28;
+      vec2 at = vec2(0.0, 0.02);
+      vec3 tone;
+      if (i < 5) { k = (f - 2.0) * 0.5 + way_; len = h * (0.86 + 0.14 * r - 0.2 * abs(k)); wide = 0.076; near = -0.6 + 0.05 * f; tone = rgb * (0.6 + 0.14 * r); }
+      else if (i < 10) { k = (f - 7.0) * 0.4 + way_; len = h * (0.72 + 0.12 * r - 0.14 * abs(k)); wide = 0.07; near = -0.2 + 0.06 * mod(f * 2.0, 5.0); tone = rgb * (0.82 + 0.16 * r); }
+      else if (i < 14) { k = (f - 11.5) * 0.2 + 0.6 * way_; len = h * mix(0.4, 0.7 - 0.1 * mod(f, 2.0), heart); wide = mix(0.034, 0.054, heart); near = 0.3 + 0.05 * mod(f * 3.0, 4.0); at.y = 0.05; bend = 0.1; tone = mix(rgb, young, 0.35 + 0.4 * heart) * (0.98 + 0.12 * r); }
+      else { k = (f - 15.5) * 0.95 + way_; len = 0.19 + 0.04 * r; wide = 0.068; near = 0.62 + 0.05 * mod(f * 3.0, 4.0); at = vec2(0.04 * sin(k), 0.17); tone = rgb * (0.94 + 0.16 * r); }
+      bool flop = i > 13;
+      vec2 dir = flop ? normalize(vec2(sin(k) * 1.1, -0.62 * cos(k * 0.8))) : normalize(vec2(sin(k), cos(k)));
+      if (!marketFrond(q, at + (flop ? vec2(0.0) : vec2(0.05 * sin(k), 0.0)), dir, len, wide, bend, 0.1, 7.0, near, pad, tone, pale, ink)) continue;
+      // Glossy and blistered between the veins, and dark down inside
+      float s = dot(q - at, dir) / len, blister = noise(q * 80.0 + f * 7.0);
+      ink.c.x *= flop ? 0.94 : 0.62 + 0.42 * smoothstep(0.15, 0.7, s);
+      ink.c.x += (0.13 * smoothstep(0.55, 0.8, blister) - 0.05 * smoothstep(0.45, 0.2, blister)) * detail(0.018, pad);
     }
   } else if (kind == 59) { // leek: folded straps in one flat fan
     float c = cos(fract(row * 0.71) * 3.14159 - turn), broad = (c < 0.0 ? -1.0 : 1.0) * (0.45 + 0.55 * abs(c));
@@ -501,27 +518,8 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, pale, 0.65 * vein + 0.3 * marketBump(lip, 0.03, 0.045));
     float ice = marketFrost(k, thin) * smoothstep(-0.4, 0.7, k.y);
     rgb = mix(rgb, vec3(0.92, 0.95, 1.0), 0.6 * ice); lum += 0.1 * ice;
-  } else if (kind == 57) { // romaine heart: tall ruffled leaves with thick pale ribs
-    if (marketCover) return true;
-    skin = PETAL;
-    for (int i = 0; i < 5; i++) { // front leaf first
-      float f = float(i), x0 = i == 0 ? 0.08 : i == 1 ? -0.52 : i == 2 ? 0.56 : i == 3 ? -0.24 : 0.3, top = (i == 0 ? 0.75 : i < 3 ? 1.25 : 1.8) + 0.12 * sin(marketRow + f * 2.0);
-      float t = (k.y + 2.1) / (top + 2.1);
-      if (t < 0.0 || t > 1.0) continue;
-      float side = k.x - x0 * (0.3 + 0.62 * t), w = 0.6 * (0.45 + 0.75 * t) * pow(1.0 - t, 0.33) * 1.25;
-      w *= 1.0 + 0.13 * sin(k.y * 8.0 + f * 2.0 + sign(side)) * detail(0.3, thin);
-      float in_ = abs(side) / max(w, 0.05);
-      if (in_ > 1.0) continue;
-      float wide = 0.17 * (1.1 - 0.75 * t), rib = 1.0 - smoothstep(0.6, 1.25, abs(side) / max(wide, thin * 0.5));
-      float vein = smoothstep(0.5, 1.0, cos((k.y - abs(side) * 0.8) * 9.0 + f)) * detail(0.28, thin) * (1.0 - rib);
-      float rim = max(smoothstep(0.75, 1.0, in_), smoothstep(0.93, 1.0, t));
-      inside = 0.7;
-      lum = 0.78 - 0.06 * f + 0.18 * vein + 0.24 * rib - 0.42 * marketBump(in_, 0.78, 0.16) + 0.16 * rim * detail(0.2, thin) - 0.22 * (1.0 - t);
-      rgb = mix(mix(vec3(0.98, 0.98, 0.7), rgb * vec3(0.78, 0.97, 0.7), smoothstep(0.15, 0.85, t) * (0.65 + 0.35 * smoothstep(0.1, 0.6, in_))), vec3(0.98, 1.0, 0.88), 0.75 * rib + 0.3 * vein);
-      break;
-    }
-    float ice = marketFrost(k, thin) * smoothstep(-0.8, 1.2, k.y);
-    rgb = mix(rgb, vec3(0.92, 0.95, 1.0), 0.6 * ice); lum += 0.08 * ice;
+  } else if (kind == 57) { // romaine
+    return true; // its heart is leaves too, drawn with the rest of the plant
   } else if (kind == 59) { // leek: a long white shank, leaves wrapping it alternately higher up
     float t = clamp((k.y + 1.9) / 4.9, 0.0, 1.0), w = 0.5 + 0.1 * exp(-t * 14.0), v = k.x / w;
     inside = k.y < -1.95 || k.y > 3.0 ? 9.0 : abs(v);

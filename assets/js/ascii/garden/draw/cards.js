@@ -40,6 +40,7 @@ bool lowCrop(int shape) {
 
 // How far to the left or right of its truss a tomato hangs. See truss in crops.js.
 float aside(int shape, float tall, int i, float seed) {
+  if (shape == 0) return (i == 0) == (fract(seed * 13.0) > 0.5) ? 0.12 : -0.12; // ears of corn lean out to either side
   if (shape != 1 && shape != 50) return 0.0;
   bool big = shape == 50, cherry = tall > 1.85;
   int each = big ? 4 : 3, j = i % each;
@@ -163,7 +164,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #elif FAMILY == 7
   peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
 #endif
-  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6, ink); // these shade themselves
+  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6, ink); // these shade themselves
 }
 
 ${percy}
@@ -206,6 +207,8 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
 #if FAMILY == 7
   peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
 #elif FAMILY == 2 || FAMILY == 3 || FAMILY == 5
+  if (it.x == 80.0) broccoliTuck(q / grow, pad / grow, leaf_.rgb, ink);
+  if (it.x == 0.0) cornClasp(q / grow, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
   vineStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
 #elif FAMILY == 1
   if (part == 0) part = frPart;

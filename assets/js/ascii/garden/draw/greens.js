@@ -45,7 +45,7 @@ bool greensLeaf(vec2 q, vec2 from, vec2 way, float arch, float wide, float bare,
   ink.front = near;
   float up = way.x < 0.0 ? -side : side, close = detail(wide * 0.3, pad);
   if (e < line && (b < 0.0 || detail(stalk * 1.6, pad) > 0.2)) { // stalk and midrib
-    ink.c = vec4(0.66 + 0.12 * near + 0.14 * up * detail(stalk, pad) - 0.12 * s, STROKE, 0.0, l.z / 3.14159 + 2.0);
+    ink.c = vec4(0.66 + 0.12 * near + 0.14 * up * detail(stalk, pad) - 0.12 * s, stalk > 0.0115 && line > pad * 1.5 ? SKIN : STROKE, 0.0, l.z / 3.14159 + 2.0);
     ink.rgb = mix(pale, rgb, 0.3 * s);
     return true;
   }
@@ -84,6 +84,19 @@ void greensCut(vec2 q, vec2 at, vec2 tip, float len, float face, float near, flo
   ink.rgb = mix(rgb, vec3(0.88, 0.97, 0.82), 0.5 * rib);
 }
 
+// Small leaves that hug the edge of a head of broccoli, drawn over it.
+void broccoliTuck(vec2 q, float pad, vec3 rgb, inout Ink ink) {
+  float size = max(vHow.x, 0.05), row = greensRow, foot = vFruit[0].y / size - 0.15, front = ink.front;
+  if (vFruit[0].z <= pad * size) return;
+  bool purple = own.b > own.g + 0.05;
+  ink.front = -2.0;
+  for (int i = 0; i < 4; i++) {
+    float f = float(i), r = fract(f * 0.618 + row * 0.53), side = i % 2 == 0 ? 1.0 : -1.0;
+    greensLeaf(q, vec2(side * 0.02, foot + 0.02 * r), vec2(side * (i < 2 ? 0.19 : 0.12) * (0.85 + 0.3 * r), i < 2 ? 0.1 + 0.05 * r : -0.03 + 0.05 * r), 0.05, 0.042 + 0.014 * r, 0.12, 0.5, 0.14, 0.008, 0.4 + 0.1 * f, pad, (purple ? mix(rgb, vec3(0.56, 0.6, 0.74), 0.4) : rgb) * (0.95 + 0.2 * r), purple ? vec3(0.86, 0.7, 0.88) : vec3(0.87, 0.95, 0.82), ink);
+  }
+  if (ink.front < -1.0) ink.front = front;
+}
+
 bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
   if (kind != 62 && (kind < 80 || kind > 84)) return false;
   float grow = max(vHow.x, 0.05);
@@ -104,17 +117,17 @@ bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
   } else if (kind == 80) { // broccoli: a thick pale stalk, big waxy leaves held out round the head
     vec3 pale = purple ? vec3(0.86, 0.7, 0.88) : vec3(0.87, 0.95, 0.82), waxy = purple ? mix(rgb, vec3(0.56, 0.6, 0.74), 0.4) : rgb;
-    float w = 0.026 + 0.006 * smoothstep(0.1, 0.0, q.y);
-    if (q.y > 0.0 && q.y < h * 0.62 && abs(q.x) < max(w, pad * 0.7)) {
+    float w = 0.031 + 0.008 * smoothstep(0.1, 0.0, q.y) + 0.012 * smoothstep(0.2, 0.34, q.y);
+    if (q.y > 0.0 && q.y < h * 0.56 && abs(q.x) < max(w, pad * 0.7)) {
       float scar = smoothstep(0.6, 1.0, sin(q.y * 95.0 + 2.0 * sin(q.x * 60.0 + row))) * detail(0.02, pad);
-      ink.c = vec4(0.68 - 0.3 * smoothstep(-0.2, 1.0, q.x / w) - 0.2 * scar, VEIN, 0.0, 0.5); ink.rgb = mix(pale, vec3(0.74, 0.82, 0.62), 0.35); ink.front = -0.1;
+      ink.c = vec4(0.8 - 0.3 * smoothstep(-0.2, 1.0, q.x / w) - 0.16 * scar, SKIN, 0.0, 0.5); ink.rgb = mix(pale, vec3(0.74, 0.82, 0.62), 0.35); ink.front = -0.1;
     }
     for (int i = 0; i < 10; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), e = row + f * 2.4 - turn, c = cos(e), n = -sin(e), toward = max(n, 0.0), k = f / 9.0;
       float len = (0.5 - 0.1 * k) * (0.88 + 0.2 * r);
       vec2 way = vec2(c * len * 0.86, len * (0.5 + 0.42 * k - 0.55 * toward) + 0.02);
       if (toward > 0.6) way *= 0.7;
-      greensLeaf(q, vec2(c * 0.02, h * (0.16 + 0.3 * k)), way, 0.07, 0.088 + 0.02 * r, 0.26, 0.85, 0.07, 0.0095, n, pad, waxy * (0.82 + 0.3 * r), pale, ink);
+      greensLeaf(q, vec2(c * 0.024, h * (0.14 + 0.28 * k)), way, 0.09, 0.115 + 0.025 * r, 0.24, 0.8, 0.13, 0.0135, n, pad, waxy * (0.82 + 0.3 * r), pale, ink);
     }
   } else if (kind == 81) { // kohlrabi: thin stalks standing out from a swollen stem
     vec3 stalk = purple ? vec3(0.82, 0.5, 0.78) : vec3(0.82, 0.95, 0.68), blade = purple ? mix(rgb, vec3(0.5, 0.62, 0.62), 0.45) : rgb;
@@ -186,13 +199,15 @@ bool greensFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
   } else if (kind == 80) { // broccoli: a dome of round florets on a branching pale stalk
     skin = PETAL;
-    float best = -9.0, edge = 9.0, tone = 0.0;
+    // A tight button at first, and a full head once it is ripe
+    float grown = mix(0.5, 1.0, smoothstep(0.35, 0.95, vFruit[0].w)), best = -9.0, edge = 9.0, tone = 0.0, small = thin / grown;
+    k = (k + vec2(0.0, 0.5)) / grown - vec2(0.0, 0.5);
     vec2 at = vec2(0.0);
-    for (int i = 0; i < 14; i++) { // florets spiral out over the dome; the highest one here is the one seen
-      float f = float(i), u = (f + 0.5) / 14.0, a = f * 2.4 + greensRow, s = sqrt(u), r = (purple ? 0.27 : 0.37) * (1.05 - 0.2 * u) * (0.9 + 0.2 * fract(f * 0.618));
+    for (int i = 0; i < 14; i++) { // lumps spiral out over the dome; the highest one here is the one seen
+      float f = float(i), u = (f + 0.5) / 14.0, a = f * 2.4 + greensRow, s = sqrt(u), r = (purple ? 0.38 : 0.44) * (1.05 - 0.2 * u) * (0.9 + 0.2 * fract(f * 0.618));
       vec2 g = vec2(cos(a), sin(a)) * s;
-      vec2 d = (k - vec2(g.x * 0.86, 0.34 + g.y * 0.34 - 0.5 * u)) / r;
-      float in_ = dot(d, d) * (1.0 + 0.09 * sin(d.x * 15.0) * sin(d.y * 15.0 + f));
+      vec2 d = (k - vec2(g.x * 0.8, 0.44 + g.y * 0.42 - 0.62 * u * u)) / r;
+      float in_ = dot(d, d);
       if (in_ > 1.0) continue;
       float up = 0.8 * (1.0 - u) - 0.9 * g.y + 0.6 * sqrt(1.0 - in_);
       if (up > best) { edge = best < -8.0 ? 1.0 : min(up - best, 1.0); best = up; at = d; tone = fract(f * 0.618); }
@@ -200,15 +215,20 @@ bool greensFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     }
     if (best > -8.0) {
       inside = 0.5;
-      float ball = length(at - vec2(-0.3, 0.42)), crease = smoothstep(0.3, 0.0, edge) + smoothstep(0.75, 1.0, dot(at, at));
-      vec2 g = at * mat2(0.8, 0.6, -0.6, 0.8) * 11.0;
-      float bead = sin(g.x + 0.8 * sin(g.y * 0.7)) * sin(g.y + 0.6 * sin(g.x * 0.6)) * detail(0.1, thin);
-      lum = 0.8 - 0.3 * smoothstep(0.2, 1.4, ball) - 0.24 * min(crease, 1.0) * detail(0.35, thin) + 0.26 * bead + 0.1 * k.y;
-      rgb = mix(rgb * (0.9 + 0.2 * tone), purple ? vec3(0.95, 0.76, 1.0) : vec3(0.84, 0.96, 0.6), clamp(0.24 * smoothstep(0.9, 0.1, ball) + 0.3 * bead, 0.0, 1.0));
-      rgb = mix(rgb, rgb * (purple ? vec3(0.62, 0.6, 0.8) : vec3(0.55, 0.78, 0.74)), 0.7 * min(crease, 1.0));
-    } else if (k.y < 0.1 && k.y > -1.6) { // the stalk forks under the head
-      float t = clamp((0.1 - k.y) / 1.0, 0.0, 1.0), w = mix(0.78, 0.25, t), x = k.x / w;
-      if (abs(x) < 1.0) { inside = 0.5; rgb = purple ? vec3(0.84, 0.72, 0.84) : vec3(0.82, 0.94, 0.68); lum = 0.66 - 0.14 * x - 0.3 * smoothstep(0.35, 0.0, abs(fract(x * 2.0) - 0.5)) * (1.0 - t) * detail(0.25, thin); skin = VEIN; }
+      // Every lump is packed with tiny round buds, dusty blue-green, with yellow-green showing between
+      float fine = detail(0.085, small), crease = max(smoothstep(0.24, 0.0, edge), 0.7 * smoothstep(0.7, 1.0, dot(at, at)));
+      vec2 g = k * 11.5; g.x += 0.5 * mod(floor(g.y), 2.0);
+      vec2 cell = floor(g), b = fract(g) - 0.5 - 0.3 * (vec2(hash(cell), hash(cell + 9.0)) - 0.5);
+      float bud = smoothstep(0.55, 0.15, length(b)), top = smoothstep(0.3, 0.05, length(b - vec2(-0.1, 0.14)));
+      float dome = smoothstep(1.5, 0.1, length(k - vec2(-0.3, 0.75)));
+      lum = (0.62 + 0.32 * dome) * (1.0 - 0.34 * crease) * mix(1.0, 0.7 + 0.36 * bud, fine) + 0.16 * top * fine;
+      vec3 dusty = purple ? mix(rgb, vec3(0.6, 0.5, 0.82), 0.4) : mix(rgb, vec3(0.46, 0.72, 0.56), 0.6), gap = purple ? vec3(0.46, 0.36, 0.62) : vec3(0.44, 0.64, 0.34);
+      rgb = mix(gap, dusty * (0.9 + 0.22 * hash(cell + 3.0)), mix(0.9, 0.25 + 0.75 * bud, fine));
+      rgb = mix(rgb, purple ? vec3(0.94, 0.84, 1.0) : vec3(0.84, 0.97, 0.86), 0.4 * top * fine + 0.12 * dome * tone);
+      rgb = mix(rgb, rgb * (purple ? vec3(0.62, 0.6, 0.8) : vec3(0.55, 0.78, 0.74)), 0.6 * crease);
+    } else if (k.y < 0.15 && k.y > -1.1) { // the stalk forks under the head
+      float t = clamp((0.1 - k.y) / 0.9, 0.0, 1.0), w = mix(0.66, 0.29, smoothstep(0.0, 0.8, t)), x = k.x / w;
+      if (abs(x) < 1.0) { inside = 0.5; rgb = purple ? vec3(0.82, 0.74, 0.8) : vec3(0.82, 0.92, 0.72); lum = 0.76 - 0.16 * x - 0.36 * smoothstep(0.3, 0.0, abs(fract(x * 2.0) - 0.5)) * (1.0 - t) * detail(0.25, small) - 0.22 * smoothstep(0.35, 0.0, t); skin = SKIN; }
     }
   } else if (kind == 81) { // kohlrabi: a flattened globe with a scar where each lower leaf came off
     if (greensCover) return true;

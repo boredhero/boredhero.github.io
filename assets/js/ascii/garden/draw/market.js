@@ -14,7 +14,7 @@ float marketIs(vec3 tone) { vec3 d = marketTone - tone; return 1.0 - smoothstep(
 int marketSlot(vec2 k) {
   int slot = 0;
   float best = 1e3;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 10; i++) {
     vec2 d = marketAt - vFruit[i].xy - k * max(vFruit[i].z, marketPad * 1.1);
     float off = vFruit[i].z <= marketPad * 0.5 ? 1e3 : dot(d, d);
     if (off < best) { best = off; slot = i; }
@@ -332,28 +332,37 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       if (abs(along) < 1.0 && abs(q.y - y - 0.02) < max(0.004, pad * 0.5)) { ink.c = vec4(0.4, STROKE, 0.05, 0.0); ink.rgb = vec3(0.8, 0.78, 0.84); ink.front = -1.5; }
     }
     if (abs(q.x + span) < max(0.028, pad * 0.7) && q.y < h * 0.95) { ink.c = vec4(0.46 - 0.16 * smoothstep(0.4, 1.0, abs(q.x + span) / 0.028), WOOD, 0.05, 0.0); ink.rgb = vec3(0.74, 0.62, 0.58); ink.front = n * 0.6 - 0.2; }
-    // the trunk and arms: gnarled wood with loose strips of bark
-    float bark = smoothstep(0.35, 0.75, noise(vec2(q.x * 90.0 + 3.0 * sin(q.y * 9.0), q.y * 9.0 + row))), seen = detail(0.012, pad);
-    float x = 0.03 * sin(q.y * 5.0 + row) + 0.014 * sin(q.y * 13.0 + row * 2.0), w = max(mix(0.044, 0.026, clamp(q.y / y2, 0.0, 1.0)) * (1.0 + 0.16 * sin(q.y * 23.0 + row)), pad * 0.8), off = abs(q.x - x) / w;
-    bool wood = off < 1.0 && q.y > -0.02 && q.y < y2;
-    float lie = 0.5 - 0.05 * cos(q.y * 5.0 + row);
+    // The trunk and arms of an old vine: twisted, knotted, and hung with shaggy strips of bark
+    float seen = detail(0.012, pad), x = 0.05 * sin(q.y * 4.2 + row) + 0.022 * sin(q.y * 11.0 + row * 2.0);
+    float w = max(mix(0.066, 0.034, clamp(q.y / y2, 0.0, 1.0)) * (1.0 + 0.2 * sin(q.y * 15.0 + row) + 0.12 * sin(q.y * 29.0 + row * 3.0) + 0.5 * exp(-q.y * 22.0)), pad * 0.8), v = (q.x - x) / w, lie = 0.5 - 0.08 * cos(q.y * 4.2 + row);
+    bool wood = abs(v) < 1.0 && q.y > -0.02 && q.y < y2;
+    vec2 grain = vec2(v * 2.6 + q.y * 7.0, q.y * 8.0 + row); // the grain winds round it
     for (int i = 0; i < 2; i++) {
-      float y = (i == 0 ? y1 : y2) - 0.045 * exp(-abs(along) * 9.0) + 0.012 * sin(along * 8.0 + row + float(i)), wa = max(0.019 * (1.15 - 0.6 * abs(along)), pad * 0.75), o = abs(q.y - y) / wa;
-      if (abs(along) < 0.95 && o < 1.0 && !wood) { wood = true; off = o; lie = 0.02; }
+      float y = (i == 0 ? y1 : y2) - 0.06 * exp(-abs(along) * 8.0) + 0.016 * sin(along * 8.0 + row + float(i)), wa = max(0.025 * (1.15 - 0.62 * abs(along)) * (1.0 + 0.22 * sin(along * 19.0 + row)), pad * 0.75), o = (q.y - y) / wa;
+      if (abs(along) < 0.95 && abs(o) < 1.0 && !wood) { wood = true; v = -o; lie = 0.02; grain = vec2(o * 2.2 + along * 3.0, along * 7.0 + row); }
     }
-    if (wood) { ink.front = -0.1; ink.c = vec4(0.5 + 0.22 * (bark - 0.5) * seen * 2.0 - 0.26 * smoothstep(0.4, 1.0, off), STROKE, 0.02, lie + 1.0); ink.rgb = mix(vec3(0.62, 0.46, 0.42), vec3(0.86, 0.7, 0.6), mix(0.5, bark, seen)); }
+    if (wood) {
+      float strip = noise(grain * vec2(2.4, 1.0)), crack = smoothstep(0.42, 0.28, noise(grain * vec2(4.2, 0.8) + 9.0)) * seen;
+      ink.front = -0.1;
+      ink.c = vec4((0.66 - 0.2 * v + 0.26 * (strip - 0.5) * seen) * (1.0 - 0.4 * smoothstep(0.6, 1.0, abs(v))) - 0.34 * crack, w > pad * 2.0 ? VEIN : STROKE, 0.02, lie + 1.0);
+      ink.rgb = mix(mix(vec3(0.62, 0.44, 0.32), vec3(0.88, 0.74, 0.58), mix(0.5, strip, seen)), vec3(0.34, 0.22, 0.18), 0.7 * crack);
+    }
     // shoots, leaves and tendrils; the leaves turn gold and drop as dry goes from 0 to 1
     vec3 shoot = mix(vec3(0.74, 0.8, 0.5), vec3(0.8, 0.58, 0.46), smoothstep(0.1, 0.6, dry)), gold = mix(rgb, vec3(0.98, 0.76, 0.32), smoothstep(0.0, 0.35, dry));
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 20; i++) { // the last six droop in front of the bunches
+      bool low = i > 13;
       float f = float(i), r = fract(f * 0.618 + row * 0.37), r2 = fract(f * 0.755 + row * 0.61), z = (mod(f, 7.0) + 0.5 + 0.6 * (r - 0.5)) / 3.5 - 1.0, away = i % 2 == 0 ? 1.0 : -1.0;
-      vec2 from = vec2(z * span, i < 7 ? y1 : y2), at = from + vec2(away * n * 0.16 + 0.08 * (r2 - 0.5), 0.05 + 0.25 * r * (i < 7 ? 1.0 : 0.62));
+      if (low) z = (float((i - 14) % 3) + 0.5 + 0.5 * (r - 0.5)) / 1.5 - 1.0;
+      vec2 from = vec2(z * span, i < 7 || i > 16 ? y1 : y2), at = from + (low ? vec2(0.06 * (r2 - 0.5), 0.02 - 0.05 * r) : vec2(away * n * 0.16 + 0.08 * (r2 - 0.5), 0.05 + 0.25 * r * (i < 7 ? 1.0 : 0.62)));
       if (abs(q.x - at.x) > 0.24 || abs(q.y - at.y) > 0.34) continue;
       float near = away * c * 0.6 + 0.3 * (r2 - 0.5);
-      near = c < 0.0 ? near : -near;
-      frLine(q, from, at, 0.0, 0.005, pad, 0.5, shoot, near - 0.1, ink);
+      near = low ? 0.9 + 0.1 * r : c < 0.0 ? near : -near;
+      frLine(q, from, at, 0.0, 0.0055, pad, 0.7, shoot, near - 0.1, ink);
       if (dry < 0.3 + 0.65 * r2) {
         float d = away * 0.9 + (r - 0.5) * 2.6 - 1.5708;
-        fieldPalm(q, at, 0.135 + 0.045 * r2, vec2(cos(d), sin(d)), 0.92, near, 0.66, 0.9, 0.0, pad, mix(gold, gold * vec3(1.05, 0.72, 0.66), smoothstep(0.1, 0.5, dry) * r), ink);
+        vec3 lit = mix(gold * (0.84 + 0.24 * r2), vec3(0.86, 0.96, 0.36), 0.5 * step(0.66, fract(r * 5.0)) * (1.0 - smoothstep(0.0, 0.35, dry))); // light shines through some
+        fieldPalm(q, at, (low ? 0.105 : 0.135) + 0.045 * r2, vec2(cos(d), sin(d)), 0.92, near, 0.7, 0.75, 0.0, pad, mix(lit, lit * vec3(1.05, 0.72, 0.66), smoothstep(0.1, 0.5, dry) * r), ink);
+        if (low && ink.front == near) marketCover = true;
       }
       if (i % 3 == 0) fieldCurl(q, at, normalize(vec2(-away * 0.8, 0.5)), 0.15, 3.5, 0.015, 0.7, pad, shoot, ink);
     }
@@ -540,26 +549,35 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.74, 0.62, 0.62), 0.75 * groove) * mix(vec3(1.0), vec3(1.1, 1.36, 1.2), smoothstep(0.62, 1.0, inside));
     float up = (k.y - 0.5) / 0.75, sx = k.x - 0.2 * sin(up * 3.6) * (seed - floor(seed) > 0.5 ? 1.0 : -1.0), sw = 0.14 + 0.22 * smoothstep(0.35, 0.0, up);
     if (up > 0.0 && up < 1.0 && abs(sx) < max(sw, thin * 0.6)) { inside = 0.5; rgb = mix(vec3(0.55, 0.72, 0.4), vec3(0.84, 0.7, 0.48), smoothstep(0.2, 0.9, up)); lum = 0.78 + 0.16 * cos(sx / sw * 5.0) * detail(0.12, thin); skin = WOOD; }
-  } else if (kind == 61) { // a bunch of grapes: round berries packed into a cone
-    float shape = 0.9 * smoothstep(1.35, 0.75, k.y) * (1.0 - 0.62 * smoothstep(0.5, -1.5, k.y)) + 0.1, show = detail(0.3, thin);
-    if (k.y > 1.7 || k.y < -1.8 || abs(k.x) > 1.4) return true;
-    vec2 g = vec2(k.x / 0.38, k.y / 0.33);
-    for (int i = 0; i < 2; i++) { // this row of berries, then the one behind it
-      float line_ = floor(g.y) + (i == 0 ? 0.0 : (fract(g.y) > 0.5 ? 1.0 : -1.0)), shift = 0.5 * mod(line_, 2.0) + 0.12 * sin(line_ * 2.1 + marketRow);
-      vec2 c = vec2(floor(g.x - shift) + 0.5 + shift, line_ + 0.5), at = c * vec2(0.38, 0.33);
-      float cone = 0.92 * smoothstep(1.5, 0.75, at.y) * (1.0 - 0.75 * smoothstep(0.5, -1.55, at.y));
-      if (abs(at.x) > cone || at.y > 1.15 || at.y < -1.45) continue;
-      vec2 d = (k - at) / 0.225;
-      float in_ = length(d);
-      if (in_ > 1.0) continue;
-      inside = 0.6 + 0.35 * smoothstep(0.6, 1.0, in_); skin = PETAL;
-      float bloom = smoothstep(1.1, 0.1, length(d - vec2(-0.25, 0.4))), spot = smoothstep(0.35, 0.1, length(d - vec2(-0.32, 0.36))), hue = 0.5 + 0.5 * sin(c.x * 2.3 + c.y * 3.7 + marketRow);
-      lum = mix(0.56, 0.34 + 0.34 * bloom + 0.36 * spot - 0.2 * smoothstep(0.55, 1.0, in_) - (i == 0 ? 0.0 : 0.14), show) + 0.1 * smoothstep(0.8, -0.8, k.x);
-      rgb = mix(rgb * mix(vec3(0.86, 0.82, 0.96), vec3(1.1, 0.92, 0.94), hue * show), mix(rgb, vec3(0.9, 0.9, 1.0), 0.75), 0.34 * bloom * show); // dusty bloom
-      break;
+  } else if (kind == 61) { // a bunch of grapes, packed into a cone. Each colours in its own time: green, then pink, then its own colour under a dusty bloom
+    if (marketCover || k.y > 1.7 || k.y < -1.9 || abs(k.x) > 1.5) return true;
+    int slot = marketSlot(k);
+    float seed = marketRow + 1.7 * float(slot), ready = vFruit[slot].w, show = detail(0.26, thin), best = -1.0, own_ = 0.0, layer = 0.0;
+    vec2 at_ = vec2(0.0), step_ = vec2(0.33, 0.275);
+    bool blue = marketTone.b > marketTone.r + 0.1, white_ = !blue && marketTone.g > marketTone.r;
+    for (int i = 0; i < 2 && best < 0.0; i++) { // the grapes in front, then those seen between them
+      vec2 g = k / step_ + (i == 0 ? vec2(0.0) : vec2(0.5, 0.5)), base = floor(g - 0.5);
+      for (int j = 0; j < 4; j++) {
+        vec2 cell = base + vec2(j % 2, j / 2), id = cell + 40.0 * float(i) + floor(seed * 9.0);
+        vec2 jig = vec2(hash(id), hash(id + 5.0)) - 0.5, at = (cell + 0.5 + vec2(0.5 * mod(cell.y, 2.0) - 0.25, 0.0) + 0.34 * jig - (i == 0 ? vec2(0.0) : vec2(0.5, 0.5))) * step_;
+        float wing = 0.2 * sin(seed * 3.0) * sign(at.x) * smoothstep(0.1, 0.8, at.y); // one shoulder is broader
+        if (abs(at.x) > (0.94 + wing) * smoothstep(1.5, 0.85, at.y) * (1.0 - 0.72 * smoothstep(0.7, -1.6, at.y)) || at.y > 1.12 || at.y < -1.62) continue;
+        vec2 d = (k - at) / (0.196 + 0.03 * jig.x);
+        float in_ = dot(d, d), top = sqrt(max(1.0 - in_, 0.0)) + 0.6 * hash(id + 11.0);
+        if (in_ < 1.0 && top > best) { best = top; at_ = d; own_ = hash(id + 3.0); layer = float(i); }
+      }
     }
-    if (inside > 1.0 && show < 0.6 && abs(k.x) < shape && k.y > -1.5 && k.y < 1.2) { inside = 0.7; lum = 0.5; skin = PETAL; }
-    if (inside > 1.0 && frStalk(k, 0.9, 1.65, 0.1, 0.06, thin)) { inside = 0.5; rgb = vec3(0.74, 0.72, 0.46); lum = 0.6; skin = STROKE; }
+    if (best > 0.0) {
+      float len = length(at_), late = own_ > 0.92 ? 0.35 : 0.0, turned = clamp((ready - 0.34 - 0.44 * own_) / 0.2, 0.0, 1.0) * (1.0 - late), dusty = smoothstep(1.2, 0.2, length(at_ - vec2(-0.2, 0.35))) * (0.6 + 0.4 * noise(at_ * 1.7 + own_ * 40.0)), spot = smoothstep(0.32, 0.12, length(at_ - vec2(-0.32, 0.38)));
+      vec3 raw = vec3(0.66, 0.82, 0.36), body = white_ ? vec3(0.76, 0.86, 0.34) : blue ? vec3(0.2, 0.25, 0.52) : vec3(0.66, 0.16, 0.32), haze = white_ ? vec3(0.95, 0.98, 0.7) : blue ? vec3(0.5, 0.66, 0.94) : vec3(0.92, 0.6, 0.72);
+      if (!white_) body = mix(body, blue ? vec3(0.4, 0.22, 0.5) : vec3(0.42, 0.14, 0.34), step(0.6, fract(own_ * 7.0)));
+      inside = 0.6; skin = PETAL;
+      rgb = white_ ? mix(raw, body, turned) : mix(mix(raw, vec3(0.88, 0.42, 0.52), smoothstep(0.1, 0.5, turned)), body, smoothstep(0.5, 0.95, turned));
+      rgb = mix(rgb, haze, (0.55 * dusty * turned + 0.2 * dusty) * show);
+      lum = mix(0.66, (0.74 + 0.16 * dusty) * (1.0 - 0.62 * smoothstep(0.62, 1.0, len)) + 0.24 * spot, show) * (1.0 - 0.38 * layer);
+      rgb = mix(rgb, vec3(1.0), 0.4 * spot * show);
+    } else if (show < 0.6 && abs(k.x) < 0.9 * smoothstep(1.4, 0.75, k.y) * (1.0 - 0.72 * smoothstep(0.7, -1.6, k.y)) && k.y > -1.6 && k.y < 1.1) { inside = 0.7; lum = 0.45; skin = PETAL; }
+    else if (frStalk(k, 0.85, 1.7, 0.1, 0.06, thin)) { inside = 0.5; rgb = vec3(0.8, 0.74, 0.42); lum = 0.7; skin = STROKE; }
   }
   return true;
 }`;

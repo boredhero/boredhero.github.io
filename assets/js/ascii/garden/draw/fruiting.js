@@ -357,6 +357,41 @@ bool blackBerry(vec2 q, vec2 c, float size, int id, float seed, float front, flo
   ink.front = front; frPart = id + 1;
   return true;
 }
+// One strawberry, hanging point down from c. It grows green, pales to cream, blushes, and reddens from the tip up to the shoulders.
+bool strawBerry(vec2 q, vec2 c, float size, int id, float seed, float front, float pad, inout Ink ink) {
+  float ripe = ripeness(id);
+  if (ripe < 0.02 || front < ink.front) return false;
+  float r = max(size * (0.42 + 0.58 * smoothstep(0.05, 0.75, ripe)) * (0.9 + 0.2 * fract(seed * 0.73)), pad * 0.9);
+  vec2 e = (q - c) / r + vec2(0.0, 1.0);
+  e.x += 0.2 * sin(seed * 3.0) * (e.y - 1.0);
+  if (abs(e.x) > 1.6 || e.y > 1.7 || e.y < -1.5) return false;
+  bool pine = own.g > 0.7;
+  vec2 cap = (e - vec2(0.0, 0.98 - 0.16 * e.x * e.x)) / vec2(1.12, 0.52); // the leafy cap
+  float star = abs(fract(atan(cap.x, cap.y + 1e-4) / 6.28318 * 8.0 + 0.5 + 0.1 * sin(seed)) - 0.5) * 2.0;
+  if (length(cap) < mix(1.0, 0.42, smoothstep(0.0, 0.8, star))) {
+    ink.c = vec4(0.72 - 0.22 * smoothstep(0.1, -0.5, cap.y) + 0.1 * (1.0 - star), SKIN, 0.0, 0.5); ink.rgb = mix(vec3(0.5, 0.76, 0.26), vec3(0.72, 0.88, 0.4), 1.0 - star); ink.front = front; frPart = id + 1;
+    return true;
+  }
+  float t = (1.0 - e.y) / 2.3, w = 1.04 * pow(clamp(t * 5.0, 0.0, 1.0), 0.45) * sqrt(max(1.0 - pow(clamp(t, 0.0, 1.0), 1.9), 0.0)), x = e.x / max(w, 0.05);
+  if (t < 0.0 || t > 1.0 || abs(x) > 1.0) return false;
+  float here = ripe + 0.16 * (t - 0.62) * (1.0 - smoothstep(0.9, 1.0, ripe)), lon = asin(clamp(x, -0.99, 0.99));
+  vec2 g = vec2(lon * 2.1 + seed, e.y * 2.7); g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 b = (fract(g) - 0.5) * vec2(1.25, 0.95);
+  float fine = detail(r * 0.34, pad), pip = smoothstep(0.23, 0.12, length(b * vec2(1.3, 1.0))), pit = smoothstep(0.44, 0.24, length(b)), gleam = smoothstep(0.52, 0.2, length((e - vec2(-0.32, 0.36)) / vec2(0.8, 1.1)));
+  float cream = smoothstep(0.3, 0.5, here), blush = smoothstep(0.55, 0.72, here), orange = smoothstep(0.7, 0.84, here), red = smoothstep(0.84, 0.95, here);
+  vec3 skin = mix(vec3(0.66, 0.8, 0.36), vec3(0.95, 0.94, 0.72), cream);
+  if (pine) skin = mix(skin, vec3(1.0, 0.9, 0.86), blush);
+  else {
+    skin = mix(mix(skin, vec3(1.0, 0.7, 0.6), blush), mix(vec3(1.0, 0.4, 0.2), vec3(0.93, 0.09, 0.13), red), orange);
+    skin = mix(skin, vec3(1.0, 0.72, 0.56), 0.6 * smoothstep(0.16, 0.04, t) * step(0.4, fract(seed * 1.9))); // some stay pale at the shoulders
+  }
+  float lum = (0.72 + 0.16 * smoothstep(0.8, -0.7, x)) * (1.0 - 0.5 * smoothstep(0.66, 1.0, abs(x))) * mix(1.0, 0.94 - 0.24 * pit, fine) + 0.22 * gleam * (1.0 - 0.7 * pit * fine);
+  ink.rgb = mix(skin, vec3(1.0, 0.9, 0.86), 0.45 * gleam * (1.0 - pit * fine)); // the light breaks up round the pits
+  ink.rgb = mix(ink.rgb, pine ? mix(vec3(0.8, 0.84, 0.4), vec3(0.94, 0.2, 0.2), blush) : vec3(1.0, 0.84, 0.4), 0.9 * pip * fine);
+  ink.c = vec4(mix(lum, 0.92, 0.8 * pip * fine), SKIN, 0.08 * red, 0.5);
+  ink.front = front; frPart = id + 1;
+  return true;
+}
 // Which way the top of an heirloom faces: in towards the stem of its truss.
 vec2 trussFace(int i) {
   int t = i / 4 * 4;
@@ -635,25 +670,38 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
         }
       } else if (dry < 0.5) blueCluster(q, tip, near, row + float(i) * 1.7, pad, i * 8, green_, ink);
     }
-  } else if (kind == 10) { // strawberry: a low crown, leaves in threes, fruit on arching stalks
-    if (abs(q.x) > 0.42) return true;
-    float s0 = row / 37.0;
-    for (int i = 0; i < 4; i++) { // the same places as the fruit slots
-      float f = float(i), x = cos(-1.57 + (f - 1.5) * 0.75 + s0 - turn) * 0.27;
-      frLine(q, vec2(0.0, 0.05), vec2(x, 0.155 + 0.035 * mod(f, 2.0)), 0.075, 0.004, pad, 0.6, vec3(0.86, 0.82, 0.56), 1.2, ink);
-      if (uSeason.x > 0.4 && i < 3) frBloom(q, vec2(x * 0.8 + 0.05, h * (0.8 + 0.12 * f)), 0.026, 1.3, pad, vec3(1.0, 0.8, 0.3), ink);
-    }
-    for (int i = 0; i < 9; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), d = row + f * 2.4, side = cos(d - turn), near = -sin(d - turn);
-      vec2 at = vec2(side * (0.17 + 0.06 * r), h * (0.62 + 0.24 * r - 0.2 * near));
-      frLine(q, vec2(0.0, 0.03), at, 0.02, 0.004, pad, 0.42, vec3(0.8, 0.84, 0.54), near - 0.2, ink);
-      if (abs(q.x - at.x) > 0.16 || abs(q.y - at.y) > 0.15) continue;
-      vec2 way = normalize(vec2(side * 0.8, 0.35 - 0.5 * near));
+  } else if (kind == 10) { // strawberry: a low crown under a mound of leaves in threes, with sprays of fruit lying out round it
+    if (abs(q.x) > 0.56) return true;
+    bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
+    float turned = outside ? smoothstep(0.35, 0.95, uSeason.z) : 0.0;
+    vec3 stalk = vec3(0.7, 0.82, 0.36);
+    if (fract(row * 1.7) > 0.5 && dry < 0.5) frLine(q, vec2(0.0, 0.03), vec2(0.5 * cos(row - turn), 0.02), 0.05, 0.0034, pad, 0.72, vec3(0.86, 0.36, 0.3), -0.3, ink); // a red runner
+    for (int i = 0; i < 12; i++) {
+      float f = float(i), r = fract(f * 0.618 + row * 0.37), d = row + f * 2.4 - turn, side = cos(d), near = -sin(d), inner = i > 7 ? 0.5 : 1.0;
+      vec2 at = vec2(side * (0.2 + 0.07 * r) * inner, h * (0.56 + 0.26 * r - 0.2 * near * inner + 0.24 * (1.0 - inner)));
+      if (frLine(q, vec2(0.012 * side, 0.02), at, 0.03, 0.0042, pad, 0.66, mix(stalk, vec3(0.84, 0.5, 0.4), 0.4 * r), near - 0.3, ink) && pad < 0.0026) ink.c.y = SKIN;
+      if (abs(q.x - at.x) > 0.2 || abs(q.y - at.y) > 0.18) continue;
+      vec2 way = normalize(vec2(side * 0.85 + 0.1, 0.3 - 0.55 * near));
       float v = (q.y - at.y) * way.x - (q.x - at.x) * way.y, s_ = v < 0.0 ? -1.0 : 1.0;
-      vec2 wing = way * 0.2 + vec2(-way.y, way.x) * 0.98 * s_;
-      vec3 form = vec3(0.75, 0.42, 2.12);
-      frBlade(q, at, wing, 0.1, 0.044, form, 0.1, 5.0, 6.0, 0.0, near, pad, rgb * 0.94, 0.0, ink);
-      frBlade(q, at, way, 0.112, 0.048, form, 0.1, 5.0, 6.0, 0.0, near + 0.01, pad, rgb, 0.0, ink);
+      vec2 wing = way * 0.24 + vec2(-way.y, way.x) * 0.97 * s_;
+      vec3 form = vec3(0.7, 0.42, 2.1), tone = mix(rgb * (0.76 + 0.36 * r) * (0.86 + 0.2 * near), vec3(0.9, 0.3, 0.2), turned * step(0.45, r)); // some go scarlet in autumn
+      frBlade(q, at, wing, 0.118, 0.056, form, 0.12, 6.0, 7.0, 0.0, near, pad, tone * 0.9, 0.1, ink);
+      frBlade(q, at, way, 0.13, 0.06, form, 0.14, 6.0, 7.0, 0.0, near + 0.02, pad, tone, 0.1, ink);
+    }
+    if (dry < 0.5) for (int i = 0; i < 7; i++) {
+      float f = float(i), r = fract(f * 0.618 + row * 0.53), d = row + 0.4 + f * 0.898 - turn, side = cos(d), near = -sin(d), front = near + 0.25 + 0.2 * r;
+      vec2 from = vec2(0.01 * side, 0.05), tip = vec2(side * (0.27 + 0.1 * r), 0.13 + 0.03 * r - 0.05 * near);
+      if (near < -0.75) continue;
+      if (outside && uSeason.x > 0.4) { vec2 up = vec2(side * 0.22, h * (0.8 + 0.3 * r) - 0.05 * near); frLine(q, from, up, 0.02, 0.003, pad, 0.7, stalk, near, ink); frBloom(q, up, 0.027, near + 0.5, pad, vec3(1.0, 0.8, 0.3), ink); }
+      if (abs(q.x - 0.5 * tip.x) > 0.5 * abs(tip.x) + 0.09 || q.y > 0.26) continue;
+      bool any_ = false;
+      for (int b = 0; b < 3; b++) {
+        float w = float(b), u = fract(w * 0.618 + r * 3.0), along = 1.0 - 0.27 * w;
+        vec2 on = caneAt(from, tip, 0.06, along), at = on + vec2((b == 1 ? -0.03 : 0.012) * sign(side + 1e-3), -0.012 - 0.03 * u);
+        if (strawBerry(q, at, 0.041, i * 3 + b, row + f * 2.3 + w, front + 0.02 * (2.0 - w), pad, ink)) { any_ = true; break; }
+        if (ripeness(i * 3 + b) > 0.02 && frLine(q, at, on, 0.004, 0.0028, pad, 0.74, stalk, front, ink)) frPart = 0;
+      }
+      if (!any_ && ripeness(i * 3) > 0.02 && caneArc(q, from, tip, 0.06, 0.0038, 0.003, pad, 0.76, stalk, front - 0.02, ink)) frPart = 0;
     }
   } else return false;
   return true;
@@ -682,15 +730,6 @@ bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout 
     rgb = mix(rgb, rgb * vec3(1.04, 1.4, 0.8), 0.6 * smoothstep(0.35, 0.95, e.y));
     rgb = mix(rgb, vec3(1.0, 0.97, 0.9), 0.7 * gleam * detail(0.35, thin));
     if (frStar((k - vec2(0.0, 1.27)) / vec2(1.0, 0.62), 0.86, 5.0, 0.17)) { inside = 0.5; rgb = green * vec3(0.66, 0.9, 0.52); lum = 0.7; }
-  } else if (kind == 5) { // strawberry: a wedge with sunken seeds under a leafy cap
-    float t = (0.95 - k.y) / 2.15, w = 1.08 * pow(clamp(t * 6.0, 0.0, 1.0), 0.4) * sqrt(max(0.0, 1.0 - pow(clamp(t, 0.0, 1.0), 2.2)));
-    inside = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x) / max(w, 0.05);
-    lum = 0.5 + 0.34 * shine;
-    vec2 g = k * vec2(2.5, 2.1); g.x += 0.5 * mod(floor(g.y), 2.0);
-    float pip = smoothstep(0.24, 0.1, length((fract(g) - 0.5) * vec2(1.4, 1.0))) * detail(0.2, thin);
-    lum += 0.4 * pip; rgb = mix(rgb, vec3(1.0, 0.9, 0.6), 0.85 * pip);
-    if (frStar((k - vec2(0.0, 0.92)) / vec2(1.0, 0.5), 1.12, 7.0, 0.45)) { rgb = green * vec3(0.98, 1.1, 0.86); lum = 0.76; inside = 0.5; }
-    if (frStalk(k, 1.0, 1.9, 0.0, 0.08, thin)) { rgb = vec3(0.86, 0.82, 0.56); lum = 0.6; inside = 0.5; skin = STROKE; }
   } else return false;
   return true;
 }`;

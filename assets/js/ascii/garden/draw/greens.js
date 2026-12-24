@@ -90,12 +90,17 @@ bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   greensRow = row; greensAt = q * grow; greensPad = pad * grow; greensCover = false;
   bool purple = own.b > own.g + 0.05;
   if (kind == 62) { // radish: a small upright tuft of rough leaves, each ending in one big round lobe
-    float foot = (own.r > 0.9 && own.b < 0.4 ? 0.105 : 0.075) / grow;
-    vec3 stalk = mix(vec3(0.86, 0.95, 0.68), own, own.g > 0.8 ? 0.0 : 0.45);
+    float foot = own.r > 0.9 && own.b < 0.4 ? 0.098 : 0.08;
+    vec3 stalk = mix(vec3(0.74, 0.92, 0.46), own, own.g > 0.8 ? 0.0 : 0.22);
     rgb *= mix(vec3(0.62, 0.8, 0.76), vec3(1.14, 1.08, 0.88), fract(row * 0.618)); // neighbours differ in shade
     for (int i = 0; i < 6; i++) {
       float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), len = h * (0.95 - 0.28 * r);
-      greensLeaf(q, vec2(c * 0.012, foot), vec2(c * len * 0.62, len * (0.74 - 0.34 * n)), 0.03, 0.036 + 0.01 * r, 0.26, 0.9, 0.1, 0.0055, n, pad, rgb * (0.84 + 0.3 * r), stalk, ink);
+      greensLeaf(q, vec2(c * 0.012, foot), vec2(c * len * 0.62, len * (0.74 - 0.34 * n)), 0.03, 0.036 + 0.01 * r, 0.26, 0.9, 0.1, 0.0082, n, pad, rgb * (0.84 + 0.3 * r), stalk, ink);
+    }
+    if (ink.c.y == STROKE && q.y < foot + 0.1) { // smooth, juicy stalks, reddish at the foot
+      float low = smoothstep(foot + 0.1, foot, q.y);
+      ink.c.x = mix(ink.c.x, 0.3 + 0.6 * ink.c.x, low); if (pad < 0.006) ink.c.y = SKIN;
+      ink.rgb = mix(mix(ink.rgb, vec3(0.66, 0.9, 0.36), 0.7 * low), stalk, 0.4 * smoothstep(foot + 0.03, foot, q.y));
     }
   } else if (kind == 80) { // broccoli: a thick pale stalk, big waxy leaves held out round the head
     vec3 pale = purple ? vec3(0.86, 0.7, 0.88) : vec3(0.87, 0.95, 0.82), waxy = purple ? mix(rgb, vec3(0.56, 0.6, 0.74), 0.4) : rgb;
@@ -163,14 +168,22 @@ bool greensFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
   bool purple = own.b > own.g + 0.05;
   if (kind == 62) { // radish: round, or long with a white tip, shouldering out of the soil
     bool long_ = own.r > 0.9 && own.b < 0.4;
-    vec2 e = long_ ? vec2(k.x / (0.62 + 0.06 * k.y), (k.y - 0.22) / 1.3) : k / vec2(1.02, 0.96);
-    inside = length(e);
-    lum = 0.66 + 0.34 * shine - 0.12 * smoothstep(-0.2, -0.9, k.y);
-    if (long_) rgb = mix(rgb, vec3(1.0, 0.95, 0.94), smoothstep(-0.18, -0.42, e.y + 0.05 * sin(k.x * 7.0)));
-    else rgb = mix(rgb, vec3(1.0, 0.94, 0.93), 0.75 * smoothstep(-0.55, -0.9, k.y));
-    if (own.g > 0.8) rgb *= mix(vec3(1.0), vec3(1.1, 1.36, 1.2), smoothstep(0.62, 1.0, inside)); // the shared rim shading is made for reds
-    float crown = smoothstep(0.7, 0.95, e.y);
-    rgb = mix(rgb, vec3(0.72, 0.84, 0.48), 0.7 * crown);
+    float over = aboveSoil(k, 0.55), slim = long_ ? 0.72 : 1.02, high = long_ ? 1.9 : 1.56;
+    vec2 e = k / vec2(slim, k.y > 0.0 ? high : 0.96);
+    float bow = sqrt(max(1.0 - e.y * e.y, 0.03)), x = k.x / bow / slim, seen = detail(0.14, thin);
+    inside = length(e) > 1.0 ? 9.0 : mix(length(e), abs(x), smoothstep(-0.2, 0.2, k.y));
+    if (k.y < -0.7 && k.y > -2.2) inside = min(inside, abs(k.x - 0.05 * sin(k.y * 5.0 + greensRow)) / max(0.26 * exp((k.y + 0.75) * (long_ ? 1.6 : 2.6)), thin * 0.6)); // its tail, seen when it is pulled
+    if (over < 0.0 || k.y > high - 0.14 && abs(k.x) < 0.3) inside = 9.0;
+    float top = high - 0.08, collar = smoothstep(top - 0.3, top - 0.08, k.y + 0.07 * cos(k.x * 13.0 + greensRow)); // pale where the stalks join
+    float gleam = exp(-(x + 0.36) * (x + 0.36) * 22.0) * smoothstep(0.12, 0.4, over) * smoothstep(top, top - 0.4, k.y), glow = exp(-(x - 0.62) * (x - 0.62) * 30.0) * smoothstep(0.1, 0.4, over);
+    lum = (0.72 + 0.14 * smoothstep(0.8, -0.6, x)) * (1.0 - 0.45 * smoothstep(0.68, 1.0, inside)) + 0.26 * gleam + 0.08 * glow + 0.08 * collar;
+    if (own.r > 0.9 && own.g < 0.4) rgb = mix(rgb, vec3(0.98, 0.1, 0.3), 0.45); // bright cherry red
+    rgb = mix(rgb, vec3(1.0, 0.95, 0.94), smoothstep(-0.3, -0.75, k.y + 0.05 * sin(k.x * 7.0))); // white below the soil
+    float fleck = smoothstep(0.66, 0.76, noise(vec2(k.x * 4.0 + greensRow, k.y * 13.0))) * seen;
+    rgb = mix(rgb, vec3(1.0, 0.84, 0.86), 0.18 * fleck + 0.42 * gleam);
+    rgb = mix(rgb, mix(vec3(0.96, 0.93, 0.8), vec3(0.76, 0.9, 0.5), smoothstep(top - 0.12, top + 0.1, k.y)), 0.85 * collar);
+    float dirt = max(smoothstep(0.2, 0.0, over - 0.1 * noise(k * 5.0)), 0.8 * smoothstep(0.62, 0.72, noise(k * 5.5 + greensRow)) * smoothstep(0.8, 0.2, over));
+    rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
   } else if (kind == 80) { // broccoli: a dome of round florets on a branching pale stalk
     skin = PETAL;
     float best = -9.0, edge = 9.0, tone = 0.0;

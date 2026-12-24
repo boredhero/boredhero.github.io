@@ -58,6 +58,14 @@ function palette(hour) {
 
 const HIDDEN = [0, -9], RISES = 5.5, UP = 14.5; // sunrise and hours of sun
 export const sunProgress = (hour) => ((hour - RISES + 24) % 24) / UP;
+// Crossfade for an hour after sunset and before sunrise. The sun and moon
+// never compete for the same shadow maps, even when both discs are visible.
+export function nightWeight(hour) {
+  const sinceRise = (hour - RISES + 24) % 24;
+  const t = max(0, min(1, sinceRise - UP, 24 - sinceRise));
+  return t * t * (3 - 2 * t);
+}
+
 let home;
 // span: how far to each side of straight ahead they rise and set, in radians.
 // low, high: how steeply above the horizon, as a slope. size: radius in radians.
@@ -66,12 +74,13 @@ export function heavens(hour, { span, low, high, size }) {
   const k = sunProgress(hour), sunny = k <= 1, climb = sunny ? sqrt(sin(k * PI)) : 0;
   const sun = sunny ? [span * (2 * k - 1), low + (high - low) * climb] : HIDDEN;
   const now = new Date();
-  now.setHours(Math.floor(hour), (hour % 1) * 60);
+  now.setHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0); // same minute as the garden clock
   const m = moonAt(now, home), phase = pinned === null ? m.phase : Number(pinned) % 1;
   const lost = m.height < 0 || (sunny && min(phase, 1 - phase) < 0.12); // too close to the sun to see
   // The whole sky is squeezed into the part ahead, but higher is still higher
-  const moon = lost ? HIDDEN : [span * sign(home.latitude) * (m.angle / m.half), low + (high - low) * min(1, sqrt(sin(m.height) / 0.94))];
-  return { ...palette(hour), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
+  const across = sign(home.latitude) * m.angle / max(m.half, 0.0001);
+  const moon = lost ? HIDDEN : [span * across, low + (high - low) * min(1, sqrt(sin(m.height) / 0.94))];
+  return { lunar: { phase, height: lost ? -1 : m.height, across }, ...palette(hour), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
 }
 
 export const HEAVENS = `

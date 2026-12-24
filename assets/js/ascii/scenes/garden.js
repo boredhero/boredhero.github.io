@@ -4,10 +4,11 @@ import { WIND } from "../shaders.js";
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import MEADOW from "../garden/draw/meadow.js";
-import { HEAVENS, heavens } from "../heavens.js";
+import { HEAVENS, heavens, nightWeight } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
+import { moonBeam, MOONLIGHT } from "../garden/moon.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -19,7 +20,16 @@ export default {
   camera,
   mist: 0.13,
   tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
-  uniforms: (state, view) => ({ uDirectSun: directSun(state.hour), uDream: [state.dream ?? 2], ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
+  uniforms(state, view) {
+    const { lunar, ...sky } = heavens(state.hour, {
+      span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
+    });
+    const night = nightWeight(state.hour);
+    return {
+      uDirectSun: directSun(state.hour), uMoonBeam: moonBeam(lunar, night), uNight: [night],
+      uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
+    };
+  },
   cards: { ...cards, art: art(cards), shadows: SunShadows },
   shaders: LIGHT_SHADERS,
   light: (renderer) => new Light(renderer, sizes(), today()),
@@ -40,6 +50,7 @@ vec3 WARM = vec3(1.0, 0.80, 0.58);
 void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
 
 ${CARDS_IN_SCENE}
+${MOONLIGHT}
 ${LIGHT_IN_SCENE}
 
 // ---- The garden itself ----
@@ -419,16 +430,16 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
     if (ahead < -1.0 || ahead > 16.0) continue;
     if (best < 1e3) { // the warm pool it makes on whatever is there
       vec3 q = w + rd * best;
-      float pool = smoothstep(0.62, 0.34, length(q - SUNWARD * dot(q, SUNWARD))) * step(q.y, 1.2) * day;
+      float pool = smoothstep(0.62, 0.34, length(q - skyDirection * dot(q, skyDirection))) * step(q.y, 1.2) * day;
       if (c.y == FUR) pool *= 0.35; // enough to warm him without bleaching his stripes
       c.x = c.x * (1.0 + 0.7 * pool) + 0.06 * pool;
       dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.3, 1.12, 0.66), pool);
     }
     // The shaft itself: how close this line of sight comes to its middle
-    float b = dot(rd, SUNWARD), d = dot(rd, w), e = dot(SUNWARD, w), den = max(1.0 - b * b, 0.02);
+    float b = dot(rd, skyDirection), d = dot(rd, w), e = dot(skyDirection, w), den = max(1.0 - b * b, 0.02);
     float along = (e - b * d) / den, out_ = (b * e - d) / den;
     if (along < 0.0 || along > 3.2 || out_ < 0.3 || out_ > best) continue;
-    vec3 gap = w + rd * out_ - SUNWARD * along;
+    vec3 gap = w + rd * out_ - skyDirection * along;
     float mote = 0.75 + 0.5 * noise(vec2(along * 5.0 - uTime * 0.12, gap.x * 9.0));
     float shaft = (c.y == FUR ? 0.3 : 1.0) * smoothstep(0.46, 0.1, length(gap)) * smoothstep(3.2, 1.4, along) * smoothstep(0.3, 1.6, out_) * day * mote;
     c.x += 0.26 * shaft;
@@ -437,7 +448,7 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
 }
 vec4 scene(vec2 p) {
   eye = uEye;
-  SUNWARD = uDirectSun.w > 0.0 ? normalize(uDirectSun.xyz) : normalize(vec3(0.42, 1.0, 0.3));
+  skyDirection = normalize(uDirectSun.w > 0.0 ? uDirectSun.xyz : uMoonBeam.xyz);
   vec3 f = normalize(uTarget - eye), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
   vec3 rd = r * p.x + up * p.y + f * FOCAL + vec3(1e-5);
   float reach = length(rd);
@@ -653,10 +664,17 @@ vec4 scene(vec2 p) {
     vec3 q = eye + rd * best;
     vec2 off = p - uPointer;
     vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
+    bool moonlit = uNight > 0.0 && !indoors(q) && c.y != LIGHT && c.y != EYE && c.y != SPARK;
+    float moonlight = 0.0;
+    if (moonlit && uMoonBeam.w > 0.0) {
+      float visible = cardSun(q) * structureSun(q);
+      moonlight = uMoonBeam.w * mix(0.09, 1.0, visible);
+    }
     LampLight lamps;
-    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c, lamps);
+    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, moonlight, c, lamps);
     float sun = uDirectSun.w > 0.0 ? shadeSun(q, ground, carded, fence, c) : 0.0;
-    shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun, c);
+    shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun + moonlight * 0.42, c);
+    if (moonlit) shadeMoon(moonlight, carded, lamps.baked, lamps.lantern, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge
       c.x = max(c.x, wood * 0.95 * uSky.w);
       paint(mix(dye.rgb, vec3(0.74, 0.76, 1.0), 0.75 * uSky.w), 0.85);

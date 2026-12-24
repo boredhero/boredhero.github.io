@@ -6,6 +6,55 @@ export const LEVELS = [
   { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5] },
 ];
 const MIN_FPS = 30;
+const WALKING_FPS = 120;
+
+// Measure browser callbacks, including the ones we skip. A late callback
+// shouldn't make a fast display look like a slower one.
+function walkingMinimum(samples) {
+  samples.sort((a, b) => a - b);
+  const median = samples[samples.length / 2];
+  let total = 0;
+  let count = 0;
+  for (const gap of samples) {
+    if (gap > median + Math.max(2, median / 2)) continue;
+    total += gap;
+    count++;
+  }
+  const interval = total / count;
+  // Use the fewest whole refreshes that stay within the walking budget.
+  // Allow 1% for timestamp rounding near 120 Hz and its multiples.
+  const ticks = Math.ceil((1000 / WALKING_FPS) * 0.99 / interval);
+  // Half a tick of slack tolerates jitter. Elapsed time includes missed callbacks.
+  return ticks > 1 ? (ticks - 0.5) * interval : 0;
+}
+
+export class FramePacer {
+  constructor(now, walking) {
+    this.drawn = now;
+    this.walking = walking;
+    this.previous = null;
+    this.samples = [];
+    this.minimum = null;
+  }
+
+  // Return elapsed time since the last draw, or zero to skip this callback.
+  next(now, fps) {
+    const gap = now - this.drawn;
+    let minimum = 1000 / fps - 4; // Original background and Light limiter.
+    if (this.walking && fps === 60) {
+      if (this.previous != null && now > this.previous) this.samples.push(now - this.previous);
+      this.previous = now;
+      if (this.samples.length === 36) {
+        this.minimum = walkingMinimum(this.samples);
+        this.samples.length = 0;
+      }
+      minimum = this.minimum ?? minimum;
+    }
+    if (gap <= 0 || gap < minimum) return 0;
+    this.drawn = now;
+    return gap;
+  }
+}
 
 export class AutoQuality {
   constructor(allowUltra = false) {

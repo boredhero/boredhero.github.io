@@ -690,7 +690,7 @@ footer p {
 
 .scene-controls > #scene-quality {
   /* Reserve space for the live Auto label so the other controls stay put. */
-  min-width: calc(14ch + 3rem);
+  min-width: calc(15ch + 3rem);
 }
 
 .scene-controls select option {

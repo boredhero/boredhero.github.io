@@ -1,6 +1,6 @@
 import { Renderer } from "./ascii/renderer.js";
 import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
-import { AutoQuality, LEVELS } from "./ascii/quality.js";
+import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
 import { roamInput } from "./roam.js";
@@ -40,7 +40,7 @@ let playing = !reducedMotion.matches;
 let pointerGoal = [0, 0];
 let pointerWanted = 0;
 let nextRipple = 0;
-let lastDrawn = 0;
+let pacer;
 let request = 0;
 
 const level = () => {
@@ -85,9 +85,8 @@ function paint() {
 
 function frame(now) {
   request = requestAnimationFrame(frame);
-  const gap = now - lastDrawn;
-  if (gap < 1000 / level().fps - 4) return;
-  lastDrawn = now;
+  const gap = pacer.next(now, level().fps);
+  if (!gap) return;
   const step = Math.min(gap, 100) / 1000;
   if (state.roam) scenes[current].play.move(state.roam, roamInput.read(), step, roamInput.hurry);
   if (qualitySelect.value === "auto" && auto.sample(gap)) resetSpeed();
@@ -141,7 +140,7 @@ function run() {
   resetSpeed();
   if (!renderer || document.hidden) return;
   if (playing || state.roam) {
-    lastDrawn = performance.now();
+    pacer = new FramePacer(performance.now(), Boolean(state.roam));
     auto.reset();
     request = requestAnimationFrame(frame);
   } else {

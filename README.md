@@ -60,6 +60,12 @@ rate in the upper-left square of the walking pad. This setting is off by default
 The pad uses initials for both automatic and manual presets, such as `H 60` for
 High at 60 fps.
 
+While walking in the garden, Medium, High and Ultra target the highest evenly
+spaced frame rate up to 120 fps that the browser's refresh timing allows.
+At 120 Hz the garden draws every refresh. At 165 Hz and 240 Hz it draws every
+other refresh (82.5 and 120 fps respectively). The portfolio background keeps
+its usual limiter, and Light always targets 30 fps.
+
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
 scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing
 things (plants, Percy the cat) in a scene with depth sorting and exact click detection. Handy while developing:

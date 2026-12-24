@@ -67,7 +67,9 @@ other refresh (82.5 and 120 fps respectively). The portfolio background keeps
 its usual limiter, and Light always targets 30 fps.
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
-scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing
+scene. Each scene is shaded once per character, then drawn as text. The garden estimates
+how much of each character is covered by mortar, board seams or fence slats. This
+reduces moiré as those details shrink into the distance. `cards.js` places standing
 things (plants, Percy the cat) in a scene with depth sorting and exact click detection. Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
 `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.

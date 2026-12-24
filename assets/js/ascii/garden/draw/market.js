@@ -108,7 +108,7 @@ void marketTube(vec2 q, vec2 a, vec2 b, float wa, float wb, float near, float pa
   if (off > w) return;
   ink.front = near;
   float t = (d.y * abs(u.x) - d.x * u.y * sign(u.x + 1e-5)) / w; // towards the light, above and to the left
-  ink.c = vec4(0.5 + 0.14 * near + 0.3 * marketBump(t, 0.3, 0.4) * detail(w, pad) - 0.2 * smoothstep(0.6, 1.0, off / w) * detail(w, pad), STROKE, 0.0, atan(u.y, u.x) / 3.14159 + 2.0);
+  ink.c = vec4(0.5 + 0.14 * near + 0.3 * marketBump(t, 0.3, 0.4) * detail(w, pad) - 0.2 * smoothstep(0.6, 1.0, off / w) * detail(w, pad), w > pad * 1.9 ? VEIN : STROKE, 0.0, atan(u.y, u.x) / 3.14159 + 2.0);
   ink.rgb = mix(rgb, vec3(0.88, 0.97, 0.9), 0.3 * marketBump(t, 0.3, 0.4));
 }
 // A heart-shaped sweet potato leaf, some with a lobe on each side.
@@ -200,9 +200,19 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     for (int i = 0; i < 8; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), lean = (f - 3.5) / 3.5 * side0 + 0.25 * (r - 0.5), near = 0.4 * sin(f * 2.4 + row), limp = smoothstep(0.3, 0.75, r);
       float up = h * (0.95 - 0.3 * abs(lean) - 0.16 * r) * mix(1.0, 0.82, limp);
-      vec2 a = vec2(0.012 * lean, 0.15), b = vec2(lean * 0.17, up), way = normalize(vec2(lean * 0.5 + 0.12 * side0, mix(0.7, -0.75, limp))), c = b + way * h * (0.2 + 0.14 * limp);
+      vec2 a = vec2(0.007 * lean, 0.115), a2 = vec2(0.02 * lean, 0.215 - 0.055 * abs(lean) + 0.02 * r), b = vec2(lean * 0.17, up), way = normalize(vec2(lean * 0.5 + 0.12 * side0, mix(0.7, -0.75, limp))), c = b + way * h * (0.2 + 0.14 * limp);
       vec3 tint = mix(rgb * (0.88 + 0.24 * r), vec3(0.95, 0.84, 0.56), 0.0);
-      marketTube(q, a, b, 0.007, 0.012, near, pad, tint, ink);
+      // Every leaf begins as a sheath round the neck, and peels away at its own height
+      float was = ink.front;
+      marketTube(q, a, a2, 0.0145, 0.0115, near, pad, tint, ink);
+      marketTube(q, a2, b, 0.0115, 0.013, near, pad, tint, ink);
+      if (ink.front != was) {
+        float pale = smoothstep(0.28, 0.16, q.y - 0.04 * r), across = q.x - mix(a.x, a2.x, clamp((q.y - a.y) / (a2.y - a.y), 0.0, 1.0));
+        float stripe = smoothstep(0.2, 0.9, cos(across * 900.0)) * detail(0.0035, pad), collar = marketBump(q.y, a2.y + 0.6 * abs(across), 0.005) * detail(0.012, pad);
+        ink.rgb = mix(ink.rgb, mix(vec3(0.9, 0.98, 0.7), vec3(0.62, 0.82, 0.42), 0.7 * stripe), 0.88 * pale); // pale sheaths, lined with green
+        ink.rgb = mix(ink.rgb, vec3(0.97, 1.0, 0.86), 0.7 * collar * pale); // the thin rim where a leaf leaves its sheath
+        ink.c.x += (0.2 - 0.14 * stripe) * pale + 0.12 * collar;
+      }
       marketTube(q, b, c, 0.0115, 0.002, near + 0.01, pad, mix(tint, vec3(0.93, 0.85, 0.55), 0.5 * limp), ink);
     }
   } else if (kind == 55) { // potato: leafy upright stems, starry flowers on top
@@ -398,15 +408,24 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     float tail = (abs(e.x) - 1.55) / 0.9;
     if (tail > 0.0 && tail < 1.0 && abs(e.y - mid + 0.2 * tail * tail) < max(0.09 * (1.0 - 0.6 * tail), thin * 0.5)) { inside = 0.5; rgb = vec3(0.8, 0.52, 0.4); lum = 0.5; skin = STROKE; }
   } else if (kind == 54) { // onion: papery globe, fine lines running pole to pole, dry neck
-    float white_ = smoothstep(0.7, 0.8, marketTone.b), neck = 0.17 + 0.62 * exp(-max(k.y - 0.62, 0.0) * 4.2);
-    vec2 e = k / vec2(1.04, 0.94);
-    float bow = sqrt(max(1.0 - e.y * e.y, 0.03)), x = k.y > 0.72 ? k.x / neck : clamp(e.x / bow, -1.0, 1.0);
-    inside = min(length(e), k.y > 0.6 && k.y < 1.75 ? abs(k.x) / neck : 9.0);
+    float white_ = smoothstep(0.7, 0.8, marketTone.b), neck = 0.23 + 0.34 * exp(-max(k.y - 1.13, 0.0) * 7.0), over = aboveSoil(k, 0.55);
+    vec2 e = k / vec2(1.06, k.y > 0.0 ? 1.24 : 0.94); // taller above, since you look down on it
+    float bow = sqrt(max(1.0 - e.y * e.y, 0.03)), x = clamp(k.x / max(k.y > 1.08 ? neck : 0.0, bow * 1.06), -1.0, 1.0);
+    inside = min(length(e) > 1.0 ? 9.0 : mix(length(e), abs(k.x) / bow / 1.06, smoothstep(-0.2, 0.2, k.y)), k.y > 1.08 && k.y < 1.85 + 0.34 * cos(k.x / neck * 3.2 + marketRow) + 0.1 * cos(k.x * 31.0) ? abs(k.x) / neck : 9.0); // the skin ends in papery points round the leaves
+    if (over < 0.0) inside = 9.0;
     float lon = asin(clamp(x, -1.0, 1.0)), line_ = smoothstep(0.35, 1.0, cos(lon * 9.0 + 0.4 * sin(k.y * 3.0 + marketRow))) * detail(0.16, thin);
     lum = 0.6 + 0.26 * shine - 0.15 * line_ + 0.08 * cos(lon * 3.0);
-    rgb = mix(rgb, rgb * vec3(0.8, 0.62, 0.56), line_ * (0.7 - 0.45 * white_));
-    float dryNeck = smoothstep(0.75, 1.25, k.y);
-    rgb = mix(rgb, mix(vec3(0.9, 0.76, 0.54), vec3(0.72, 0.86, 0.66), smoothstep(1.2, 1.7, k.y)), dryNeck * 0.85);
+    if (white_ > 0.5) rgb = mix(vec3(0.97, 0.97, 0.84), vec3(0.88, 0.96, 0.66), smoothstep(0.4, 1.2, k.y)); // white ones are greenish towards the neck
+    rgb = mix(rgb, white_ > 0.5 ? vec3(0.62, 0.78, 0.42) : rgb * vec3(0.8, 0.62, 0.56), line_ * 0.7);
+    float up = smoothstep(1.02, 1.3, k.y + 0.08 * cos(lon * 6.0 + marketRow)), sheen = marketBump(x, -0.36, 0.17) * smoothstep(0.35, 0.6, k.y) * smoothstep(1.15, 0.9, k.y), red = smoothstep(0.1, 0.2, marketTone.r - marketTone.g) * (1.0 - smoothstep(0.55, 0.5, marketTone.b));
+    bool cuff = fract(marketRow * 1.7) < 0.6; // on some the old skin still wraps the neck, on others it has split away
+    vec3 dry_ = !cuff ? mix(vec3(0.9, 0.98, 0.7), vec3(0.62, 0.82, 0.42), 0.7 * line_) : red > 0.5 ? vec3(0.62, 0.24, 0.42) : white_ > 0.5 ? vec3(0.95, 0.86, 0.68) : vec3(0.84, 0.46, 0.2); // copper on yellow onions, wine on red ones
+    rgb = mix(rgb, dry_, up * (0.75 + 0.2 * smoothstep(1.3, 1.9, k.y))); lum -= 0.12 * up * (0.5 + 0.5 * cos(k.y * 26.0 + 2.0 * x)) * detail(0.12, thin); // a wrinkled, papery neck, torn at the top
+    rgb = mix(rgb, vec3(1.0, 0.97, 0.92), 0.5 * sheen); lum += 0.24 * sheen;
+    float flake = smoothstep(0.56, 0.7, noise(vec2(lon * 2.2 + marketRow, k.y * 2.6))) * (1.0 - up) * detail(0.3, thin); // loose, papery skin
+    rgb = mix(rgb, mix(vec3(0.95, 0.97, 0.76), rgb, 0.35), flake * (1.0 - white_)); lum += 0.1 * flake;
+    float dirt = max(smoothstep(0.2, 0.0, over - 0.1 * noise(k * 5.0)), 0.8 * smoothstep(0.64, 0.74, noise(k * 5.5 + marketRow)) * smoothstep(0.75, 0.2, over)); // crumbs cling to it
+    rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
     if (inside > 1.0 && k.y < -0.7 && k.y > -1.35 && abs(k.x) < 0.42) { // root hairs
       float hair = abs(fract(k.x * (3.2 + 0.9 * k.y) + 0.5) - 0.5);
       if (hair < 0.2 && detail(0.13, thin) > 0.4) { inside = 0.5; rgb = vec3(0.9, 0.82, 0.66); lum = 0.55; skin = STROKE; }

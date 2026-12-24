@@ -49,8 +49,9 @@ export const CROPS = {
     at: () => [] },
   blueberry: { small: 96, ready: 0.62, one: "blueberry", many: "blueberries", shape: 21, tall: 1.3, wide: 0.8, gap: 0.86, cols: 2, leaf: "#74b87c", fruit: 21, color: "#6f90ee", unripe: "#e0a0b8", season: [2.3, 4.4, 5.5, 8, 14],
     at: () => [] }, // twelve clusters of eight, drawn and picked in draw/fruiting.js
-  strawberry: { one: "strawberry", many: "strawberries", shape: 10, tall: 0.32, wide: 0.42, gap: 0.5, cols: 4, leaf: "#8ad666", fruit: 5, colors: ["#ff6f78", "#ff6f78", "#ff6f78", "#ffd6cc"], season: [2, 4, 4.6, 6.2, 14],
-    at: (s) => ring(4, (i) => around(-1.57 + (i - 1.5) * 0.75 + s, 0.27, 0.09 + 0.035 * (i % 2), 0.042)) },
+  // Seven sprays of three, resting on the soil round the plant, drawn and picked in draw/fruiting.js. The pale ones are pineberries
+  strawberry: { small: 21, ready: 0.45, one: "strawberry", many: "strawberries", shape: 10, tall: 0.34, wide: 0.52, gap: 0.6, cols: 3, leaf: "#6cb84c", fruit: 5, colors: ["#f2202c", "#f2202c", "#f2202c", "#ffe6dc"], season: [2, 4, 4.6, 6.2, 14],
+    at: () => [] },
   pea: { one: "pea pod", many: "pea pods", shape: 11, tall: 1.55, wide: 0.42, gap: 0.5, cols: 2, leaf: "#9fe0a0", fruit: 6, colors: ["#c3e38f", "#a884d0"], season: [2.5, 4.5, 4.7, 6.3, 6.8],
     at: (s) => ring(5, (i) => around(s * 6 + i * 2.4, 0.16, 0.42 + 0.22 * i, 0.055)) },
   corn: { one: "ear of corn", many: "ears of corn", shape: 0, tall: 2.35, wide: 1.0, gap: 0.72, cols: 3, leaf: "#8ccb58", fruit: 11, colors: ["#f7da83", "#a8a0e8", "#fbf5dc", "#e07468"], season: [4.4, 6.6, 6.7, 8.8, 11],
@@ -95,8 +96,11 @@ export const CROPS = {
     at: () => [[0, 0.1, 0, 0.05]] },
   whitepumpkin: { one: "mini white pumpkin", many: "mini white pumpkins", shape: 60, tall: 0.45, wide: 0.8, gap: 0.48, cols: 4, bears: 0.32, leaf: "#80b868", fruit: 60, color: "#f6efe2", season: [5, 7.6, 8.2, 10.9, 11.4],
     at: (s) => ring(3, (i) => onVine(s, i, 0.3 + 0.06 * i, 0.09, 0.11)) },
-  grape: { one: "bunch of grapes", many: "bunches of grapes", shape: 61, tall: 2.0, wide: 0.95, gap: 1.1, cols: 1, leaf: "#8cc068", fruit: 61, colors: ["#8f62b8", "#aedc58", "#dc6880"], season: [3, 5.5, 7.8, 9.8, 14],
-    at: (s) => ring(5, (i) => [i % 2 ? 0.07 : -0.07, i % 2 ? 1.46 : 0.8, (i - 2) * 0.21 + 0.08 * (s - 0.5), 0.12]) }, // under the wires, which run along z
+  grape: { trails: 5, one: "bunch of grapes", many: "bunches of grapes", shape: 61, tall: 2.0, wide: 0.95, gap: 1.1, cols: 1, leaf: "#86c452", fruit: 61, colors: ["#6474c4", "#d0486c", "#6474c4", "#b8dc58", "#d0486c"], season: [3, 5.5, 7.8, 9.8, 14],
+    at: (s) => ring(10, (i) => { // five under each of the two wires, which run along z
+      const r = (i * 0.618034 + s * 7) % 1;
+      return [i % 2 ? 0.07 : -0.07, (i < 5 ? 0.79 : 1.45) + 0.05 * (r - 0.5), ((i % 5) - 2) * 0.215 + 0.06 * (r - 0.5), 0.096 + 0.02 * r];
+    }) },
   thyme: { one: "sprig of thyme", many: "sprigs of thyme", shape: 70, tall: 0.26, wide: 0.36, gap: 0.46, cols: 4, leaf: "#a2c298", fruit: 70, color: "#bcdcaa", season: [2, 3, 3, 13.6, 14],
     at: (s) => ring(3, (i) => around(s * 7 + i * 2.1, 0.14, 0.15 + 0.035 * i, 0.04)) },
   oregano: { one: "sprig of oregano", many: "sprigs of oregano", shape: 71, tall: 0.42, wide: 0.38, gap: 0.46, cols: 4, leaf: "#90c274", fruit: 71, color: "#c8ec9c", season: [2.6, 4.4, 4.4, 10.4, 11],

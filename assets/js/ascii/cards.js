@@ -10,6 +10,7 @@
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
+//   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
 
 const NEAR = 0.3; // metres
@@ -26,6 +27,7 @@ uniform vec3 uEye, uTarget;
 uniform float uScale, uTime, uNow, uFocal;
 `;
 const vertex = (scene, family) => `${head(family)}
+uniform vec4 uShadowBounds; // origin and size on the ground, zero for the ordinary camera
 layout(location = 0) in float aId;
 out vec2 vQ;
 flat out int vId;
@@ -36,6 +38,13 @@ void main() {
   vId = int(aId + 0.5);
   vec3 world;
   place(vId, vec2(gl_VertexID & 1, gl_VertexID >> 1), world, vQ);
+  if (uShadowBounds.z > 0.0) {
+    // Look along parallel sun rays. Height determines depth (six metres down to zero).
+    vec2 floorAt = world.xz - world.y * (uEye.xz / uEye.y);
+    vec2 uv = (floorAt - uShadowBounds.xy) / uShadowBounds.zw;
+    gl_Position = vec4(uv * 2.0 - 1.0, 1.0 - world.y / 3.0, 1.0);
+    return;
+  }
   vec3 f = normalize(uTarget - uEye), r = normalize(cross(vec3(0, 1, 0), f)), v = world - uEye;
   float deep = dot(v, f);
   vec2 p = vec2(dot(v, r), dot(v, cross(f, r))) * uFocal;
@@ -74,13 +83,14 @@ export class Cards {
     const { gl } = renderer;
     this.renderer = renderer;
     this.scene = scene;
+    if (scene.cards.shadows) this.shadows = new scene.cards.shadows(renderer, scene.cards);
     this.programs = []; // by family
     this.batches = Array.from({ length: scene.cards.families }, () => []);
     const { data } = scene.cards;
     this.table = renderer.texture();
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, data.width, data.height);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, data.width, data.height, gl.RGBA, gl.FLOAT, data.array);
-    this.ids = new Float32Array(data.height);
+    this.ids = new Float32Array(data.height + 1); // includes the cat, who has no plant row
     this.vao = gl.createVertexArray();
     this.buffer = gl.createBuffer();
     gl.bindVertexArray(this.vao);
@@ -147,11 +157,20 @@ export class Cards {
   }
 
   draw(view, camera, uniforms) {
-    const { renderer, batches } = this, { gl } = renderer, { data, family, focal, update } = this.scene.cards;
+    const { gl } = this.renderer, { data, update } = this.scene.cards;
     this.resize();
-    const { ids, dirty } = update(view);
+    const { ids, dirty, shadowRevision } = update(view);
     this.begin();
     for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
+    this.drawBatches(ids, view, camera, uniforms);
+    this.shadows?.draw(view, uniforms, shadowRevision, (casters, sun) => this.drawBatches(casters, view, sun, uniforms));
+    this.end();
+    this.answer();
+  }
+
+  drawBatches(ids, view, camera, uniforms) {
+    const { renderer, batches } = this, { gl } = renderer, { family, focal } = this.scene.cards;
+    const { bounds, density } = camera;
     for (const batch of batches) batch.length = 0;
     for (const id of ids) batches[family(id)].push(id);
     let first = 0;
@@ -161,26 +180,33 @@ export class Cards {
     batches.forEach((batch, number) => {
       if (!batch.length) return;
       const program = this.useFamily(number), { at } = program;
-      gl.uniform2f(at.uCell, ...renderer.cell);
-      gl.uniform2f(at.uCenter, ...renderer.center);
-      gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
-      gl.uniform1f(at.uScale, renderer.scale);
+      if (bounds) {
+        gl.uniform4f(at.uShadowBounds, ...bounds);
+        gl.uniform2f(at.uCell, 1, 1);
+        gl.uniform1f(at.uScale, density);
+        gl.uniform1f(at.uFocal, 1);
+      } else {
+        gl.uniform4f(at.uShadowBounds, 0, 0, 0, 0);
+        gl.uniform2f(at.uCell, ...renderer.cell);
+        gl.uniform2f(at.uCenter, ...renderer.center);
+        gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
+        gl.uniform1f(at.uScale, renderer.scale);
+        gl.uniform1f(at.uFocal, focal);
+        gl.uniform3f(at.uTarget, ...camera.target);
+      }
       gl.uniform1f(at.uTime, view.time);
       gl.uniform1f(at.uNow, performance.now() / 1000);
-      gl.uniform1f(at.uFocal, focal);
       gl.uniform3f(at.uEye, ...camera.eye);
-      gl.uniform3f(at.uTarget, ...camera.target);
       renderer.setUniforms(program, uniforms);
       gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.length);
       first += batch.length;
     });
-    this.end();
-    this.answer();
   }
 
   bind({ at }) {
     const { gl } = this.renderer, [ink, dye, , depth] = this.out.textures;
+    this.shadows?.bind(at, depth);
     [["uCardInk", ink], ["uCardDye", dye], ["uCardDepth", depth]].forEach(([name, t], i) => {
       gl.activeTexture(gl.TEXTURE8 + i);
       gl.bindTexture(gl.TEXTURE_2D, t);

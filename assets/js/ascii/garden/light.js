@@ -88,9 +88,10 @@ out vec4 result;
 ${TRACE}
 vec3 here() { return (MAP_MIN + MAP_SIZE * vec3(gl_FragCoord.xy, uLayer + 0.5) / vec3(${list(GRID)})).xzy; }`;
 
-// First pass: light straight from the lamps
-const DIRECT = `${BAKE}
+// Both the baked lamps and the live lantern see the same glass and doorways.
+const WALLS = `
 float walls(vec3 a, vec3 b) { // the greenhouse: brick stops light, glass lets most of it through
+  if (max(a.z, b.z) < GLASS_FROM || min(a.z, b.z) > GLASS_TO) return 1.0;
   float k = 1.0;
   vec3 v = b - a;
   for (int i = 0; i < 4; i++) {
@@ -102,7 +103,11 @@ float walls(vec3 a, vec3 b) { // the greenhouse: brick stops light, glass lets m
     k *= 0.8 * smoothstep(0.4, 0.6, q.y);
   }
   return k;
-}
+}`;
+
+// First pass: light straight from the lamps
+const DIRECT = `${BAKE}
+${WALLS}
 void main() {
   vec3 q = here() + vec3(0, 0.05, 0), sum = vec3(0);
   float first = floor(q.z / LAMP_GAP) + 0.5, spill = indoors(q) ? 0.42 : 1.5; // stronger outside than it would really be
@@ -110,7 +115,7 @@ void main() {
     float z = (first + float(i)) * LAMP_GAP;
     if (z < LAMPS_FROM || z > LAMPS_TO) continue;
     vec3 at = lampAt(z, j == 0 ? -1.0 : 1.0), v = at - q;
-    float d2 = dot(v, v), w = (growLamp(z) ? spill : 0.17) / (1.0 + 1.1 * d2) * smoothstep(7.2, 4.0, sqrt(d2));
+    float d2 = dot(v, v), w = (growLamp(z) ? spill : 0.17) / (1.0 + 1.1 * d2) * (1.0 - smoothstep(4.0, 7.2, sqrt(d2)));
     if (w < 0.0015) continue;
     sum += w * walls(q, at) * through(q, at, 12) * (growLamp(z) ? vec3(1.08, 0.98, 0.84) : lampLight(z, j == 0 ? -1.0 : 1.0));
   }
@@ -149,6 +154,7 @@ void main() {
 export const LIGHT_IN_SCENE = `
 #define OWN_POINTER
 ${TRACE}
+${WALLS}
 uniform highp sampler3D uLight;
 uniform vec4 uPercy;
 // q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
@@ -160,17 +166,28 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   vec4 l = texture(uLight, onMap(s));
   l.rgb *= l.rgb * 2.0;
   vec3 cat = uPercy.xyz + vec3(0, 0.23, 0);
-  if (!carded) l *= 1.0 - 0.6 * smoothstep(0.42, 0.1, length((q - uPercy.xyz) * vec3(1, 2, 1))); // Percy's shadow
-  float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = indoors(q) ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
+  if (!carded) l *= 1.0 - 0.6 * (1.0 - smoothstep(0.1, 0.42, length((q - uPercy.xyz) * vec3(1, 2, 1)))); // Percy's shadow
+  bool inside = indoors(q);
+  float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = inside ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
   c.x *= (fur ? 0.72 * sky + 0.5 * lit : petal ? 1.15 * around + 0.8 * lit : around + 2.0 * lit) * mix(0.55, 1.0, fog);
   c.z = clamp(c.z + lit * (ground ? 0.3 : 0.16), 0.0, 0.7);
   vec3 hue = l.rgb / max(lit, 0.02);
   dye.rgb *= mix(vec3(1), hue, 0.7 * lit / (lit + 0.12));
-  if (uHoliday > 0.5 && !indoors(q)) { // coloured bulbs also show on things of other colours
+  if (uHoliday > 0.5 && !inside) { // coloured bulbs also show on things of other colours
     float full = max(dye.r, max(dye.g, dye.b));
     dye.rgb = mix(dye.rgb, hue / max(hue.r, max(hue.g, hue.b)) * full, (fur ? 0.2 : petal ? 0.2 : ground ? 0.6 : 0.42) * lit / (lit + 0.1) * (0.35 + 0.65 * uSky.w));
   }
   dye.rgb = mix(dye.rgb, vec3(0.58, 0.5, 0.78), 0.7 * (1.0 - fog) * (1.0 - min(lit, 1.0)));
+  // Use the baked sky visibility for dawn and dusk. Let nearby lamps keep their colour.
+  float twilight = uSky.x + uSky.z;
+  if (twilight > 0.0 && !inside) {
+    float exposure = smoothstep(0.22, 0.96, l.a);
+    vec3 tone = mix(uGlowShade, uGlowLit, exposure);
+    tone /= max(dot(tone, vec3(0.3, 0.5, 0.2)), 0.1);
+    float weight = twilight * (ground ? 0.66 : fur || petal ? 0.29 : 0.55) / (1.0 + 2.0 * lit);
+    dye.rgb *= mix(vec3(1), tone, weight);
+    c.x *= 1.0 + weight * (0.3 * exposure - 0.06);
+  }
   if (uPointerOn < 0.01) return;
   // The pointer is a lantern, 2.6 m into the scene or just above the ground
   float near = uPointerOn * exp(-halo * 40.0);
@@ -179,10 +196,12 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
   vec3 at = eye + ahead * min(2.6, ahead.y < 0.0 ? (eye.y - 0.3) / -ahead.y : 9.0), v = at - s;
   float d2 = dot(v, v);
   if (d2 > 20.0) return;
-  float w = uPointerOn / (1.0 + 0.8 * d2) * smoothstep(20.0, 8.0, d2) * through(s, at, 10);
+  float w = uPointerOn / (1.0 + 0.8 * d2) * (1.0 - smoothstep(8.0, 20.0, d2)) * walls(s, at);
+  if (w <= 0.0) return;
+  w *= through(s, at, 10);
   if (!fur) { // Percy blocks it too
     float k = clamp(dot(cat - s, v) / d2, 0.0, 1.0);
-    w *= 1.0 - 0.9 * smoothstep(0.4, 0.16, length((s + v * k - cat) * vec3(1, 0.8, 1)));
+    w *= 1.0 - 0.9 * (1.0 - smoothstep(0.16, 0.4, length((s + v * k - cat) * vec3(1, 0.8, 1))));
   }
   float back = carded && (c.y == STROKE || c.y >= LEAFY) ? smoothstep(-0.1, 0.5, dot(normalize(v), rd)) : 0.0; // shining through leaves
   w /= 1.0 + 0.7 * w; // so that nearby ground keeps its texture

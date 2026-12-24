@@ -32,6 +32,7 @@ const float GATE = ${GATE.toFixed(2)};
 const float EAVES = 2.35, RIDGE = 4.0;
 uniform vec4 uSeason; // spring, summer, autumn, winter
 vec3 eye;
+uniform vec3 uGlowLow, uGlowMiddle, uGlowHigh, uGlowLit, uGlowShade; // dawn and dusk palette shared with relight()
 
 vec3 WARM = vec3(1.0, 0.80, 0.58);
 void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
@@ -160,7 +161,6 @@ ${HEAVENS}
 vec3 seasonal(vec3 spring, vec3 summer, vec3 autumn, vec3 winter) {
   return spring * uSeason.x + summer * uSeason.y + autumn * uSeason.z + winter * uSeason.w;
 }
-uniform vec3 uGlowLow, uGlowMiddle, uGlowHigh, uGlowLit, uGlowShade; // the sky at sunrise or sunset, see heavens.js
 // Heaped clouds with flat bases, drifting round the sky. Returns how solid one is here, and how sunlit.
 vec2 heaped(float az, float el) {
   vec3 best = vec3(0); // solid, sunlit, nearness to the front
@@ -654,6 +654,12 @@ vec4 scene(vec2 p) {
   float shine = min(haze + lamp * 0.35, 0.4);
   if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.75, haze > 0.05 ? GLASS : SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
   else if (haze > 0.03 && !own) { c.x += haze * 0.5; c.z = max(c.z, haze * 1.1); }
+  // Ease bright surfaces toward the top of the character ramp instead of
+  // clipping them all to the same value. Eyes encode specific glyphs.
+  if (!own && best < 1e3 && c.y != EYE && c.y != LIGHT && c.y != SPARK && c.x > 0.74) {
+    float extra = c.x - 0.74;
+    c.x = 0.74 + 0.26 * extra / (0.26 + extra);
+  }
   return c;
 }`,
 };

@@ -7,6 +7,7 @@ import MEADOW from "../garden/draw/meadow.js";
 import { HEAVENS, heavens } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
+import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
@@ -17,8 +18,8 @@ export default {
   camera,
   mist: 0.13,
   tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
-  uniforms: (state, view) => ({ uDream: [state.dream ?? 2], ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
-  cards: { ...cards, art: art(cards) },
+  uniforms: (state, view) => ({ uDirectSun: directSun(state.hour), uDream: [state.dream ?? 2], ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
+  cards: { ...cards, art: art(cards), shadows: SunShadows },
   shaders: LIGHT_SHADERS,
   light: (renderer) => new Light(renderer, sizes(), today()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
@@ -406,7 +407,7 @@ ${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
-const vec3 SUNWARD = normalize(vec3(0.42, 1.0, 0.3));
+${SUNLIGHT}
 void sunbeams(vec3 rd, float best, inout vec4 c) {
   float day = smoothstep(0.4, 0.9, uSky.y);
   if (day <= 0.0) return;
@@ -434,6 +435,7 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
 }
 vec4 scene(vec2 p) {
   eye = uEye;
+  SUNWARD = uDirectSun.w > 0.0 ? normalize(uDirectSun.xyz) : normalize(vec3(0.42, 1.0, 0.3));
   vec3 f = normalize(uTarget - eye), r = normalize(cross(vec3(0, 1, 0), f)), up = cross(f, r);
   vec3 rd = r * p.x + up * p.y + f * FOCAL + vec3(1e-5);
   float reach = length(rd);
@@ -642,6 +644,7 @@ vec4 scene(vec2 p) {
     vec2 off = p - uPointer;
     vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
     relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c);
+    if (uDirectSun.w > 0.0) shadeSun(q, ground, carded, fence, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge
       c.x = max(c.x, wood * 0.95 * uSky.w);
       paint(mix(dye.rgb, vec3(0.74, 0.76, 1.0), 0.75 * uSky.w), 0.85);

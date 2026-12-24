@@ -20,6 +20,12 @@ const color = (hex) => colors.get(hex) || colors.set(hex, rgb(hex)).get(hex);
 const seconds = () => performance.now() / 1000;
 const table = new Float32Array(PLANTS.length * COLUMNS * 4);
 const dirty = new Set();
+let shadowRevision = 0; // growth and harvest change silhouettes, a passing rustle doesn't
+function casters() {
+  const ids = [];
+  for (let id = 0; id < CAT; id++) if (table[id * COLUMNS * 4 + STATE] > 0) ids.push(id);
+  return ids;
+}
 
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
@@ -136,6 +142,7 @@ PLANTS.forEach(fill);
 export const today = () => holiday(chosen);
 export function setMonth(value) {
   chosen = value;
+  shadowRevision++;
   PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
 }
 export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + STATE]);
@@ -157,11 +164,11 @@ function update(state) {
   near.sort((a, b) => a[0] - b[0]);
   const changed = [...dirty];
   dirty.clear();
-  return { ids: near.map(([, id]) => id), dirty: changed };
+  return { ids: near.map(([, id]) => id), dirty: changed, shadowRevision };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
-export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, cat: CAT, regrow: REGROW, bed: BED.height };
+export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Plants stir as he pushes past
 function rustle() {
@@ -197,8 +204,13 @@ export function press(found) {
   const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
   const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
   plant.shaken = seconds();
-  if (pick || joy) { const which = joy ? 0 : slot(hit); plant.picked[which] = seconds(); remember(hit.id, which); }
-  if (pick || joy) percy.noticed([plant.x, plant.z]);
+  if (pick || joy) {
+    const which = joy ? 0 : slot(hit);
+    plant.picked[which] = seconds();
+    remember(hit.id, which);
+    shadowRevision++;
+    percy.noticed([plant.x, plant.z]);
+  }
   fill(plant, hit.id);
   dirty.add(hit.id);
   if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished };

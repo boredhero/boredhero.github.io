@@ -57,12 +57,13 @@ function palette(hour) {
 }
 
 const HIDDEN = [0, -9], RISES = 5.5, UP = 14.5; // sunrise and hours of sun
+export const sunProgress = (hour) => ((hour - RISES + 24) % 24) / UP;
 let home;
 // span: how far to each side of straight ahead they rise and set, in radians.
 // low, high: how steeply above the horizon, as a slope. size: radius in radians.
 export function heavens(hour, { span, low, high, size }) {
   home ||= whereabouts();
-  const k = ((hour - RISES + 24) % 24) / UP, sunny = k <= 1, climb = sunny ? sqrt(sin(k * PI)) : 0;
+  const k = sunProgress(hour), sunny = k <= 1, climb = sunny ? sqrt(sin(k * PI)) : 0;
   const sun = sunny ? [span * (2 * k - 1), low + (high - low) * climb] : HIDDEN;
   const now = new Date();
   now.setHours(Math.floor(hour), (hour % 1) * 60);

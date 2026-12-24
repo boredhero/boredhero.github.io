@@ -78,6 +78,12 @@ click detection. Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.
 
+Sunlight moves across the garden with the visitor's clock. Plants cast
+soft shadows from a depth map that refreshes as the sun moves, the season
+changes or produce is picked. Percy has a small moving shadow map of his
+own. The garden also accounts for shade from the beds, fence, lamp posts
+and greenhouse frame.
+
 The garden precomputes lamp light, one bounce of indirect light and sky
 visibility. At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest

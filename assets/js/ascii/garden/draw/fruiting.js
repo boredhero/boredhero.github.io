@@ -190,10 +190,12 @@ void jewelArm(int i, int j, float row, float h, out vec2 from, out vec2 to, out 
   from = mix(foot, top, 1.0 - 0.17 * g);
   to = from + vec2(cos(d) * (0.44 + 0.16 * v), -0.03 - 0.16 * v - 0.12 * max(near, 0.0));
 }
-// The bark: plum red under a pale lilac bloom that rubs off in streaks.
-vec3 jewelBark(vec2 q, float young) {
-  float rubbed = smoothstep(0.52, 0.66, noise(vec2(q.x * 55.0, q.y * 9.0)) + 0.22 * young);
-  return mix(vec3(0.84, 0.78, 0.97), vec3(0.62, 0.2, 0.36), 0.85 * rubbed);
+// The bark: brilliant maroon under a powdery lavender bloom, freckled all over, and rubbed bare in patches. Palest in winter.
+// Sampled from photographs, then adjusted so that they come out right in the garden's light, which is warm.
+vec3 jewelBark(vec2 q, float young, float bare, float pad) {
+  float rubbed = smoothstep(0.6, 0.72, noise(vec2(q.x * 26.0 + 5.0, q.y * 7.5)) + 0.1 * noise(q * 90.0) + 0.16 * young - 0.03 * bare);
+  float freckle = smoothstep(0.66, 0.78, noise(vec2(q.x * 210.0, q.y * 120.0))) * detail(0.007, pad);
+  return mix(mix(vec3(0.7, 0.7, 1.0), vec3(0.6, 0.6, 1.0), bare), vec3(0.63, 0.1, 0.34), max(0.95 * rubbed, 0.6 * freckle));
 }
 // Five berries in a tight tuft at the end of an upright shoot, at every stage at once: salmon, red, wine, then black.
 void jewelCluster(vec2 q, vec2 at, float shown, float front, float seed, float pad, int first, inout Ink ink) {
@@ -563,7 +565,7 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
       jewelCane(i, row, h, foot, top, d);
       n = -sin(d);
       if (abs(q.x - 0.5 * (foot.x + top.x)) < 0.5 * abs(top.x - foot.x) + 0.2 && q.y < top.y + 0.25) {
-        if (frLine(q, foot, top, 0.012, 0.0125, pad, 0.86 + 0.08 * n, jewelBark(q, 0.0), 0.35 * n - 0.4, ink) && pad < 0.0075) ink.c.y = SKIN;
+        if (frLine(q, foot, top, 0.012, 0.0125, pad, 0.86 + 0.08 * n + 0.3 * bare, jewelBark(q, 0.0, bare, pad), 0.35 * n - 0.4, ink) && pad < 0.0075 + 0.012 * bare) ink.c.y = SKIN; // bare, they shine out from far off
         if (pad < 0.0065) for (int k = 0; k < 6; k++) { // a few hooked thorns
           float g = float(k), side = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
           vec2 e = q - mix(foot, top, (g + 0.4) / 6.0) - vec2(side * 0.009, 0.0);
@@ -580,7 +582,7 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
         float bend, near, g = float(j);
         jewelArm(i, j, row, h, from, to, bend, near);
         if (abs(q.x - 0.5 * (from.x + to.x)) > 0.5 * abs(to.x - from.x) + 0.26 || q.y > max(from.y, to.y) + bend + 0.26 || q.y < min(from.y, to.y) - 0.26) continue;
-        if (caneArc(q, from, to, bend, 0.0078, 0.005, pad, 0.8 + 0.1 * near, jewelBark(q, 0.8), 0.4 * near - 0.3, ink) && pad < 0.0045) ink.c.y = SKIN;
+        if (caneArc(q, from, to, bend, 0.0078, 0.005, pad, 0.8 + 0.1 * near + 0.3 * bare, jewelBark(q, 0.8, bare, pad), 0.4 * near - 0.3, ink) && pad < 0.0045 + 0.007 * bare) ink.c.y = SKIN;
         if (bare < 0.5) for (int k = 0; k < 5; k++) {
           float t = float(k), v = fract(t * 0.618 + g * 0.29 + f * 0.43 + row), side = mod(t, 2.0) < 0.5 ? 1.0 : -1.0, shade = 0.76 + 0.16 * smoothstep(-0.6, 0.7, near) + 0.16 * smoothstep(0.4, 1.0, q.y / h);
           raspLeaf(q, caneAt(from, to, bend, 0.14 + 0.2 * t), normalize(vec2(sign(to.x - from.x + 1e-4) * 0.5 + side * 0.55, 0.45 - 0.95 * v - 0.25 * max(near, 0.0))), 0.1 + 0.03 * v, 0.4, 0.75 * near + 0.05 * t, 0.6 * step(0.92, v), pad, leafy * (0.86 + 0.24 * v) * shade, ink);

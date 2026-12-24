@@ -161,6 +161,202 @@ void blueCluster(vec2 q, vec2 tip, float near, float seed, float pad, int first,
   }
   if (abs(d.x - 0.006 * sin(d.y * 40.0 + seed)) < max(0.0035, pad * 0.6) && d.y > -0.12 * shown) { ink.c = vec4(0.66, STROKE, 0.0, 0.5); ink.rgb = tone; ink.front = front; frPart = 0; }
 }
+// A point along an arching cane, and the cane itself. frLine only follows shallow curves; this goes round in short pieces, so it
+// passes exactly through caneAt however steep the arch is.
+vec2 caneAt(vec2 from, vec2 to, float bend, float s) { return mix(from, to, s) + vec2(0.0, bend * 4.0 * s * (1.0 - s)); }
+bool caneArc(vec2 q, vec2 from, vec2 to, float bend, float w0, float w1, float pad, float lum, vec3 rgb, float front, inout Ink ink) {
+  bool on = false;
+  vec2 a = from;
+  for (int i = 1; i <= 7; i++) {
+    float s = float(i) / 7.0;
+    vec2 b = caneAt(from, to, bend, s), over = (b - a) * 0.06;
+    if (frLine(q, a - over, b + over, 0.0, mix(w0, w1, s), pad, lum, rgb, front, ink)) on = true;
+    a = b;
+  }
+  return on;
+}
+// Black Jewel raspberries. Four canes stand up from the crown, and three long laterals arch out from near the top of each.
+void jewelCane(int i, float row, float h, out vec2 foot, out vec2 top, out float d) {
+  float f = float(i), r = fract(f * 0.618 + row * 0.37);
+  d = row + f * 1.75 + 0.4 * r - turn;
+  foot = vec2(0.085 * cos(d), 0.0); top = vec2((0.2 + 0.08 * r) * cos(d), h * (0.7 + 0.13 * r));
+}
+void jewelArm(int i, int j, float row, float h, out vec2 from, out vec2 to, out float bend, out float near) {
+  float g = float(j), v = fract(g * 0.618 + float(i) * 0.37 + row * 0.71), d;
+  vec2 foot, top;
+  jewelCane(i, row, h, foot, top, d);
+  d += (g - 1.0) * 1.5 + 0.6 * (v - 0.5);
+  near = -sin(d); bend = 0.09 + 0.07 * v;
+  from = mix(foot, top, 1.0 - 0.17 * g);
+  to = from + vec2(cos(d) * (0.44 + 0.16 * v), -0.03 - 0.16 * v - 0.12 * max(near, 0.0));
+}
+// The bark: brilliant maroon under a powdery lavender bloom, freckled all over, and rubbed bare in patches. Palest in winter.
+// Sampled from photographs, then adjusted so that they come out right in the garden's light, which is warm.
+vec3 jewelBark(vec2 q, float young, float bare, float pad) {
+  float rubbed = smoothstep(0.6, 0.72, noise(vec2(q.x * 26.0 + 5.0, q.y * 7.5)) + 0.1 * noise(q * 90.0) + 0.16 * young - 0.03 * bare);
+  float freckle = smoothstep(0.66, 0.78, noise(vec2(q.x * 210.0, q.y * 120.0))) * detail(0.007, pad);
+  return mix(mix(vec3(0.7, 0.7, 1.0), vec3(0.6, 0.6, 1.0), bare), vec3(0.63, 0.1, 0.34), max(0.95 * rubbed, 0.6 * freckle));
+}
+// Five berries in a tight tuft at the end of an upright shoot, at every stage at once: salmon, red, wine, then black.
+void jewelCluster(vec2 q, vec2 at, float shown, float front, float seed, float pad, int first, inout Ink ink) {
+  vec2 d = q - at;
+  if (shown < 0.2 || front < ink.front || abs(d.x) > 0.075 || abs(d.y) > 0.075) return;
+  for (int j = 0; j < 5; j++) { // the nearest first
+    float f = float(j), ripe = ripeness(first + j);
+    if (ripe < 0.02) continue;
+    float a = f * 1.257 + seed, grown = 0.62 + 0.38 * smoothstep(0.2, 0.9, ripe), r = max(0.0225 * shown * (0.94 + 0.12 * fract(seed + f * 0.618)), pad * 0.9);
+    vec2 e = (d - vec2(cos(a), 0.86 * sin(a)) * (j == 0 ? 0.006 : 0.032) * shown) / (r * grown);
+    float in_ = length(e);
+    if (in_ > 1.0) continue;
+    // Round, not pointed. The beads sit on a ball, with fine silver hair in the gaps between them
+    float up = asin(clamp(e.y, -0.99, 0.99)), lon = asin(clamp(e.x / sqrt(max(1.0 - e.y * e.y, 0.02)), -0.99, 0.99));
+    vec2 g = vec2(lon * 2.0 * cos(up * 0.5) + seed, up * 2.15 + 0.3 * f); g.x += 0.5 * mod(floor(g.y), 2.0);
+    vec2 b = fract(g) - 0.5;
+    float fine = detail(r * 0.42, pad), bead = 1.0 - smoothstep(0.26, 0.54, length(b)), glint = smoothstep(0.24, 0.1, length(b - vec2(-0.12, 0.15)));
+    float red = smoothstep(0.42, 0.58, ripe), wine = smoothstep(0.76, 0.9, ripe), black = smoothstep(0.93, 0.97, ripe);
+    vec3 skin = mix(mix(vec3(0.98, 0.66, 0.46), vec3(0.96, 0.2, 0.3), red), vec3(0.56, 0.12, 0.3), wine), gap = mix(skin * vec3(0.72, 0.5, 0.5), vec3(0.5, 0.46, 0.6), black);
+    skin = mix(skin, vec3(0.1, 0.07, 0.17), black);
+    float lum = 0.62 + 0.24 * smoothstep(1.4, 0.1, length(e - vec2(-0.32, 0.4)));
+    lum = mix(lum, lum * (0.72 + 0.36 * bead), fine) * (1.0 - 0.6 * smoothstep(0.72, 1.0, in_));
+    ink.rgb = mix(mix(skin, vec3(0.26, 0.2, 0.38), 0.35 * black), mix(gap, skin, bead), fine);
+    ink.rgb = mix(ink.rgb, mix(vec3(1.0, 0.9, 0.86), vec3(0.82, 0.86, 1.0), black), mix(0.85, 0.6, black) * glint * fine);
+    ink.c = vec4(max(lum, mix(0.95, 0.8, black) * glint * fine), BERRY, 0.08 * black, 0.5);
+    ink.front = front; frPart = first + j + 1;
+    return;
+  }
+  // Pale pointed sepals show behind and between them
+  float s = abs(fract(atan(d.x, d.y + 1e-4) / 6.28318 * 9.0 + seed) - 0.5) * 2.0;
+  if (length(d) < (0.03 + 0.03 * (1.0 - s)) * shown && ripeness(first) > 0.02) { ink.c = vec4(0.62, STROKE, 0.0, 0.5 - atan(d.x, d.y + 1e-4) / 3.14159 + 1.0); ink.rgb = vec3(0.78, 0.84, 0.6); ink.front = front; frPart = 0; }
+}
+// A raspberry leaf: three pleated, toothed leaflets, the middle one largest and on its own stalk. broad: its half width, as a part of its length.
+void raspLeaf(vec2 q, vec2 at, vec2 way, float len, float broad, float near, float pale, float pad, vec3 rgb, inout Ink ink) {
+  vec2 off = abs(q - at);
+  if (max(off.x, off.y) > len * 1.75) return;
+  vec2 node = at + way * len * 0.3;
+  frLine(q, at, node + way * len * 0.16, 0.0, 0.003, pad, 0.6, vec3(0.8, 0.82, 0.5), near, ink);
+  float v = (q.y - node.y) * way.x - (q.x - node.x) * way.y, s_ = v < 0.0 ? -1.0 : 1.0;
+  vec2 wing = way * 0.36 + vec2(-way.y, way.x) * 0.933 * s_;
+  frBlade(q, node, wing, len * 0.8, len * broad * 0.75, vec3(0.55, 0.85, 2.45), 0.16, 7.0, 10.0, pale, near, pad, rgb * 0.92, 0.06, ink);
+  frBlade(q, node + way * len * 0.14, way, len, len * broad, vec3(0.55, 0.85, 2.45), 0.22, 8.0, 12.0, pale, near + 0.015, pad, rgb, 0.06, ink);
+}
+// Red raspberries. Seven straight canes come up apart from each other, like suckers, and nod a little at the top.
+void redCane(int i, float row, float h, out vec2 foot, out vec2 top, out float d) {
+  float f = float(i), r = fract(f * 0.618 + row * 0.53);
+  d = row + f * 2.4 - turn;
+  foot = vec2((0.07 + 0.2 * fract(f * 0.382 + row)) * cos(d), 0.0); top = vec2(foot.x * 1.25 + (0.05 + 0.12 * r) * cos(d + 0.7), h * (0.74 + 0.26 * r));
+}
+// One berry on its own long stalk, hanging point down: green, then straw, coral and red.
+// Golden ones are round and plump: lime, then lemon, then apricot, each bead rimmed with pale down. c: where the stalk joins it.
+bool redBerry(vec2 q, vec2 c, float size, int id, float seed, float front, float pad, inout Ink ink) {
+  float ripe = ripeness(id);
+  if (ripe < 0.02 || front < ink.front) return false;
+  float r = max(size * (0.6 + 0.4 * smoothstep(0.2, 0.9, ripe)), pad * 0.9), lean = 0.18 * sin(seed * 3.0);
+  vec2 e = (q - c) / r + vec2(0.0, 1.06);
+  e.x += lean * e.y;
+  bool gold = own.g > 0.6;
+  if (abs(e.x) > 1.5 || abs(e.y) > 1.7) return false;
+  float w = 0.94 * (1.0 + 0.13 * e.y) * sqrt(max(1.0 - pow(abs(e.y) / (e.y > 0.0 ? 1.06 : 1.24), 2.6), 0.0)); // a thimble: broad shoulders, a blunt end
+  if (gold) w = 1.04 * sqrt(max(1.0 - e.y * e.y / 1.12, 0.0));
+  float x = e.x / max(w, 0.05);
+  // Sepals: five narrow points, folded back from the top
+  vec2 cap = (e - vec2(0.0, 0.92 + 0.42 * e.x * e.x)) / vec2(1.05, 0.6); // their tips curl up
+  float star = abs(fract(atan(cap.x, cap.y + 1e-4) / 6.28318 * 5.0 + 0.5 + 0.1 * sin(seed)) - 0.5) * 2.0;
+  if (length(cap) < 1.05 * mix(1.0, 0.24, smoothstep(0.0, 0.6, star))) {
+    ink.c = vec4(0.74 - 0.2 * step(cap.y, 0.0), SKIN, 0.0, 0.5); ink.rgb = mix(vec3(0.74, 0.86, 0.54), vec3(0.86, 0.72, 0.54), 0.4 * fract(seed * 1.7)); ink.front = front; frPart = id + 1;
+    return true;
+  }
+  if (abs(x) > 1.0 || w < 0.02) return false;
+  float lon = asin(clamp(x, -0.99, 0.99));
+  vec2 g = gold ? vec2(lon * 1.9 + seed, e.y * 2.3) : vec2(lon * 2.3 + seed, e.y * 2.9); g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 b = fract(g) - 0.5;
+  float fine = detail(r * 0.32, pad), bead = 1.0 - smoothstep(0.24, 0.56, length(b)), glint = smoothstep(0.26, 0.1, length(b - vec2(-0.1, 0.14))) * smoothstep(0.75, 0.2, abs(x + 0.2));
+  float straw = smoothstep(0.42, 0.56, ripe), coral = smoothstep(0.66, 0.8, ripe), red = smoothstep(0.88, 0.97, ripe);
+  vec3 skin = mix(mix(mix(vec3(0.7, 0.76, 0.44), vec3(0.98, 0.78, 0.46), straw), vec3(1.0, 0.44, 0.34), coral), mix(vec3(0.95, 0.14, 0.26), vec3(0.7, 0.08, 0.24), 0.7 * step(0.7, fract(seed * 2.7))), red);
+  if (gold) skin = mix(mix(vec3(0.66, 0.84, 0.34), vec3(0.98, 0.9, 0.44), straw), mix(vec3(1.0, 0.82, 0.22), vec3(1.0, 0.7, 0.24), fract(seed * 2.7)), smoothstep(0.7, 0.95, ripe));
+  float lum = (0.66 + 0.2 * smoothstep(0.8, -0.7, x)) * mix(1.0, 0.68 + 0.4 * bead, fine) * (1.0 - 0.5 * smoothstep(0.68, 1.0, abs(x)));
+  ink.rgb = mix(mix(skin, skin * vec3(0.7, 0.42, 0.46), (1.0 - bead) * fine), vec3(1.0, 0.86, 0.86), 0.65 * glint * fine);
+  if (gold) { // light shines through them, so the middle of a bead glows and its rim is pale
+    float rim = smoothstep(0.3, 0.46, length(b)) * smoothstep(0.66, 0.5, length(b));
+    lum = (0.8 + 0.16 * smoothstep(0.8, -0.7, x)) * mix(1.0, 0.62 + 0.42 * bead, fine) * (1.0 - 0.45 * smoothstep(0.7, 1.0, abs(x)));
+    ink.rgb = mix(mix(skin * vec3(0.84, 0.56, 0.4), skin, mix(1.0, bead, fine)), vec3(1.0, 0.96, 0.8), (0.16 * rim + 0.55 * glint) * fine);
+  }
+  ink.c = vec4(max(lum, 0.92 * glint * fine), BERRY, 0.08 * red, 0.5);
+  ink.front = front; frPart = id + 1;
+  return true;
+}
+// Golden raspberries. Five canes, and from the upper half of each two long branches that bow right over under their fruit.
+void goldCane(int i, float row, float h, out vec2 foot, out vec2 top, out float d) {
+  float f = float(i), r = fract(f * 0.618 + row * 0.41);
+  d = row + f * 2.4 + 0.3 * r - turn;
+  foot = vec2(0.11 * cos(d), 0.0); top = vec2((0.2 + 0.1 * r) * cos(d), h * (0.74 + 0.2 * r));
+}
+void goldArm(int i, int j, float row, float h, out vec2 from, out vec2 to, out float bend, out float near) {
+  float g = float(j), v = fract(g * 0.618 + float(i) * 0.37 + row * 0.67), d;
+  vec2 foot, top;
+  goldCane(i, row, h, foot, top, d);
+  d += (g - 0.5) * 1.9 + 0.7 * (v - 0.5);
+  near = -sin(d); bend = 0.15 + 0.05 * v;
+  from = mix(foot, top, 0.98 - 0.26 * g);
+  to = from + vec2(cos(d) * (0.36 + 0.14 * v), -0.26 - 0.14 * v - 0.08 * max(near, 0.0));
+}
+// Blackberries. Five thick canes that rise from one crown and arch right over.
+void bramCane(int i, float row, float h, out vec2 foot, out vec2 tip, out float bend, out float near) {
+  float f = float(i), r = fract(f * 0.618 + row * 0.47), d = row + f * 2.4 + 0.3 * r - turn;
+  near = -sin(d);
+  foot = vec2(0.07 * cos(d), 0.0); tip = vec2((0.46 + 0.16 * r) * cos(d), h * (0.5 + 0.2 * r) - 0.08 * max(near, 0.0));
+  bend = h * (0.32 + 0.07 * r);
+}
+// A blackberry leaf: five separate leaflets from one hub, like a hand. The middle one is largest, on its own stalk;
+// two broad ones stand beside it, and two small ones sweep back. Herringbone veins, saw teeth and a rosy stem.
+void bramBlade(vec2 q, vec2 at, vec2 dir, float len, float wide, float veins, float near, float pale, float pad, vec3 rgb, vec3 rim, inout Ink ink) {
+  vec3 form = vec3(0.6, 0.8, 2.6);
+  float was = ink.front, edge = max(0.0035, pad * 0.9);
+  frBlade(q, at - dir * edge, dir, len + 2.0 * edge, wide + edge, form, 0.1, 0.0, veins * 1.7, 0.0, near - 0.005, pad, rim, 0.0, ink); // a dark rim keeps the leaflets apart
+  if (ink.front != was) ink.c.x *= 0.6;
+  frBlade(q, at, dir, len, wide, form, 0.1, veins, veins * 1.7, pale, near, pad, rgb, 0.1, ink);
+}
+void bramLeaf(vec2 q, vec2 at, vec2 way, float len, float near, float pale, float pad, vec3 rgb, vec3 rim, inout Ink ink) {
+  vec2 off = abs(q - at);
+  if (max(off.x, off.y) > len * 1.75) return;
+  vec2 hub = at + way * len * 0.42, across = vec2(-way.y, way.x), d = q - hub;
+  float s_ = dot(d, across) < 0.0 ? -1.0 : 1.0;
+  vec3 rosy = vec3(0.8, 0.52, 0.48);
+  bramBlade(q, hub, across * s_ * 0.85 - way * 0.53, len * 0.56, len * 0.13, 7.0, near, pale, pad, rgb * 0.86, rim, ink);
+  bramBlade(q, hub, across * s_ * 0.89 + way * 0.46, len * 0.8, len * 0.19, 9.0, near + 0.01, pale, pad, rgb * (s_ > 0.0 ? 0.94 : 1.04), rim, ink);
+  bramBlade(q, hub + way * len * 0.2, way, len * 0.96, len * 0.235, 10.0, near + 0.02, pale, pad, rgb * 1.1, rim, ink);
+  frLine(q, at, hub + way * len * 0.2, 0.0, 0.0032, pad, 0.72, rosy, near + 0.02, ink);
+}
+// One blackberry, hanging: oblong, with big round beads like black glass. c: where its stalk joins.
+bool blackBerry(vec2 q, vec2 c, float size, int id, float seed, float front, float pad, inout Ink ink) {
+  float ripe = ripeness(id);
+  if (ripe < 0.02 || front < ink.front) return false;
+  float r = max(size * (0.52 + 0.48 * smoothstep(0.2, 0.92, ripe)), pad * 0.9);
+  vec2 e = (q - c) / r + vec2(0.0, 1.16);
+  e.x += 0.12 * sin(seed * 3.0) * e.y;
+  if (abs(e.x) > 1.4 || abs(e.y) > 1.7) return false;
+  vec2 cap = (e - vec2(0.0, 1.14 - 0.3 * e.x * e.x)) / vec2(0.8, 0.46); // sepals, folded back over the shoulders
+  float star = abs(fract(atan(cap.x, cap.y + 1e-4) / 6.28318 * 5.0 + 0.5) - 0.5) * 2.0;
+  if (length(cap) < mix(1.0, 0.22, smoothstep(0.0, 0.6, star))) {
+    ink.c = vec4(0.72 - 0.16 * step(cap.y, 0.0), SKIN, 0.0, 0.5); ink.rgb = vec3(0.72, 0.84, 0.46); ink.front = front; frPart = id + 1;
+    return true;
+  }
+  float w = 0.92 * sqrt(max(1.0 - pow(abs(e.y) / 1.24, 2.8), 0.0)), x = e.x / max(w, 0.05);
+  if (abs(x) > 1.0 || w < 0.02) return false;
+  float lon = asin(clamp(x, -0.99, 0.99));
+  vec2 g = vec2(lon * 1.55 + seed, e.y * 1.85 + 0.3); g.x += 0.5 * mod(floor(g.y), 2.0);
+  vec2 b = fract(g) - 0.5, cell = floor(g);
+  float fine = detail(r * 0.42, pad), bead = 1.0 - smoothstep(0.3, 0.6, length(b)), glint = smoothstep(0.22, 0.08, length(b - vec2(-0.12, 0.15))), low = smoothstep(0.42, 0.2, length(b - vec2(0.12, -0.16)));
+  float rust = smoothstep(0.36, 0.52, ripe), red = smoothstep(0.62, 0.8, ripe), black = smoothstep(0.92, 0.97, ripe);
+  if (hash(cell + floor(seed * 7.0)) > 0.93) black *= 0.25; // here and there one bead is still red
+  vec3 skin = mix(mix(vec3(0.62, 0.74, 0.32), vec3(0.94, 0.46, 0.22), rust), vec3(0.92, 0.12, 0.2), red);
+  skin = mix(skin, vec3(0.09, 0.08, 0.18), black);
+  float lum = (0.7 + 0.18 * smoothstep(0.8, -0.7, x)) * mix(1.0, 0.5 + 0.55 * bead, fine) * (1.0 - 0.5 * smoothstep(0.72, 1.0, abs(x)));
+  ink.rgb = mix(mix(skin * vec3(0.6, 0.45, 0.55), skin, mix(1.0, bead, fine)), vec3(0.3, 0.38, 0.58), 0.55 * low * black * fine); // the sky, reflected
+  ink.rgb = mix(ink.rgb, mix(vec3(1.0, 0.88, 0.84), vec3(0.94, 0.97, 1.0), black), 0.9 * glint * fine);
+  ink.c = vec4(max(lum, glint * fine), BERRY, 0.08 * black, 0.5);
+  ink.front = front; frPart = id + 1;
+  return true;
+}
 // Which way the top of an heirloom faces: in towards the stem of its truss.
 vec2 trussFace(int i) {
   int t = i / 4 * 4;
@@ -206,8 +402,6 @@ void frBloom(vec2 q, vec2 at, float r, float near, float pad, vec3 eye_, inout I
   float heart = 1.0 - smoothstep(0.25, 0.42, len);
   ink.c = vec4(0.95 - 0.1 * heart, PETAL, 0.0, 0.5); ink.rgb = mix(vec3(1.0, 0.97, 0.93), eye_, heart); ink.front = near;
 }
-float frCaneTop(float h, float f, float row) { return h * (0.86 + 0.12 * sin(row * 3.0 + f * 2.1)); }
-float frCane(float m, float top) { float e = (m * 1.02 - 0.62) / 0.62; return top * (1.0 - e * e * (m < 0.608 ? 1.0 : 1.5)); }
 
 float frRow; // the plant just drawn, for its fruit
 bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
@@ -234,33 +428,173 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
       if (i == 2) { a.y += 0.06; trussStem(q, vec2(0.035 * sin(a.y * 5.0 + row), a.y - 0.05), a + vec2(0.0, -0.03), a.y - 0.32, 0.0052, near + 2.21, pad, trussTone(rgb), ink); }
       frTruss(q, a, near + 2.2, i == 2 ? 1.0 : shown, pad, 6 + 7 * i, trussTone(rgb), ink);
     }
-  } else if (kind == 9 || kind == 20) { // raspberry and blackberry: arching canes with a pale bloom, leaves in threes
-    for (int i = 0; i < 6; i++) {
-      float f = float(i), d = row + f * 1.35, side = cos(d - turn), near = -sin(d - turn), top = frCaneTop(h, f, row), reach = side * 0.68;
-      reach = abs(reach) < 0.06 ? (reach < 0.0 ? -0.06 : 0.06) : reach;
-      float k = q.x / reach;
-      if (k > -0.1 && k < 1.15 && near * 0.4 - 0.3 > ink.front) {
-        k = clamp(k, 0.0, 1.12);
-        float m = k * 1.02 - 0.62, arc = frCane(k, top), slope = -2.0 * top * m * 1.02 / (0.62 * 0.62) * (k < 0.608 ? 1.0 : 1.5) / reach;
-        float off = (q.y - arc) / sqrt(1.0 + slope * slope), wide = max(0.0075, pad * 0.8);
-        if (q.y > 0.0 && abs(q.x - reach * k) < pad + 0.01 && abs(off) < wide) {
-          ink.c = vec4((0.66 + 0.16 * near) * (1.0 - 0.7 * smoothstep(0.25, 1.0, abs(off) / wide)), STROKE, 0.0, atan(slope) / 3.14159 + 1.0); ink.rgb = kind == 20 ? mix(vec3(0.62, 0.7, 0.42), vec3(0.78, 0.5, 0.46), smoothstep(0.2, 1.0, k)) : mix(vec3(0.86, 0.78, 0.92), vec3(0.82, 0.55, 0.66), smoothstep(0.3, 1.0, k)); ink.front = near * 0.4 - 0.3;
-        } else if (q.y > 0.0 && off < 0.0 && off > -0.03 && pad < 0.012) { // hooked thorns
-          float t = fract(q.y * 9.0 + f * 0.3);
-          if (t < 0.12 + off * 3.0) { ink.c = vec4(0.32, STROKE, 0.0, 0.85); ink.rgb = vec3(0.86, 0.62, 0.7); }
+  } else if (kind == 20) { // blackberry
+    bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
+    float bare = outside ? uSeason.w : 0.0, turned = outside ? smoothstep(0.35, 0.95, uSeason.z) : 0.0;
+    vec3 leafy = mix(texelFetch(uCards, ivec2(2, vId), 0).rgb, vec3(0.72, 0.24, 0.3), 0.8 * turned), stalk = vec3(0.7, 0.86, 0.38); // burgundy in autumn
+    for (int i = 0; i < 5; i++) {
+      vec2 foot, tip;
+      float bend, near, f = float(i);
+      bramCane(i, row, h, foot, tip, bend, near);
+      if (abs(q.x - 0.5 * (foot.x + tip.x)) > 0.5 * abs(tip.x - foot.x) + 0.32 || q.y > max(tip.y, 0.5 * tip.y + bend) + 0.42) continue;
+      // Thick, ridged and thorny: wine red below, where it is old, and all through winter; green above
+      float side = tip.x > foot.x ? 1.0 : -1.0, sun = max(clamp(0.95 - 1.5 * abs(q.x - foot.x) / max(abs(tip.x - foot.x), 0.1) - 0.2 * q.y + 0.5 * (noise(vec2(q.x * 40.0, q.y * 7.0)) - 0.5), 0.0, 0.9), 0.9 * bare);
+      if (caneArc(q, foot, tip, bend, 0.0135, 0.0085, pad, 0.78 + 0.08 * near, mix(vec3(0.6, 0.76, 0.34), vec3(0.64, 0.26, 0.32), sun), 0.4 * near - 0.35, ink) && pad < 0.007) ink.c.y = VEIN;
+      if (pad < 0.0065) for (int k = 0; k < 9; k++) { // stout thorns, hooked downwards
+        float g = float(k), s_ = mod(g, 2.0) < 0.5 ? 1.0 : -1.0;
+        vec2 e = q - caneAt(foot, tip, bend, 0.03 + 0.075 * g) - vec2(s_ * 0.0095, 0.0);
+        float x = e.x * s_ / 0.017;
+        if (x > 0.0 && x < 1.0 && abs(e.y + 0.009 * x * x) < max(0.0065 * (1.0 - x), pad * 0.5) && ink.front < 0.4 * near - 0.25) { ink.c = vec4(0.68, SKIN, 0.0, 0.5); ink.rgb = vec3(0.84, 0.42, 0.4); ink.front = 0.4 * near - 0.3; }
+      }
+      if (bare > 0.5) continue;
+      for (int k = 0; k < 8; k++) {
+        float g = float(k), v = fract(g * 0.618 + f * 0.31 + row), s_ = mod(g, 2.0) < 0.5 ? 1.0 : -1.0;
+        float fresh = (k == 7 || v > 0.86 ? 1.0 : 0.0) * (1.0 - turned); // new leaves are lime, edged with bronze
+        bramLeaf(q, caneAt(foot, tip, bend, 0.16 + 0.115 * g), normalize(vec2(side * 0.3 + s_ * 0.75, 0.5 - 0.9 * v - 0.25 * max(near, 0.0))), (0.13 + 0.035 * v) * (1.0 - 0.25 * fresh), 0.7 * near + 0.04 * g - 0.05, 0.5 * step(0.92, v), pad, mix(leafy * (0.8 + 0.3 * v) * mix(vec3(1.0), vec3(1.1, 0.92, 0.7), 0.5 * turned * v), vec3(0.72, 0.94, 0.36), 0.8 * fresh), mix(leafy * vec3(0.5, 0.55, 0.6), vec3(0.8, 0.42, 0.3), 0.9 * fresh), ink);
+      }
+      for (int k = 0; k < 2; k++) {
+        float t = float(k), v = fract(t * 0.618 + f * 0.47 + row * 1.3), shown = smoothstep(-0.85, -0.4, near), front = near + 0.34 + 0.1 * t;
+        vec2 root = caneAt(foot, tip, bend, k == 0 ? 0.66 : 0.98);
+        if (shown < 0.3 || abs(q.x - root.x) > 0.15 || q.y > root.y + 0.03 || q.y < root.y - 0.4) continue;
+        for (int b = 0; b < 12; b++) { // berries stand out all round the stem of a bunch, largest at the bottom
+          float w = float(b), u = fract(w * 0.618 + v * 3.0), out_ = b == 0 ? 0.0 : mod(w, 3.0) < 0.5 ? 0.3 * (u - 0.5) : mod(w, 3.0) < 1.5 ? 1.0 : -1.0, down = 0.27 - 0.0215 * w;
+          vec2 on = root + vec2(0.0, -down + 0.035), at = root + vec2(out_ * (0.043 + 0.016 * u) * (0.75 + 0.25 * sin(w * 0.28 + 0.6)), -down);
+          if (outside && uSeason.x > 0.55) { if (b % 2 == 0) frBloom(q, at, 0.026, front, pad, vec3(0.86, 0.9, 0.56), ink); continue; }
+          bool hit = blackBerry(q, at, 0.03 * shown * (1.04 - 0.012 * w), (i * 2 + k) * 12 + b, row + f * 2.3 + t * 1.7 + w * 0.7, front + 0.03 + 0.03 * (1.0 - abs(out_)) - 0.001 * w, pad, ink);
+          if (!hit && frLine(q, at, on, 0.0, 0.003, pad, 0.76, stalk, front, ink)) frPart = 0;
+        }
+        if (frLine(q, root + vec2(0.0, -0.25), root, 0.0, 0.0044, pad, 0.8, stalk, front - 0.01, ink)) frPart = 0;
+      }
+    }
+  } else if (kind == 24) { // golden raspberry
+    bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
+    float bare = outside ? uSeason.w : 0.0, turned = outside ? smoothstep(0.35, 0.95, uSeason.z) : 0.0;
+    vec3 leafy = mix(texelFetch(uCards, ivec2(2, vId), 0).rgb, vec3(0.98, 0.88, 0.34), 0.85 * turned), fresh = mix(vec3(0.66, 0.84, 0.38), vec3(0.84, 0.64, 0.38), bare);
+    for (int i = 0; i < 5; i++) {
+      vec2 foot, top;
+      float d, f = float(i);
+      goldCane(i, row, h, foot, top, d);
+      float n = -sin(d);
+      if (abs(q.x - 0.5 * (foot.x + top.x)) < 0.5 * abs(top.x - foot.x) + 0.36 && q.y < top.y + 0.28) {
+        // Chestnut below, smooth and green above, with a prickle here and there
+        vec3 bark = mix(mix(vec3(0.62, 0.36, 0.22), vec3(0.8, 0.56, 0.34), smoothstep(0.45, 0.7, noise(vec2(q.x * 90.0, q.y * 11.0)))), fresh, smoothstep(0.3, 0.6, q.y / top.y));
+        if (frLine(q, foot, top, 0.014, 0.0105, pad, 0.8 + 0.08 * n, bark, 0.35 * n - 0.4, ink) && pad < 0.0065) ink.c.y = SKIN;
+        if (pad < 0.0055) for (int k = 0; k < 7; k++) {
+          float g = float(k), side = mod(g * 3.0 + f, 2.0) < 0.5 ? 1.0 : -1.0;
+          vec2 e = q - mix(foot, top, (g + 0.5) / 7.0) - vec2(side * 0.008, 0.004);
+          float x = e.x * side / 0.012;
+          if (x > 0.0 && x < 1.0 && abs(e.y - 0.004 * x) < max(0.0035 * (1.0 - x), pad * 0.5) && ink.front < 0.35 * n - 0.3) { ink.c = vec4(0.7, SKIN, 0.0, 0.5); ink.rgb = vec3(0.86, 0.72, 0.42); ink.front = 0.35 * n - 0.4; }
+        }
+        if (bare < 0.5) for (int k = 0; k < 5; k++) { // big, dark, crinkled leaves
+          float g = float(k), v = fract(g * 0.618 + f * 0.31 + row), side = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0, m = 0.24 + 0.19 * g;
+          raspLeaf(q, mix(foot, top, m), normalize(vec2(side * (0.75 + 0.3 * v), 0.45 - 0.85 * v - 0.25 * max(n, 0.0) + 0.4 * step(0.95, m))), 0.135 + 0.035 * v, 0.44, 0.6 * n - 0.1 + 0.05 * g, 0.75 * step(0.84, fract(v * 5.0)), pad, leafy * (0.8 + 0.26 * v), ink);
         }
       }
-      if (dry < 0.6 && near + 0.06 > ink.front && q.y > 0.02 && abs(q.x - reach * 0.5) < 0.3 + abs(reach) * 0.5) for (int j = 0; j < 7; j++) {
-        float g = float(j), m = 0.07 + 0.152 * g, r = fract(g * 0.618 + f * 0.37 + row), out_ = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
-        vec2 at = vec2(reach * m, frCane(m, top)), way = normalize(vec2(side * 0.5 + out_ * 0.75, 0.25 - 0.5 * r - 0.2 * near));
-        if (abs(q.x - at.x) > 0.3 || abs(q.y - at.y) > 0.3 || near + 0.02 * g < ink.front) continue;
-        vec2 node = at + way * 0.05;
-        float pale = r > 0.74 ? 1.0 : 0.0, n = near + 0.02 * g;
-        frLine(q, at, node, 0.0, 0.003, pad, 0.55, vec3(0.8, 0.7, 0.76), n, ink);
-        float v = (q.y - node.y) * way.x - (q.x - node.x) * way.y, s_ = v < 0.0 ? -1.0 : 1.0;
-        vec2 wing = way * 0.42 + vec2(-way.y, way.x) * 0.907 * s_;
-        frBlade(q, node, wing, 0.125, 0.036, vec3(0.62, 0.9, 2.65), 0.15, 6.0, 9.0, pale, n, pad, rgb * 0.94, 0.0, ink);
-        frBlade(q, node + way * 0.018, way, 0.165, 0.05, vec3(0.62, 0.9, 2.65), 0.25, 7.0, 11.0, pale, n + 0.01, pad, rgb, 0.0, ink);
+      for (int j = 0; j < 2; j++) {
+        vec2 from, to;
+        float bend, near, g = float(j);
+        goldArm(i, j, row, h, from, to, bend, near);
+        if (abs(q.x - 0.5 * (from.x + to.x)) > 0.5 * abs(to.x - from.x) + 0.24 || q.y > from.y + bend + 0.2 || q.y < to.y - 0.24) continue;
+        float shown = smoothstep(-0.85, -0.4, near), front = near + 0.32, side = to.x > from.x ? 1.0 : -1.0;
+        if (caneArc(q, from, to, bend, 0.0064, 0.0042, pad, 0.78 + 0.08 * near, fresh, 0.4 * near - 0.25, ink) && pad < 0.0036) ink.c.y = SKIN;
+        if (bare > 0.5) continue;
+        for (int k = 0; k < 4; k++) {
+          float t = float(k), v = fract(t * 0.618 + g * 0.29 + f * 0.43 + row), s_ = mod(t, 2.0) < 0.5 ? 1.0 : -1.0;
+          raspLeaf(q, caneAt(from, to, bend, 0.16 + 0.25 * t), normalize(vec2(side * 0.45 + s_ * 0.6, 0.35 - 0.9 * v - 0.2 * max(near, 0.0))), 0.1 + 0.03 * v, 0.44, 0.75 * near + 0.05 * t, 0.75 * step(0.84, fract(v * 5.0)), pad, leafy * (0.86 + 0.28 * v), ink);
+        }
+        for (int k = 0; k < 3; k++) { // three groups of four, the last at the very tip
+          float t = float(k), v = fract(t * 0.618 + f * 0.47 + g * 0.31 + row * 1.3);
+          vec2 root = caneAt(from, to, bend, 0.42 + 0.29 * t);
+          if (shown < 0.3 || abs(q.x - root.x) > 0.11 || q.y > root.y + 0.03 || q.y < root.y - 0.17) continue;
+          for (int b = 0; b < 4; b++) {
+            float w = float(b), u = fract(w * 0.618 + v * 3.0);
+            vec2 at = root + vec2((w < 0.5 ? -0.012 : w < 1.5 ? 0.036 : w < 2.5 ? -0.05 : 0.014) * side + 0.01 * (u - 0.5), w < 0.5 ? -0.032 : w < 1.5 ? -0.044 : w < 2.5 ? -0.058 : -0.082);
+            if (outside && uSeason.x > 0.55) { frBloom(q, at, 0.015, front, pad, vec3(0.86, 0.9, 0.56), ink); continue; }
+            bool hit = redBerry(q, at, 0.0245 * shown, ((i * 2 + j) * 3 + k) * 4 + b, row + f * 2.3 + g * 1.7 + t * 0.9 + w, front + 0.03 + 0.004 * w, pad, ink);
+            if (!hit && frLine(q, at, root, 0.006, 0.0028, pad, 0.76, vec3(0.68, 0.86, 0.4), front, ink)) frPart = 0;
+          }
+        }
+      }
+    }
+  } else if (kind == 23) { // red raspberry
+    bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
+    float bare = outside ? uSeason.w : 0.0, turned = outside ? smoothstep(0.35, 0.95, uSeason.z) : 0.0;
+    vec3 leafy = mix(texelFetch(uCards, ivec2(2, vId), 0).rgb, vec3(0.96, 0.84, 0.36), 0.75 * turned);
+    for (int i = 0; i < 7; i++) {
+      vec2 foot, top;
+      float d, f = float(i);
+      redCane(i, row, h, foot, top, d);
+      if (abs(q.x - 0.5 * (foot.x + top.x)) > 0.5 * abs(top.x - foot.x) + 0.34 || q.y > top.y + 0.24) continue;
+      float n = -sin(d), young = clamp(q.y / top.y, 0.0, 1.0);
+      // Cinnamon bark, peeling in strips, and bristles all the way up
+      vec2 ab = top - foot;
+      float s = clamp(dot(q - foot, ab) / dot(ab, ab), 0.0, 1.0), off = (q.x - foot.x) * ab.y / length(ab) - (q.y - foot.y) * ab.x / length(ab), wide = mix(0.0098, 0.0048, s), front = 0.35 * n - 0.4;
+      if (front >= ink.front && q.y > 0.0 && q.y < top.y) {
+        float peel = noise(vec2(off * 420.0 + f * 9.0, q.y * 14.0)), w = max(wide, pad * 0.75);
+        vec3 bark = mix(mix(vec3(0.74, 0.4, 0.24), vec3(0.94, 0.66, 0.42), smoothstep(0.5, 0.75, peel)), vec3(0.72, 0.72, 0.34), 0.75 * smoothstep(0.55, 0.95, young) * (1.0 - bare));
+        if (abs(off) < w) { ink.c = vec4((0.78 + 0.1 * n - 0.16 * off / w) * (1.0 - 0.45 * smoothstep(0.5, 1.0, abs(off) / w)), wide > pad * 1.3 ? VEIN : STROKE, 0.0, 0.5); ink.rgb = bark; ink.front = front; }
+        else if (abs(off) < wide + 0.0075 && pad < 0.0055 && fract(q.y * 62.0 + (off > 0.0 ? 0.5 : 0.0) + abs(off) * 30.0) < 0.34) { ink.c = vec4(0.66, STROKE, 0.0, off > 0.0 ? 0.12 : 0.88); ink.rgb = vec3(0.94, 0.66, 0.44); ink.front = front - 0.02; }
+      }
+      if (bare > 0.5) continue;
+      for (int k = 0; k < 6; k++) {
+        float g = float(k), v = fract(g * 0.618 + f * 0.31 + row), side = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0, m = 0.22 + 0.155 * g, shade = 0.72 + 0.16 * smoothstep(-0.6, 0.7, n) + 0.18 * smoothstep(0.2, 1.0, q.y / h);
+        raspLeaf(q, mix(foot, top, m), normalize(vec2(side * (0.75 + 0.3 * v), 0.5 - 0.9 * v - 0.25 * max(n, 0.0) + 0.3 * step(0.95, m))), 0.115 + 0.035 * v, 0.33, 0.75 * n + 0.05 * g, 0.65 * step(0.86, fract(v * 5.0)), pad, leafy * (0.84 + 0.26 * v) * shade, ink);
+      }
+      for (int k = 0; k < 4; k++) { // nodding sprays, all up the top half
+        float g = float(k), v = fract(g * 0.618 + f * 0.47 + row * 1.3), side = mod(g + f, 2.0) < 0.5 ? -1.0 : 1.0, shown = smoothstep(-0.85, -0.4, n), front2 = n + 0.3 + 0.12 * v;
+        vec2 root = mix(foot, top, 0.5 + 0.165 * g), tip = root + vec2(side * (0.12 + 0.06 * v), 0.005 + 0.03 * v);
+        if (shown < 0.3 || abs(q.x - 0.5 * (root.x + tip.x)) > 0.15 || q.y > tip.y + 0.09 || q.y < root.y - 0.15) continue;
+        vec3 stalk = mix(vec3(0.72, 0.86, 0.42), vec3(0.86, 0.5, 0.4), 0.5 * v);
+        for (int b = 0; b < 4; b++) {
+          float t = float(b), u = fract(t * 0.618 + v * 3.0), along = 1.0 - 0.24 * t;
+          vec2 from = mix(root, tip, along) + vec2(0.0, 0.045 * 4.0 * along * (1.0 - along)), to = from + vec2(side * (0.014 - 0.012 * t) + 0.012 * (u - 0.5), -0.02 - 0.058 * u - 0.004 * t);
+          if (outside && uSeason.x > 0.55) { frBloom(q, to, 0.015, front2, pad, vec3(0.86, 0.9, 0.56), ink); continue; }
+          bool hit = redBerry(q, to, 0.0225 * shown, ((i * 4 + k) * 4) + b, row + f * 2.3 + g * 1.7 + t, front2 + 0.03 - 0.004 * t, pad, ink);
+          if (!hit && frLine(q, to, from, 0.0, 0.0028, pad, 0.74, stalk, front2 - 0.01, ink)) frPart = 0;
+        }
+        if (frLine(q, root, tip, 0.045, 0.0036, pad, 0.74, stalk, front2 - 0.02, ink)) frPart = 0;
+      }
+    }
+  } else if (kind == 22) { // Black Jewel raspberry
+    bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
+    float bare = outside ? uSeason.w : 0.0, turned = outside ? smoothstep(0.35, 0.95, uSeason.z) : 0.0;
+    vec3 leafy = mix(texelFetch(uCards, ivec2(2, vId), 0).rgb, vec3(0.94, 0.72, 0.3), 0.8 * turned); // golden bronze in autumn
+    for (int i = 0; i < 4; i++) {
+      vec2 foot, top;
+      float d, f = float(i), n;
+      jewelCane(i, row, h, foot, top, d);
+      n = -sin(d);
+      if (abs(q.x - 0.5 * (foot.x + top.x)) < 0.5 * abs(top.x - foot.x) + 0.2 && q.y < top.y + 0.25) {
+        if (frLine(q, foot, top, 0.012, 0.0125, pad, 0.86 + 0.08 * n + 0.3 * bare, jewelBark(q, 0.0, bare, pad), 0.35 * n - 0.4, ink) && pad < 0.0075 + 0.012 * bare) ink.c.y = SKIN; // bare, they shine out from far off
+        if (pad < 0.0065) for (int k = 0; k < 6; k++) { // a few hooked thorns
+          float g = float(k), side = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
+          vec2 e = q - mix(foot, top, (g + 0.4) / 6.0) - vec2(side * 0.009, 0.0);
+          float x = e.x * side / 0.015;
+          if (x > 0.0 && x < 1.0 && abs(e.y + 0.006 * x * x) < max(0.005 * (1.0 - x), pad * 0.5) && ink.front < 0.35 * n - 0.3) { ink.c = vec4(0.6, SKIN, 0.0, 0.5); ink.rgb = vec3(0.78, 0.26, 0.36); ink.front = 0.35 * n - 0.4; }
+        }
+        if (bare < 0.5) for (int k = 0; k < 4; k++) {
+          float g = float(k), v = fract(g * 0.618 + f * 0.31 + row), side = mod(g + f, 2.0) < 0.5 ? 1.0 : -1.0;
+          raspLeaf(q, mix(foot, top, 0.2 + 0.19 * g), normalize(vec2(side * (0.7 + 0.3 * v), 0.35 - 0.5 * v - 0.2 * n)), 0.115 + 0.025 * v, 0.4, 0.5 * n - 0.15 + 0.05 * g, 0.6 * step(0.92, v), pad, leafy * (0.74 + 0.2 * v), ink);
+        }
+      }
+      for (int j = 0; j < 3; j++) {
+        vec2 from, to;
+        float bend, near, g = float(j);
+        jewelArm(i, j, row, h, from, to, bend, near);
+        if (abs(q.x - 0.5 * (from.x + to.x)) > 0.5 * abs(to.x - from.x) + 0.26 || q.y > max(from.y, to.y) + bend + 0.26 || q.y < min(from.y, to.y) - 0.26) continue;
+        if (caneArc(q, from, to, bend, 0.0078, 0.005, pad, 0.8 + 0.1 * near + 0.3 * bare, jewelBark(q, 0.8, bare, pad), 0.4 * near - 0.3, ink) && pad < 0.0045 + 0.007 * bare) ink.c.y = SKIN;
+        if (bare < 0.5) for (int k = 0; k < 5; k++) {
+          float t = float(k), v = fract(t * 0.618 + g * 0.29 + f * 0.43 + row), side = mod(t, 2.0) < 0.5 ? 1.0 : -1.0, shade = 0.76 + 0.16 * smoothstep(-0.6, 0.7, near) + 0.16 * smoothstep(0.4, 1.0, q.y / h);
+          raspLeaf(q, caneAt(from, to, bend, 0.14 + 0.2 * t), normalize(vec2(sign(to.x - from.x + 1e-4) * 0.5 + side * 0.55, 0.45 - 0.95 * v - 0.25 * max(near, 0.0))), 0.1 + 0.03 * v, 0.4, 0.75 * near + 0.05 * t, 0.6 * step(0.92, v), pad, leafy * (0.86 + 0.24 * v) * shade, ink);
+        }
+        if (bare < 0.5) for (int k = 0; k < 2; k++) { // two fruiting shoots stand up from each
+          vec2 root = caneAt(from, to, bend, k == 0 ? 0.52 : 0.98), at = root + vec2(0.012 * sign(to.x - from.x + 1e-4), k == 0 ? 0.085 : 0.055);
+          float shown = smoothstep(-0.8, -0.35, near), front = near + (k == 0 ? 0.36 : 0.5);
+          if (abs(q.x - at.x) > 0.1 || abs(q.y - at.y) > 0.13) continue;
+          if (shown > 0.3) frLine(q, root, at, 0.0, 0.0042, pad, 0.7, vec3(0.74, 0.84, 0.46), front - 0.02, ink);
+          if (outside && uSeason.x > 0.55) frBloom(q, at, 0.02, front, pad, vec3(0.86, 0.9, 0.56), ink);
+          else jewelCluster(q, at, shown, front, row + f * 1.9 + g * 2.3 + float(k) * 1.1, pad, ((i * 3 + j) * 2 + k) * 5, ink);
+        }
       }
     }
   } else if (kind == 21) { // blueberry: a broad, twiggy bush of thin canes, scarlet in autumn
@@ -348,26 +682,6 @@ bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout 
     rgb = mix(rgb, rgb * vec3(1.04, 1.4, 0.8), 0.6 * smoothstep(0.35, 0.95, e.y));
     rgb = mix(rgb, vec3(1.0, 0.97, 0.9), 0.7 * gleam * detail(0.35, thin));
     if (frStar((k - vec2(0.0, 1.27)) / vec2(1.0, 0.62), 0.86, 5.0, 0.17)) { inside = 0.5; rgb = green * vec3(0.66, 0.9, 0.52); lum = 0.7; }
-  } else if (kind == 4) { // raspberry: one berry, a blunt cone of beads under a small cap
-    vec2 e = vec2(k.x / (0.9 + 0.1 * k.y), (k.y + 0.08) / 1.06);
-    skin = BERRY;
-    vec2 g = vec2(e.x * 2.5, e.y * 2.6); float line_ = floor(g.y); g.x += 0.5 * mod(line_, 2.0);
-    float bump = smoothstep(0.62, 0.1, length(fract(g) - vec2(0.46, 0.56))), seen = detail(0.36, thin);
-    inside = length(e) + 0.05 * (0.5 - bump) * seen;
-    lum = 0.46 + 0.26 * smoothstep(1.3, 0.1, length(e - vec2(-0.3, 0.35))) + seen * (0.36 * bump - 0.12);
-    rgb = mix(rgb, vec3(0.97, 0.9, 1.0), 0.24 * bump * seen);
-    if (frStar((k - vec2(0.0, 0.95)) / vec2(1.0, 0.5), 0.8, 5.0, 0.3)) { inside = 0.5; rgb = green; lum = 0.76; skin = LEAFY; }
-    if (frStalk(k, 1.0, 2.1, 0.2, 0.1, thin)) { inside = 0.5; rgb = vec3(0.8, 0.82, 0.62); lum = 0.62; skin = STROKE; }
-  } else if (kind == 20) { // blackberry: a long cone of big glossy beads, its sepals folded back
-    vec2 e = vec2(k.x / (0.8 + 0.08 * k.y), (k.y + 0.2) / 1.3), g = vec2(e.x * 2.1, e.y * 2.7);
-    float line_ = floor(g.y); g.x += 0.5 * mod(line_, 2.0);
-    vec2 b = fract(g) - vec2(0.5, 0.5);
-    float seen = detail(0.42, thin), bead = smoothstep(0.62, 0.2, length(b)), gleam = smoothstep(0.24, 0.06, length(b - vec2(-0.13, 0.17)));
-    inside = length(e) + 0.1 * (0.55 - bead) * seen;
-    lum = mix(0.56, 0.24 + 0.4 * bead, seen) + 0.16 * smoothstep(1.2, 0.1, length(e - vec2(-0.3, 0.3)));
-    rgb = mix(rgb, vec3(0.92, 0.9, 1.0), 0.85 * gleam * seen); lum = mix(lum, 1.0, 0.8 * gleam * seen);
-    if (frStar((k - vec2(0.0, 1.05)) / vec2(1.0, 0.45), 0.95, 5.0, 0.35)) { inside = 0.5; rgb = green; lum = 0.78; skin = LEAFY; }
-    if (frStalk(k, 1.05, 2.1, 0.2, 0.1, thin)) { inside = 0.5; rgb = green; lum = 0.62; skin = STROKE; }
   } else if (kind == 5) { // strawberry: a wedge with sunken seeds under a leafy cap
     float t = (0.95 - k.y) / 2.15, w = 1.08 * pow(clamp(t * 6.0, 0.0, 1.0), 0.4) * sqrt(max(0.0, 1.0 - pow(clamp(t, 0.0, 1.0), 2.2)));
     inside = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x) / max(w, 0.05);

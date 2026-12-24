@@ -1,0 +1,10 @@
+# The site has no packages. This keeps the steps in .github/workflows current.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions: # one pull request for all of them
+        patterns: ["*"]

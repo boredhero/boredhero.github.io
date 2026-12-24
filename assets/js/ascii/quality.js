@@ -6,10 +6,11 @@ export const LEVELS = [
   { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5] },
 ];
 const MIN_FPS = 30;
+const WALKING_FPS = 120;
 
 // Measure browser callbacks, including the ones we skip. A late callback
 // shouldn't make a fast display look like a slower one.
-function walkingMinimum(samples, fps) {
+function walkingMinimum(samples) {
   samples.sort((a, b) => a - b);
   const median = samples[samples.length / 2];
   let total = 0;
@@ -20,9 +21,9 @@ function walkingMinimum(samples, fps) {
     count++;
   }
   const interval = total / count;
-  // At 165 Hz two refreshes give 82.5 fps, but three would give 55.
-  // Allow 1% for rounded timestamps and fractional rates like 119.88 Hz.
-  const ticks = Math.floor((1000 / fps) * 1.01 / interval);
+  // Use the fewest whole refreshes that stay within the walking budget.
+  // Allow 1% for timestamp rounding near 120 Hz and its multiples.
+  const ticks = Math.ceil((1000 / WALKING_FPS) * 0.99 / interval);
   // Half a tick of slack tolerates jitter. Elapsed time includes missed callbacks.
   return ticks > 1 ? (ticks - 0.5) * interval : 0;
 }
@@ -44,7 +45,7 @@ export class FramePacer {
       if (this.previous != null && now > this.previous) this.samples.push(now - this.previous);
       this.previous = now;
       if (this.samples.length === 36) {
-        this.minimum = walkingMinimum(this.samples, fps);
+        this.minimum = walkingMinimum(this.samples);
         this.samples.length = 0;
       }
       minimum = this.minimum ?? minimum;

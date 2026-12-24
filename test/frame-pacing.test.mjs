@@ -3,7 +3,11 @@ import test from "node:test";
 import { FramePacer } from "../assets/js/ascii/quality.js";
 
 test("walking draws at even refresh intervals, including with rounded timestamps", () => {
-  for (const [hz, ticks] of [[48, 1], [60, 1], [90, 1], [119.88, 2], [120, 2], [144, 2], [165, 2], [180, 3], [240, 4]]) {
+  const cases = [
+    [48, 1], [60, 1], [90, 1], [119.88, 1], [120, 1],
+    [144, 2], [165, 2], [180, 2], [240, 2], [360, 3],
+  ];
+  for (const [hz, ticks] of cases) {
     for (const timestamp of [ms => ms, Math.round]) {
       const pacer = new FramePacer(0, true);
       let last = 0;
@@ -41,9 +45,9 @@ test("background and Light keep the original limiter", () => {
 test("a missed callback counts toward the wait, and a new refresh rate takes effect", () => {
   const pacer = new FramePacer(0, true);
   let now = 0;
-  for (let i = 0; i < 120; i++) pacer.next(now += 1000 / 120, 60);
-  assert.ok(pacer.next(now += 1000 / 60, 60));
-  assert.equal(pacer.next(now += 1000 / 120, 60), 0);
+  for (let i = 0; i < 120; i++) pacer.next(now += 1000 / 144, 60);
+  assert.ok(pacer.next(now += 2000 / 144, 60));
+  assert.equal(pacer.next(now += 1000 / 144, 60), 0);
   for (let i = 0; i < 120; i++) {
     const gap = pacer.next(now += 1000 / 90, 60);
     if (i >= 90) assert.ok(gap);

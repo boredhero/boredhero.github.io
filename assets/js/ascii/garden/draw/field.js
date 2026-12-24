@@ -98,7 +98,66 @@ void fieldStar(vec2 q, vec2 at, float r, float near, float pad, inout Ink ink) {
   ink.c = vec4(0.62 + 0.36 * petal - 0.2 * deep, PETAL, 0.0, 0.0);
 }
 
+vec2 fieldAt; // set by fieldPlant, read by fieldFruit
+float fieldPad, fieldHigh;
+// Which way a zucchini points on screen, out from the crown, and how much of its length shows.
+vec3 fieldOut(vec2 k) {
+  float best = 1e3;
+  vec2 to = vec2(1.0, 0.0);
+  for (int i = 0; i < 3; i++) {
+    vec2 d = fieldAt - vFruit[i].xy - k * max(vFruit[i].z, fieldPad * 1.1);
+    if (vFruit[i].z > fieldPad * 0.5 && dot(d, d) < best) { best = dot(d, d); to = vFruit[i].xy - vec2(0.0, fieldHigh); }
+  }
+  return vec3(normalize(to + vec2(1e-4, 0.0)), mix(0.5, 1.0, smoothstep(0.02, 0.24, length(to))));
+}
+// What holds the fruit of cucumbers, zucchini, melons, squashes and pumpkins: a fleshy stalk from the
+// vine or the crown to the fruit's own stalk end, drawn after the fruit so that it is seen to join.
+void vineStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, int part, inout Ink ink) {
+  bool climbs = kind == 12, bush = kind == 40;
+  if (!climbs && !bush && kind != 41 && kind != 42 && kind != 60 && kind != 83 && kind != 84) return;
+  float size = max(vHow.x, 0.05), thick = kind == 42 ? 0.016 : bush ? 0.015 : kind == 83 || kind == 41 ? 0.011 : climbs ? 0.0065 : 0.009;
+  vec3 tone = mix(mix(rgb, vec3(0.7, 0.88, 0.42), 0.6), vec3(0.8, 0.68, 0.46), 0.8 * dry), vine = mix(rgb, vec3(0.86, 0.95, 0.66), 0.35);
+  for (int i = 0; i < 4; i++) {
+    vec4 fr = vFruit[i];
+    if (fr.z <= pad * size) continue;
+    vec2 mid = fr.xy / size, from, to;
+    float r = fr.z / size, own_ = fract(float(i) * 0.618 + row * 0.37), s = own_ > 0.5 ? 1.0 : -1.0, bend = 0.03;
+    if (climbs) {
+      to = mid + vec2(0.25, 2.28) * r;
+      float y = to.y + 0.03;
+      from = vec2(0.08 * sin(y * 5.0 + row), y); // on the climbing stem
+    } else if (bush) {
+      vec2 crown = vec2(0.0, h * 0.2), way = mid - crown;
+      from = crown * vec2(1.0, 0.8);
+      to = mid - normalize(way + vec2(1e-4, 0.0)) * r * 2.1 * mix(0.5, 1.0, smoothstep(0.02, 0.24, length(way) * size));
+      bend = 0.012;
+    } else { // on the soil: the vine runs up beside the fruit, and the stalk arches from it to the shoulder
+      if (kind == 41) s = -1.0;
+      to = mid + r * (kind == 41 ? vec2(-1.02, 1.42) : kind == 42 ? vec2(0.2 + 0.03 * s, 1.24) : kind == 60 ? vec2(0.0, 1.05) : vec2(0.42 * s, 0.8));
+      from = vec2(mid.x + s * (r * (kind == 42 ? 1.45 : kind == 41 ? 1.7 : 1.3) + 0.045 + (kind == 41 ? 0.03 : 0.0)), 0.055);
+      bend = 0.35 * r + 0.02;
+      if (part == 0) frLine(q, vec2(0.0, 0.045), from, 0.02, 0.008, pad, 0.6, vine, -0.1, ink);
+    }
+    float front = ink.front;
+    ink.front = -2.0;
+    if (frLine(q, from, to, bend, thick, pad, 0.92, tone, 2.0, ink)) { ink.c.y = SKIN; continue; }
+    vec2 e = (q - to) / max(thick * 1.7, pad), n = (q - from) / max(thick * 1.6, pad);
+    if (dot(e, e) < 1.0) { ink.c = vec4(0.6 + 0.16 * e.y, SKIN, 0.0, 0.5); ink.rgb = tone * 0.86; ink.front = 2.0; continue; } // it flares where it meets the fruit
+    if (!bush && dot(n, n) < 1.0) { ink.c = vec4(0.66, SKIN, 0.0, 0.5); ink.rgb = tone * 0.94; ink.front = 2.0; continue; }
+    ink.front = 0.9;
+    if (!bush) fieldCurl(q, from, normalize(vec2(climbs ? s : s * 0.8, 0.8)), climbs ? 0.13 : 0.17, 3.0, 0.015, 1.5, pad, tone, ink);
+    // A leaf from the same joint, over the shoulder of some
+    if (own_ > 0.35 && dry < 0.6 && ink.front < 1.0) {
+      float wide = climbs ? 0.075 : kind == 42 ? 0.15 : kind == 41 ? 0.12 : 0.085;
+      if (climbs) fieldPalm(q, from + vec2(0.05 * s, 0.035), wide, normalize(vec2(0.8 * s, -0.7)), 0.95, 1.2, 0.8, 0.8, 0.0, pad, rgb, ink);
+      else if (kind != 83 && !bush) fieldPalm(q, from + vec2(0.02 * s, 0.05 + wide * 0.6), wide, normalize(vec2(s, -0.35)), 0.74, 1.2, 0.86, 1.5, 0.2, pad, rgb, ink);
+    }
+    ink.front = max(front, ink.front > 1.0 ? ink.front : front);
+  }
+}
+
 bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
+  fieldAt = q * max(vHow.x, 0.05); fieldPad = pad * max(vHow.x, 0.05); fieldHigh = h * 0.2 * max(vHow.x, 0.05);
   if (kind == 0) { // corn
     float y = q.y / h, w = mix(0.027, 0.012, y), joint = abs(fract(y * 7.5) - 0.5) * 2.0; // 1 at a joint
     if (y > 0.0 && y < 0.97 && abs(q.x) < max(w * (1.0 + 0.14 * joint * joint), pad * 0.7)) {
@@ -262,14 +321,20 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     if (k.y > 1.5) { rgb = green; lum = 0.7; }
     if (k.y > 1.7 && k.y < 2.3 && abs(e.x) < max(0.09, thin * 0.6)) { inside = 0.5; rgb = green; lum = 0.6; }
   } else if (kind == 7) { // zucchini
-    vec2 e = vec2(k.x, k.y - 0.1 * k.x);
-    float x = e.x / 2.15, half_ = 0.5 + 0.1 * smoothstep(0.6, -0.8, x);
-    inside = pow(pow(abs(x), 4.0) + pow(abs(e.y) / half_, 2.0), 0.4);
-    float v = e.y / half_, fleck = smoothstep(0.6, 0.78, noise(vec2(e.x * 5.0, e.y * 11.0) + 3.0)) * detail(0.16, thin);
-    lum = 0.5 + 0.2 * smoothstep(-0.8, 0.5, v) + 0.1 * cos(v * 10.0) * detail(0.24, thin) + 0.22 * fleck;
-    rgb = mix(rgb, vec3(0.86, 0.95, 0.62), 0.5 * fleck);
-    if (x < -0.94) { rgb = vec3(0.95, 0.74, 0.4); lum = 0.6; } // the withered flower
-    if (x > 0.9 && x < 1.2 && abs(e.y) < 0.34 - 0.35 * (x - 0.9)) { inside = 0.5; rgb = vec3(0.72, 0.84, 0.5); lum = 0.74; } // cut, angular stalk
+    vec3 out_ = fieldOut(k);
+    vec2 e = vec2(-dot(k, out_.xy), k.y * out_.x - k.x * out_.y); // the stalk end is towards the crown, the flower end away
+    if (out_.x < 0.0) e.y = -e.y;
+    float x = e.x / (2.15 * out_.z), half_ = 0.46 + 0.12 * smoothstep(0.7, -0.7, x); // fuller towards the flower
+    inside = pow(pow(abs(x), 5.0) + pow(abs(e.y) / half_, 2.0), 0.42);
+    float v = e.y / half_, golden = smoothstep(0.0, 0.2, rgb.r - rgb.g);
+    float fleck = smoothstep(0.56, 0.7, noise(vec2(e.x * 6.0, e.y * 12.0) + 3.0)) * detail(0.15, thin), stripe = smoothstep(0.55, 1.0, cos(v * 9.0 + 0.4)) * detail(0.2, thin);
+    float gloss = smoothstep(0.2, 0.0, abs(v - 0.42)) * smoothstep(0.92, 0.55, abs(x)) * (0.7 + 0.3 * sin(x * 7.0));
+    rgb *= mix(vec3(0.62, 0.86, 0.66), vec3(1.0), max(golden, 0.0)); // the green ones are deep green
+    lum = 0.6 + 0.2 * smoothstep(-0.8, 0.6, v) + 0.1 * stripe + 0.16 * fleck * (1.0 - golden) + 0.3 * gloss * detail(0.3, thin);
+    rgb = mix(rgb, vec3(0.74, 0.9, 0.5), (0.55 * fleck + 0.25 * stripe) * (1.0 - golden));
+    rgb = mix(rgb, vec3(0.96, 1.0, 0.86), 0.6 * gloss * detail(0.3, thin));
+    if (x < -0.93) { rgb = vec3(0.95, 0.74, 0.4); lum = 0.66; } // the withered flower
+    if (x > 0.84 && abs(e.y) < 0.46 - 0.5 * (x - 0.84)) { rgb = mix(vec3(0.62, 0.82, 0.38), vec3(0.8, 0.92, 0.6), 0.5 + 0.5 * cos(e.y * 22.0) * detail(0.14, thin)); lum = 0.78; } // the ridged, five-sided stalk flares over the end
   } else if (kind == 41) { // butternut: a round base and a long neck, leaning over
     vec2 e = vec2(k.x * 0.8 + k.y * 0.6, k.y * 0.8 - k.x * 0.6);
     float bulb = length((e - vec2(0.0, -0.62)) / vec2(0.86, 0.8)), y = (e.y - 0.5) / 1.15;
@@ -277,7 +342,9 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     inside = min(bulb, neck);
     float round_ = e.x / mix(0.86, 0.52, smoothstep(-0.7, 0.3, e.y));
     lum = 0.72 + 0.14 * smoothstep(0.7, -0.5, round_) + 0.05 * cos(round_ * 11.0) * detail(0.3, thin);
-    rgb *= mix(vec3(1.0), vec3(1.0, 0.93, 0.84), smoothstep(0.4, -1.2, e.y));
+    rgb *= mix(vec3(1.0), vec3(1.0, 0.9, 0.78), smoothstep(0.4, -1.2, e.y));
+    rgb = mix(rgb, vec3(0.72, 0.76, 0.42), 0.45 * smoothstep(0.7, 1.6, e.y) * smoothstep(0.2, 0.9, cos(round_ * 11.0)) * detail(0.2, thin)); // green lines run down from the stalk
+    lum += 0.16 * smoothstep(0.24, 0.0, abs(round_ + 0.38)) * detail(0.3, thin);
     if (abs(e.x - 0.03) < max(0.13, thin * 0.6) && e.y > 1.58 && e.y < 2.05) { inside = 0.5; rgb = vec3(0.72, 0.62, 0.42); lum = 0.62; skin = WOOD; }
   } else if (kind == 8) { // pumpkin
     vec2 e = k / vec2(1.28, 0.98);
@@ -328,15 +395,18 @@ bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     if (up > 0.0 && up < 0.85 && abs(e.x - 0.25 * up * up) < fan) { inside = 0.5; rgb = mix(vec3(0.92, 0.72, 0.46), vec3(0.68, 0.36, 0.24), smoothstep(0.1, 0.7, up)); lum = 0.74; skin = STROKE; }
   } else if (kind == 14) { // cucumber
     vec2 e = vec2(k.x - 0.07 * k.y * k.y + 0.12, k.y);
-    float y = e.y / 2.3, x = e.x / 0.58;
+    float y = e.y / 2.3, x = e.x / (0.56 + 0.05 * sin(y * 4.0)), lemon = smoothstep(0.75, 0.9, rgb.r);
     inside = pow(pow(abs(x), 2.0) + pow(abs(y), 4.0), 0.45);
-    float streak = smoothstep(0.35, 0.9, cos(x * 8.0)) * smoothstep(0.35, -0.75, y) * detail(0.2, thin);
-    vec2 g = vec2(e.x * 3.2 + 0.5 * floor(e.y * 2.6), e.y * 2.6);
-    float bump = smoothstep(0.32, 0.08, length(fract(g) - 0.5)) * detail(0.14, thin);
-    lum = 0.5 + 0.12 * smoothstep(0.8, -0.6, x) + 0.26 * streak + 0.24 * bump;
-    rgb = mix(rgb, vec3(0.9, 0.96, 0.66), 0.55 * streak + 0.3 * bump);
+    float streak = smoothstep(0.3, 0.9, cos(x * 9.0 + 0.5 * sin(y * 5.0))) * smoothstep(0.45, -0.8, y) * detail(0.2, thin); // pale, from the flower end up
+    vec2 g = vec2(x * 2.4 + 0.5 * mod(floor(e.y * 2.6), 2.0), e.y * 2.6), b = fract(g) - vec2(0.5) - 0.2 * (vec2(hash(floor(g)), hash(floor(g) + 7.0)) - 0.5);
+    float seen = detail(0.15, thin), bump = smoothstep(0.26, 0.08, length(b)) * seen, under = smoothstep(0.26, 0.1, length(b + vec2(-0.1, 0.2))) * seen * (1.0 - bump); // spiny warts, each with its shade
+    float gloss = smoothstep(0.22, 0.0, abs(x + 0.4)) * smoothstep(0.85, 0.5, abs(y)) * (0.65 + 0.35 * sin(y * 11.0));
+    rgb *= mix(mix(vec3(0.84, 0.95, 0.72), vec3(0.5, 0.78, 0.56), smoothstep(-0.7, 0.6, y)), vec3(1.0), lemon); // darkest at the shoulder
+    lum = 0.6 + 0.14 * smoothstep(0.8, -0.6, x) + 0.16 * streak + 0.24 * bump - 0.18 * under + 0.24 * gloss * detail(0.25, thin);
+    rgb = mix(rgb, vec3(0.86, 0.96, 0.6), 0.5 * streak + 0.3 * bump);
+    rgb = mix(rgb, vec3(0.95, 1.0, 0.88), 0.5 * gloss * detail(0.25, thin));
     if (y < -0.95) rgb = vec3(0.95, 0.8, 0.42);
-    if (k.y > 2.2 && k.y < 2.9 && abs(e.x - 0.05) < max(0.09, thin * 0.6)) { inside = 0.5; rgb = green; lum = 0.6; }
+    if (y > 0.86 && abs(e.x) < 0.42 - 0.9 * (y - 0.86)) { rgb = green * vec3(0.8, 1.06, 0.62); lum = 0.7; } // the shoulder narrows into the stalk
   } else if (kind == 15) { // sunflower, nodding a little: two rows of rays and seeds in crossing spirals
     k = vec2(k.x * 0.985 + k.y * 0.17, (k.y * 0.985 - k.x * 0.17) / 0.9);
     float a = atan(k.y, k.x + 1e-5), len = length(k);

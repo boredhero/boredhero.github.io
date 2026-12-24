@@ -161,6 +161,8 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
   }
 #if FAMILY == 7
   peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
+#elif FAMILY == 2 || FAMILY == 3 || FAMILY == 5
+  vineStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
 #elif FAMILY == 1
   if (part == 0) part = frPart;
 #endif

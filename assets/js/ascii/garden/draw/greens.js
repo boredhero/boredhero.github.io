@@ -142,10 +142,6 @@ bool greensPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       frLine(q, vec2(0.0, 0.045), vec2(c, 0.045 + 0.08 * sin(e)), 0.025, 0.007, pad, 0.6, vine, -0.9, ink);
       fieldCurl(q, vec2(c * 0.62, 0.09 + 0.05 * sin(e)), normalize(vec2(c < 0.0 ? -1.0 : 1.0, 1.1)), water ? 0.22 : 0.17, 3.5, 0.019, 0.96, pad, vine, ink);
     }
-    for (int i = 0; i < 3; i++) { // the stalks that hold the fruit, arching off the vine
-      vec4 fr = vFruit[i];
-      if (fr.z > greensPad) frLine(q, vec2(0.0, 0.06), (fr.xy + vec2(0.0, fr.z * 0.3)) / grow, 0.07, 0.007, pad, 0.66, vine, 0.5, ink);
-    }
     for (int i = 0; i < 13; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), s = (floor(f / 3.0) + 0.6) / 4.6, e = row + mod(f, 3.0) * 2.0944 - turn + (r > 0.5 ? 0.42 : -0.42) * (1.3 - s), n = -sin(e) * s;
       vec2 foot = vec2(cos(e) * s * span, 0.045 - 0.09 * n), at = foot + vec2(0.05 * (r - 0.5), h * (0.3 + 0.44 * fract(r * 7.0)) - 0.09 * n);

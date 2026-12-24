@@ -258,7 +258,7 @@ export class Renderer {
     const scene = this.sceneProgram(this.scene);
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
-    const { now, before, past, atlas } = this.textures;
+    const { now, past, atlas } = this.textures;
     const view = this.scene.camera?.(state);
     const cards = this.cardsOf(this.scene);
     const extra = this.scene.uniforms?.(state, view) || {};
@@ -279,13 +279,16 @@ export class Renderer {
     }
     gl.uniform4f(scene.at.uSky, ...state.sky);
     gl.uniform3fv(scene.at.uRipples, state.ripples);
+    // WebGL can clear an unwritten texture even when the shader skips the read.
+    // The atlas is already initialized and is never attached to the scene framebuffer.
+    const keep = this.fresh || !state.step ? 0 : Math.exp(-state.step * 13);
     gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, past.t);
+    gl.bindTexture(gl.TEXTURE_2D, keep ? past.t : atlas);
     gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, past.dye);
+    gl.bindTexture(gl.TEXTURE_2D, keep ? past.dye : atlas);
     gl.uniform1i(scene.at.uPast, 6);
     gl.uniform1i(scene.at.uPastDye, 7);
-    gl.uniform1f(scene.at.uKeep, this.fresh || !state.step ? 0 : Math.exp(-state.step * 13));
+    gl.uniform1f(scene.at.uKeep, keep);
     this.fresh = false;
     this.setUniforms(scene, extra);
     cards?.bind(scene);
@@ -293,6 +296,8 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const text = (this.text ||= this.program(TEXT));
+    // Only a transition needs the old scene. Otherwise reuse the frame we just drew.
+    const before = this.mix < 1 ? this.textures.before : now;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, before.t);
     gl.activeTexture(gl.TEXTURE2);

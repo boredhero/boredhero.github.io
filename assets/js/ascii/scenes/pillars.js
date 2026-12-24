@@ -111,7 +111,7 @@ vec4 stone(Hit h, vec3 q, vec3 rd, vec3 side) {
   vec3 key = normalize(-side * 0.85 + vec3(0, 0.4, 0) - vec3(rd.x, 0, rd.z) * 0.35);
   float fog = exp(-max(h.t - 13.0, 0.0) * 0.11);
   float lit = 0.12 + 0.88 * max(dot(h.n, key), 0.0);
-  float rim = pow(1.0 - max(dot(h.n, -rd), 0.0), 3.0);
+  float rim = pow(1.0 - clamp(dot(h.n, -rd), 0.0, 1.0), 3.0);
   float seam = 1.0;
   if (h.p.kind > 0.5 && h.p.kind < 1.5) seam = fract(q.y / 0.62) < 0.12 ? 0.3 : 1.0; // courses
   if (h.p.kind > 1.5 && h.p.kind < 2.5) seam = 0.8 + 0.35 * step(0.5, fract(q.y * 1.3 + h.p.seed));

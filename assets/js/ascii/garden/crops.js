@@ -9,12 +9,6 @@ const TAU = Math.PI * 2;
 const ring = (n, fn) => Array.from({ length: n }, (_, i) => fn(i, i / n));
 const around = (angle, reach, y, r) => [Math.cos(angle) * reach, y, Math.sin(angle) * reach, r];
 
-// Blackberries: groups of three near the tips of three of the canes drawn in draw/fruiting.js
-const berries = (size) => (s) => ring(9, (i) => {
-  const cane = Math.floor(i / 3) * 2, side = (i % 3) - 1, m = 0.8 + 0.12 * side, bow = (m * 1.02 - 0.62) / 0.62;
-  return around(s * 37 + cane * 1.35 + side * 0.05, 0.68 * m, 1.6 * (0.86 + 0.12 * Math.sin(s * 111 + cane * 2.1)) * (1 - bow * bow * 1.5) - 0.06 - 0.022 * (1 - Math.abs(side)), size);
-});
-
 // Melons, squashes and pumpkins lie beside the three vines drawn in draw/field.js, greens.js and market.js, a little to one side.
 const onVine = (s, i, reach, y, r) => around(s * 37 + i * 2.0944 + 0.25, reach, y, r);
 
@@ -50,8 +44,9 @@ export const CROPS = {
   // Weeping branches with 30 hanging groups of four round berries, drawn and picked in draw/fruiting.js
   goldraspberry: { small: 120, ready: 0.5, one: "golden raspberry", many: "golden raspberries", shape: 24, tall: 1.6, wide: 0.95, gap: 0.85, cols: 2, leaf: "#66ac56", fruit: 4, color: "#ffc850", season: [2.5, 4.5, 5.4, 9.2, 14],
     at: () => [] },
-  blackberry: { one: "blackberry", many: "blackberries", shape: 20, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#7cbc64", fruit: 20, color: "#6e52a6", unripe: "#e8606c", season: [2.5, 4.5, 6.2, 8.9, 14],
-    at: berries(0.045) },
+  // Thick arching canes with ten heavy bunches of twelve, drawn and picked in draw/fruiting.js
+  blackberry: { small: 120, ready: 0.42, one: "blackberry", many: "blackberries", shape: 20, tall: 1.6, wide: 0.95, gap: 0.85, cols: 2, leaf: "#68a850", fruit: 20, color: "#6e52a6", unripe: "#e8606c", season: [2.5, 4.5, 6.2, 8.9, 14],
+    at: () => [] },
   blueberry: { small: 96, ready: 0.62, one: "blueberry", many: "blueberries", shape: 21, tall: 1.3, wide: 0.8, gap: 0.86, cols: 2, leaf: "#74b87c", fruit: 21, color: "#6f90ee", unripe: "#e0a0b8", season: [2.3, 4.4, 5.5, 8, 14],
     at: () => [] }, // twelve clusters of eight, drawn and picked in draw/fruiting.js
   strawberry: { one: "strawberry", many: "strawberries", shape: 10, tall: 0.32, wide: 0.42, gap: 0.5, cols: 4, leaf: "#8ad666", fruit: 5, colors: ["#ff6f78", "#ff6f78", "#ff6f78", "#ffd6cc"], season: [2, 4, 4.6, 6.2, 14],

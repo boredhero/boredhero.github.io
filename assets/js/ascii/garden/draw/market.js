@@ -1,4 +1,4 @@
-// Heirloom tomatoes, beans, potatoes, sweet potatoes, onions, cabbages, romaine, jalapeños, leeks,
+// Heirloom tomatoes, beans, potatoes, sweet potatoes, onions, cabbages, romaine, leeks,
 // mini white pumpkins and grapes: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js, and a few from fruiting.js and field.js.
 // Stalks use the same angles as the fruit slots in crops.js, where s is row / 37.
@@ -250,21 +250,6 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       float len = h * (0.98 + 0.14 * r) * (1.0 - 0.68 * toward) * (1.0 - 0.18 * abs(side));
       if (marketFrond(q, vec2(side * 0.035, 0.0), way, len, 0.074 + 0.012 * r, 0.3, 0.15, 6.0, near, pad, rgb * vec3(0.84, 0.96, 0.8) * (0.76 + 0.42 * r), pale, ink)) marketCover = near > 0.2;
     }
-  } else if (kind == 58) { // jalapeño: a forking bush of narrow leaves
-    vec3 wood = rgb * vec3(0.95, 0.95, 0.8);
-    vec2 fork = vec2(0.0, h * 0.3);
-    stem(q, 0.0, 0.012, fork.y + 0.02, pad, wood, 0.0, ink);
-    for (int i = 0; i < 14; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 13.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d);
-      vec2 at = vec2(side * (0.17 - 0.07 * k), h * (0.36 + 0.56 * k));
-      if (abs(q.x - at.x) > 0.3 || abs(q.y - at.y) > 0.34) continue;
-      frLine(q, fork, at, 0.0, 0.006, pad, 0.44, wood, -1.2, ink);
-      float len = 0.2 * (0.8 + 0.3 * r) * (0.75 + 0.25 * abs(side));
-      vec2 way = normalize(vec2(side + 0.12 * (r - 0.5), 0.5 * k - 0.1 - 0.7 * max(near, 0.0) + 0.3 * r)), way2 = normalize(vec2(way.x * 0.6 - side * 0.35, 0.75 - 0.5 * r));
-      frBlade(q, at, way, len, 0.034 * (0.85 + 0.25 * r), vec3(0.75, 1.0, 3.25), 0.3, 6.0, 0.0, 0.0, near, pad, rgb, 0.1, ink);
-      frBlade(q, at, way2, len * 0.75, 0.025, vec3(0.75, 1.0, 3.25), 0.2, 5.0, 0.0, 0.0, near - 0.1, pad, rgb * 0.92, 0.1, ink);
-    }
-    if (dry < 0.3) for (int i = 0; i < 2; i++) { float f = float(i); frBloom(q, vec2(0.12 * cos(row * 2.0 + f * 2.7), h * (0.7 + 0.12 * f)), 0.02, 1.2, pad, vec3(0.8, 0.86, 0.5), ink); }
   } else if (kind == 59) { // leek: folded straps in one flat fan
     float c = cos(fract(row * 0.71) * 3.14159 - turn), broad = (c < 0.0 ? -1.0 : 1.0) * (0.45 + 0.55 * abs(c));
     if (q.y > 0.0 && q.y < h * 0.42 && abs(q.x) < max(0.024, pad * 0.7)) { ink.c = vec4(0.6 - 0.25 * smoothstep(0.3, 1.0, abs(q.x) / 0.024), STROKE, 0.0, 0.5); ink.rgb = mix(vec3(0.95, 0.97, 0.85), rgb, smoothstep(0.24, 0.5, q.y / h)); ink.front = -0.2; }
@@ -490,18 +475,6 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     }
     float ice = marketFrost(k, thin) * smoothstep(-0.8, 1.2, k.y);
     rgb = mix(rgb, vec3(0.92, 0.95, 1.0), 0.6 * ice); lum += 0.08 * ice;
-  } else if (kind == 58) { // jalapeño: glossy, blunt, hanging from a bent stalk
-    int slot = marketSlot(k);
-    float seed = marketRow + 1.9 * float(slot), t = (1.15 - k.y) / 3.6, x = k.x - 0.2 * sin(seed * 3.0) * t * t;
-    float w = 0.62 * (1.0 - 0.3 * t) * pow(smoothstep(-0.06, 0.12, t), 0.6) * sqrt(max(1.0 - pow(clamp(t, 0.0, 1.0), 6.0), 0.0)), v = x / max(w, 0.05);
-    inside = t < 0.0 || t > 1.0 ? 9.0 : max(abs(v), smoothstep(0.9, 1.0, t));
-    float gloss = marketBump(v, -0.38, 0.2) * smoothstep(0.03, 0.16, t) * smoothstep(0.86, 0.6, t);
-    lum = 0.46 + 0.12 * smoothstep(0.8, -0.6, v) + 0.5 * gloss * detail(0.3, thin);
-    rgb = mix(rgb, vec3(0.92, 1.0, 0.86), 0.6 * gloss * detail(0.3, thin));
-    // corky stretch lines, on some pods and only once they are full size
-    float cork = smoothstep(0.5, 0.95, sin(v * 8.0 + seed)) * smoothstep(-0.1, 0.5, sin(k.y * 4.0 + 5.0 * v + seed)) * smoothstep(0.8, 0.98, vFruit[slot].w) * step(0.4, fract(seed * 0.73)) * detail(0.13, thin);
-    rgb = mix(rgb, vec3(0.86, 0.78, 0.56), 0.8 * cork); lum += 0.14 * cork;
-    if (k.y > 1.0 && k.y < 1.3 && abs(k.x) < 0.44 - 0.4 * (k.y - 1.0) || frStalk(k, 1.2, 2.3, 0.4, 0.13, thin)) { inside = 0.5; rgb = green * vec3(1.0, 1.08, 0.9); lum = 0.72; }
   } else if (kind == 59) { // leek: a long white shank, leaves wrapping it alternately higher up
     float t = clamp((k.y + 1.9) / 4.9, 0.0, 1.0), w = 0.5 + 0.1 * exp(-t * 14.0), v = k.x / w;
     inside = k.y < -1.95 || k.y > 3.0 ? 9.0 : abs(v);

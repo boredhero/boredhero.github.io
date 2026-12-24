@@ -1,12 +1,12 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
-import { FAMILIES, PERCY, PICKS, SLOTS, family } from "./draw/cards.js";
+import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { JOY, decorations, holiday } from "./holidays.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 
 export const FOCAL = 1.95;
-const COLUMNS = 12 + SLOTS; // texels per plant, see fill()
+const COLUMNS = PICK_AT + PICKS / 4; // texels per plant, see fill()
 const STATE = 16; // where its size, dryness, last shake and ripeness are in that row
 const PLANTS = [...GROWN, ...decorations]; // decorations are drawn and picked like plants
 const CAT = PLANTS.length; // Percy's card number
@@ -111,9 +111,9 @@ function fill(plant, row) {
   table.set([...color(plant.color), crop.whole ? 3 : crop.bySize ? 2 : crop.unripe ? 1 : 0], at + 12);
   for (let i = 0; i < SLOTS; i++) {
     const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];
-    table.set([x, y, z, r * plant.scale], at + 48 + i * 4);
+    table.set([x, y, z, r * plant.scale], at + 20 + i * 4);
   }
-  for (let i = 0; i < PICKS; i++) table[at + 20 + i] = plant.picked[i] ?? -1e4;
+  for (let i = 0; i < PICKS; i++) table[at + PICK_AT * 4 + i] = plant.picked[i] ?? -1e4;
   table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + STATE);
 }
 // What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
@@ -123,6 +123,9 @@ try { gone = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { /* privat
 // Little ones start out at every stage, the top of each bunch nearly ready, and ripen while you are here
 const started = (gone.started ||= Date.now());
 for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {
+  const share = (plant.seed * 7 + i * 0.618034) % 1;
+  if (share < (plant.crop.ready || 0)) continue; // already ripe
+  if (plant.crop.ready) { plant.picked[plant.slots.length + i] = seconds() - (Date.now() - started) / 1000 - REGROW * (0.3 + 0.65 * ((share * 5) % 1)); continue; }
   plant.picked[plant.slots.length + i] = seconds() - (Date.now() - started) / 1000 - REGROW * (1.02 - 0.12 * (i % 7) - 0.1 * plant.seed);
 }
 for (const plant of PLANTS) if (plant.crop.trails) plant.slots.forEach((_, i) => {

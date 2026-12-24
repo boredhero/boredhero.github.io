@@ -16,6 +16,10 @@ bool frLine(vec2 q, vec2 a, vec2 b, float bend, float wide, float pad, float lum
   ink.c = vec4(lum * (1.0 - 0.6 * smoothstep(0.3, 1.0, off)),  STROKE, 0.0, atan(way.y, way.x + 1e-5) / 3.14159 + 1.0); ink.rgb = rgb; ink.front = front;
   return true;
 }
+bool frStar(vec2 g, float r, float points, float deep) { // sepals spreading from the stalk
+  float len = length(g), a = abs(fract(atan(g.x, g.y - 1e-4) / 6.28318 * points + 0.5) - 0.5) * 2.0;
+  return len < r * mix(1.0, deep, smoothstep(0.0, 0.75, a));
+}
 // One flat leaf blade. dir is a unit vector, form is (base roundness, tip sharpness, scale to a width of 1).
 // bend curls the tip down. teeth and veins count along one side. pale 1 shows the underside.
 void frBlade(vec2 q, vec2 at, vec2 dir, float len, float wide, vec3 form, float bend, float veins, float teeth, float pale, float near, float pad, vec3 rgb, float gloss, inout Ink ink) {
@@ -122,6 +126,41 @@ void frTruss(vec2 q, vec2 a, float near, float shown, float pad, int first, vec3
     if (in_ < 1.0) return;
   }
 }
+// Blueberries. Where cane f ends, and where it leaves the ground. The canes fan out from a narrow foot into a dome.
+vec2 blueTip(float f, float row, float h, out vec2 from, out float near) {
+  float d = row + f * 2.4 - turn, r = fract(f * 0.618 + row * 0.53), reach = f < 6.0 ? 0.46 + 0.1 * r : 0.2 + 0.34 * r;
+  near = -sin(d);
+  from = vec2(0.075 * cos(d), 0.0);
+  return vec2(cos(d) * reach, h * (f < 6.0 ? 0.42 + 0.1 * f + 0.05 * r : 0.72 + 0.26 * r) - 0.1 * max(near, 0.0));
+}
+// Eight berries packed round a drooping stalk. They ripen one by one: pale green, then blushing, then blue under a dusty bloom.
+void blueCluster(vec2 q, vec2 tip, float near, float seed, float pad, int first, vec3 tone, inout Ink ink) {
+  float shown = smoothstep(-0.75, -0.3, near), front = near + 0.42; // round the back they shrink away; leaves in front still hide some
+  vec2 d = q - tip;
+  if (shown < 0.2 || front < ink.front || abs(d.x) > 0.095 || d.y > 0.03 || d.y < -0.18) return;
+  for (int j = 0; j < 8; j++) { // the nearest first
+    float f = float(j), ripe = ripeness(first + j);
+    if (ripe < 0.02) continue;
+    float grown = 0.5 + 0.5 * smoothstep(0.1, 0.9, ripe), r = max(0.0245 * shown * (0.9 + 0.2 * fract(seed + f * 0.618)), pad * 0.9), a = f * 2.4 + seed;
+    vec2 at = (vec2(cos(a) * 0.052, sin(a) * 0.064) * sqrt((f + 0.4) / 8.0) - vec2(0.0, 0.074)) * shown, e = (d - at) / (r * grown);
+    float in_ = length(e);
+    if (in_ > 1.0) continue;
+    float bloom = noise(e * 2.0 + f * 3.0 + seed), fine = detail(r * 0.4, pad), blue = smoothstep(0.86, 0.97, ripe);
+    // The crown: a five-pointed star that looks outwards from the middle of the cluster
+    vec2 face = normalize(at + vec2(0.004, 0.06)) * 0.42, c = (e - face) / vec2(1.0, 0.9);
+    float hole = smoothstep(0.24, 0.12, length(c));
+    vec3 raw = mix(mix(vec3(0.72, 0.86, 0.56), vec3(0.92, 0.92, 0.76), smoothstep(0.3, 0.55, ripe)), vec3(0.84, 0.46, 0.66), smoothstep(0.62, 0.86, ripe));
+    vec3 skin = mix(own * vec3(0.7, 0.72, 0.9), mix(own, vec3(0.78, 0.87, 1.0), 0.5), smoothstep(0.2, 0.75, bloom));
+    float lum = 0.62 + 0.26 * smoothstep(1.4, 0.1, length(e - vec2(-0.32, 0.4))) + 0.08 * bloom;
+    lum *= 1.0 - 0.72 * smoothstep(0.66, 1.0, in_) - 0.18 * smoothstep(0.2, -0.9, e.y); // a dark rim keeps each berry apart
+    ink.rgb = mix(raw, skin, blue);
+    if (frStar(c, 0.5, 5.0, 0.45)) { ink.rgb = mix(ink.rgb, mix(mix(vec3(0.62, 0.7, 0.3), vec3(0.86, 0.4, 0.36), smoothstep(0.4, 0.8, ripe)), vec3(0.24, 0.2, 0.44), blue), (0.6 + 0.4 * hole) * fine); lum = mix(lum, 0.5 - 0.24 * hole, fine); }
+    ink.c = vec4(lum, SKIN, 0.08 * blue, 0.5);
+    ink.front = front; frPart = first + j + 1;
+    return;
+  }
+  if (abs(d.x - 0.006 * sin(d.y * 40.0 + seed)) < max(0.0035, pad * 0.6) && d.y > -0.12 * shown) { ink.c = vec4(0.66, STROKE, 0.0, 0.5); ink.rgb = tone; ink.front = front; frPart = 0; }
+}
 // Which way the top of an heirloom faces: in towards the stem of its truss.
 vec2 trussFace(int i) {
   int t = i / 4 * 4;
@@ -224,30 +263,43 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
         frBlade(q, node + way * 0.018, way, 0.165, 0.05, vec3(0.62, 0.9, 2.65), 0.25, 7.0, 11.0, pale, n + 0.01, pad, rgb, 0.0, ink);
       }
     }
-  } else if (kind == 21) { // blueberry: an upright bush of many stems and small smooth oval leaves, scarlet in autumn
+  } else if (kind == 21) { // blueberry: a broad, twiggy bush of thin canes, scarlet in autumn
     bool outside = texelFetch(uCards, ivec2(1, vId), 0).w < 0.5;
-    float red = outside ? smoothstep(0.15, 0.8, uSeason.z) : 0.0;
-    vec3 leafy = mix(rgb, vec3(0.98, 0.3, 0.32), red), bark = mix(vec3(0.7, 0.56, 0.44), vec3(0.86, 0.42, 0.38), outside ? uSeason.w : 0.0);
-    for (int i = 0; i < 8; i++) { // the first three end in the fruit slots
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), d = row + f * 2.1 - turn, side = cos(d), near = -sin(d);
-      vec2 from = vec2(0.03 * side, 0.0), tip = vec2(side * (i < 3 ? 0.3 : 0.2 + 0.2 * r), h * (i < 3 ? 0.58 + 0.16 * f : 0.72 + 0.3 * r));
-      if (abs(q.x - tip.x * 0.5) > abs(tip.x) * 0.5 + 0.16) continue;
-      frLine(q, from, tip, 0.05, 0.008, pad, 0.52 + 0.1 * near, bark, near * 0.4 - 0.4, ink);
-      if (outside && uSeason.w > 0.5) { // bare twigs
-        for (int j = 0; j < 3; j++) { float g = float(j); vec2 at = mix(from, tip, 0.45 + 0.2 * g); frLine(q, at, at + vec2((mod(g + f, 2.0) - 0.5) * 0.22, 0.12), 0.0, 0.005, pad, 0.55, bark, near * 0.4 - 0.35, ink); }
-        continue;
-      }
+    float red = outside ? smoothstep(0.15, 0.8, uSeason.z) : 0.0, bare = outside ? uSeason.w : 0.0;
+    vec3 leafy = mix(rgb, vec3(0.98, 0.3, 0.32), red), bark = mix(vec3(0.7, 0.5, 0.38), vec3(0.86, 0.42, 0.38), bare), green_ = mix(vec3(0.72, 0.8, 0.36), vec3(0.86, 0.42, 0.38), bare);
+    for (int i = 0; i < 12; i++) { // each ends in a cluster of berries
+      float f = float(i), r = fract(f * 0.618 + row * 0.37), near;
+      vec2 from, tip = blueTip(f, row, h, from, near);
+      if (abs(q.x - 0.5 * (from.x + tip.x)) > 0.5 * abs(tip.x - from.x) + 0.2 || q.y > tip.y + 0.2) continue;
+      float bow = 0.07 + 0.05 * r, along = clamp((q.y - from.y) / max(tip.y - from.y, 0.1), 0.0, 1.0);
+      if (frLine(q, from, tip, bow, mix(0.0095, 0.0045, along), pad, 0.56 + 0.12 * near, mix(bark, green_, smoothstep(0.45, 0.9, along)), near * 0.4 - 0.45, ink) && pad < 0.004) ink.c.y = VEIN; // woody below, green shoots above
       for (int j = 0; j < 8; j++) {
-        float g = float(j), m = 0.2 + 0.115 * g, u = fract(g * 0.618 + f * 0.37 + row), out_ = mod(g, 2.0) < 0.5 ? 1.0 : -1.0;
-        vec2 at = mix(from, tip, m) + vec2(0.0, 0.2 * m * (1.0 - m)), way = normalize(vec2(out_ * (0.75 + 0.3 * u) + 0.25 * side, 0.55 - 0.7 * u - 0.25 * near));
-        float n = near + 0.03 * g;
-        if (abs(q.x - at.x) > 0.17 || abs(q.y - at.y) > 0.17 || n < ink.front) continue;
-        frBlade(q, at, way, 0.115 + 0.04 * u, 0.034 + 0.008 * u, vec3(0.62, 0.72, 2.5), 0.18, 5.0, 0.0, 0.0, n, pad, mix(leafy, vec3(1.0, 0.56, 0.3), red * 0.5 * step(0.7, u)) * (0.88 + 0.24 * u), 0.14, ink);
+        float g = float(j), m = 0.26 + 0.105 * g, u = fract(g * 0.618 + f * 0.37 + row), out_ = mod(g, 2.0) < 0.5 ? 1.0 : -1.0;
+        vec2 at = mix(from, tip, m) + vec2(0.0, bow * 4.0 * m * (1.0 - m)), twig = vec2(out_ * (0.09 + 0.07 * u) * (1.15 - 0.5 * m), 0.035 + 0.05 * u);
+        vec2 off = abs(q - at - twig * 0.6);
+        if (off.x > 0.2 || off.y > 0.17) continue;
+        frLine(q, at, at + twig, 0.0, 0.0032, pad, 0.56, green_, near * 0.4 - 0.4, ink);
+        if (bare > 0.5) { frLine(q, at + twig * 0.5, at + twig * 0.6 + vec2(0.01 * out_, 0.07), 0.0, 0.003, pad, 0.55, bark, near * 0.4 - 0.4, ink); continue; }
+        for (int t = 0; t < 4; t++) { // small, stiff, pointed leaves, in turn along the twig
+          float k = float(t), v = fract(u * 7.0 + k * 0.618), side = mod(k, 2.0) < 0.5 ? 1.0 : -1.0, n = 0.8 * near + 0.07 * k + 0.12 * (v - 0.5);
+          if (n < ink.front) continue;
+          vec2 way = normalize(twig * 7.0 + vec2(side * 0.75 * out_, side * 0.55 + 0.25 - 0.3 * v) + vec2(0.0, -0.25 * near));
+          bool young = m > 0.85 && t > 1;
+          float shade = 0.7 + 0.18 * smoothstep(-0.6, 0.7, near) + 0.2 * smoothstep(0.2, 1.0, q.y / h);
+          vec3 tone = mix(mix(leafy, vec3(1.0, 0.56, 0.3), red * 0.5 * step(0.7, v)), vec3(0.8, 0.96, 0.46), young && outside ? 0.45 * (1.0 - red) : young ? 0.45 : 0.0);
+          frBlade(q, at + twig * (0.3 + 0.24 * k), way, 0.066 + 0.022 * v, 0.0245 + 0.005 * v, vec3(0.62, 0.72, 2.5), 0.14, 4.0, 0.0, 0.35 * step(0.8, v), n, pad, tone * (0.86 + 0.26 * v) * shade, 0.2, ink);
+        }
       }
-      if (uSeason.x > 0.5 && outside && i > 2) for (int j = 0; j < 3; j++) { // hanging white bells
-        vec2 e = (q - tip - vec2((float(j) - 1.0) * 0.03, -0.035 - 0.012 * mod(float(j), 2.0))) / max(vec2(0.014, 0.023), pad);
-        if (length(e) < 1.0) { ink.c = vec4(0.9 - 0.25 * abs(e.x), SKIN, 0.0, 0.0); ink.rgb = mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.78, 0.78), smoothstep(0.0, 1.0, e.y)); ink.front = 1.3; }
-      }
+    }
+    if (bare < 0.5) for (int i = 0; i < 12; i++) {
+      float near;
+      vec2 from, tip = blueTip(float(i), row, h, from, near);
+      if (outside && uSeason.x > 0.5) { // hanging white bells
+        for (int j = 0; j < 5; j++) {
+          vec2 e = (q - tip - vec2((mod(float(j) * 2.0, 5.0) - 2.0) * 0.021, -0.03 - 0.016 * mod(float(j), 3.0))) / max(vec2(0.0115, 0.019), pad);
+          if (length(e) < 1.0 && near > -0.4) { ink.c = vec4(0.9 - 0.25 * abs(e.x), SKIN, 0.0, 0.0); ink.rgb = mix(vec3(1.0, 0.98, 0.9), vec3(1.0, 0.78, 0.78), smoothstep(0.0, 1.0, e.y)); ink.front = 1.3; }
+        }
+      } else if (dry < 0.5) blueCluster(q, tip, near, row + float(i) * 1.7, pad, i * 8, green_, ink);
     }
   } else if (kind == 10) { // strawberry: a low crown, leaves in threes, fruit on arching stalks
     if (abs(q.x) > 0.42) return true;
@@ -278,10 +330,6 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
 bool frStalk(vec2 k, float from, float to, float lean, float wide, float thin) {
   float t = (k.y - from) / (to - from);
   return t > 0.0 && t < 1.0 && abs(k.x - lean * t * t) < max(wide, thin * 0.6);
-}
-bool frStar(vec2 g, float r, float points, float deep) { // sepals spreading from the stalk
-  float len = length(g), a = abs(fract(atan(g.x, g.y - 1e-4) / 6.28318 * points + 0.5) - 0.5) * 2.0;
-  return len < r * mix(1.0, deep, smoothstep(0.0, 0.75, a));
 }
 bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
   if (kind == 0) { // round: cherry tomato and squash
@@ -320,14 +368,6 @@ bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout 
     rgb = mix(rgb, vec3(0.92, 0.9, 1.0), 0.85 * gleam * seen); lum = mix(lum, 1.0, 0.8 * gleam * seen);
     if (frStar((k - vec2(0.0, 1.05)) / vec2(1.0, 0.45), 0.95, 5.0, 0.35)) { inside = 0.5; rgb = green; lum = 0.78; skin = LEAFY; }
     if (frStalk(k, 1.05, 2.1, 0.2, 0.1, thin)) { inside = 0.5; rgb = green; lum = 0.62; skin = STROKE; }
-  } else if (kind == 21) { // blueberry: dusty with bloom, and a little five-pointed crown
-    vec2 e = k / vec2(1.04, 0.96), c = (k - vec2(0.16 * sin(frRow), -0.3)) / vec2(1.0, 0.8);
-    float bloom = noise(k * 2.2 + frRow), seen = detail(0.4, thin);
-    inside = length(e);
-    lum = 0.5 + 0.3 * shine + 0.16 * bloom;
-    rgb = mix(rgb * vec3(0.72, 0.72, 0.94), mix(rgb, vec3(0.86, 0.92, 1.0), 0.45), smoothstep(0.25, 0.75, bloom));
-    if (frStar(c, 0.5, 5.0, 0.5)) { float hole = smoothstep(0.3, 0.16, length(c)); rgb = mix(rgb * 0.8, vec3(0.2, 0.18, 0.42), (0.55 + 0.45 * hole) * seen); lum = mix(lum, 0.42 - 0.2 * hole, seen); }
-    if (frStalk(k, 0.9, 1.9, 0.3, 0.09, thin)) { inside = 0.5; rgb = vec3(0.84, 0.5, 0.4); lum = 0.6; skin = STROKE; }
   } else if (kind == 5) { // strawberry: a wedge with sunken seeds under a leafy cap
     float t = (0.95 - k.y) / 2.15, w = 1.08 * pow(clamp(t * 6.0, 0.0, 1.0), 0.4) * sqrt(max(0.0, 1.0 - pow(clamp(t, 0.0, 1.0), 2.2)));
     inside = t < 0.0 || t > 1.0 ? 9.0 : abs(k.x) / max(w, 0.05);

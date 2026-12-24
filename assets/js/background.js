@@ -71,7 +71,7 @@ function frame(now) {
   if (gap < 1000 / level().fps - 4) return;
   lastDrawn = now;
   const step = Math.min(gap, 100) / 1000;
-  if (state.roam) scenes[current].play.move(state.roam, roamInput.read(step), step, roamInput.hurry);
+  if (state.roam) scenes[current].play.move(state.roam, roamInput.read(), step, roamInput.hurry);
   if (qualitySelect.value === "auto") auto.sample(gap);
   state.step = step;
   if (playing) state.time += step;

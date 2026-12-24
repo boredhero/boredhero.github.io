@@ -121,23 +121,42 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       ink.c = vec4(lum, pad < 0.009 ? VEIN : STROKE, 0.0, (l.z + sign(l.y) * 0.7) / 3.14159 + 2.0);
       ink.rgb = mix(mix(rgb, vec3(0.62, 0.42, 0.42), 0.35 * r), red, 0.75 * vein);
     }
-  } else if (kind == 7) { // carrot: lacy fronds on thin stalks from one crown
-    for (int i = 0; i < 8; i++) {
+  } else if (kind == 7) { // carrot: a bright shoulder in the soil, juicy stalks from its crown, and lacy fronds
+    float crown = 0.095 + 0.04 * fract(row * 0.77), t = (crown - q.y) / 0.3; // the root, down to its tail
+    if (t > 0.0 && t < 1.0) {
+      float x = q.x + 0.012 * t * t * sin(row * 3.0), w = 0.0275 * pow(smoothstep(-0.035, 0.1, t), 0.4) * (1.0 - 0.92 * pow(t, 1.15)), v = x / max(w, 0.001), over = outOfSoil(q, 0.026);
+      if (abs(x) < max(w, pad * 0.5) && over > 0.0) {
+        float seen = detail(0.008, pad), ring = smoothstep(0.62, 0.74, noise(vec2(x * 46.0 + row, q.y * 230.0))) * seen, gleam = leafyBump(v, -0.38, 0.2) * smoothstep(0.02, 0.1, t);
+        float dirt = max(smoothstep(0.012, 0.0, over), 0.75 * smoothstep(0.66, 0.76, noise(q * 95.0 + row)) * smoothstep(0.05, 0.01, over));
+        ink.c = vec4((0.8 + 0.12 * smoothstep(0.7, -0.6, v)) * (1.0 - 0.5 * smoothstep(0.66, 1.0, abs(v))) - 0.2 * ring + 0.18 * gleam, SKIN, 0.0, 0.0);
+        ink.rgb = mix(own * mix(vec3(1.0), vec3(0.8, 0.62, 0.6), 0.7 * ring), vec3(1.0, 0.94, 0.84), 0.35 * gleam);
+        ink.rgb = mix(ink.rgb, vec3(0.6, 0.66, 0.28), 0.75 * smoothstep(0.05, 0.0, t + 0.03 * v * v)); // greenish round the crown
+        ink.rgb = mix(ink.rgb, vec3(0.42, 0.29, 0.26), 0.7 * dirt); ink.c.x *= 1.0 - 0.45 * dirt;
+        ink.front = 0.0;
+      }
+    }
+    for (int i = 0; i < 9; i++) {
       float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d);
-      float len = h * (1.05 - 0.4 * r) * (0.76 + 0.32 * fract(row * 1.7)); // uneven, so a bed is not a hedge
-      vec3 l = leafyOn(q, vec2(c * 0.008, 0.03), vec2(c * len * (0.3 + 0.25 * r), len * (0.86 - 0.22 * n)), 0.045);
-      if (l.x < 0.0 || l.x > 1.0 || n < ink.front) continue;
-      float s = (l.x - 0.34) / 0.66, e = abs(l.y), stalk = max(0.0035, pad * 0.5);
-      float w = s > 0.0 ? 0.06 * smoothstep(0.0, 0.14, s) * (1.0 - s) + 0.006 : 0.0;
+      float len = h * (1.02 - 0.36 * r) * (0.76 + 0.32 * fract(row * 1.7)); // uneven, so a bed is not a hedge
+      vec3 l = leafyOn(q, vec2(c * 0.011, crown - 0.004), vec2(c * len * (0.26 + 0.28 * r), len * (0.84 - 0.22 * n)), 0.055);
+      if (l.x < 0.0 || l.x > 1.0 || n < ink.front && l.x > 0.06) continue;
+      float s = (l.x - 0.42) / 0.58, e = abs(l.y), stalk = max(mix(0.0072, 0.002, smoothstep(0.0, 0.7, l.x)), pad * 0.55);
+      float w = s > 0.0 ? 0.078 * smoothstep(0.0, 0.16, s) * (1.0 - s) + 0.007 : 0.0;
       if (e > max(w, stalk)) continue;
-      vec3 tone = rgb * (0.86 + 0.2 * r) * (0.88 + 0.26 * fract(row));
-      if (e < stalk) { ink.front = n; ink.c = vec4(0.5 + 0.12 * n, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = tone * vec3(1.05, 1.0, 0.9); continue; }
-      float t = e / w, ph = s * 7.0 - t * 1.1, p = abs(fract(ph) - 0.5) * 2.0; // side leaflets, each cut again
-      float lace = 0.5 + 0.5 * cos(e * 420.0), sharp = detail(0.02, pad);
-      if (p > mix(1.1, 0.74 - 0.42 * t + 0.16 * lace * detail(0.0075, pad), sharp)) continue;
+      vec3 tone = rgb * (0.84 + 0.24 * r) * (0.88 + 0.26 * fract(row));
+      if (e < stalk) {
+        float g = l.y / stalk, thick = detail(stalk, pad);
+        ink.front = max(n, 0.02);
+        ink.c = vec4(0.72 + 0.1 * n + (0.16 * leafyBump(g, 0.25, 0.25) - 0.26 * smoothstep(0.5, 1.0, abs(g))) * thick, stalk > pad * 1.4 ? SKIN : STROKE, 0.0, l.z / 3.14159 + 2.0);
+        ink.rgb = mix(mix(vec3(0.84, 0.9, 0.52), vec3(0.62, 0.82, 0.3), smoothstep(0.0, 0.16, l.x)), tone, smoothstep(0.3, 0.8, l.x));
+        continue;
+      }
+      float t = e / w, ph = s * 7.5 - t * 1.2, p = abs(fract(ph) - 0.5) * 2.0; // side leaflets, each cut again
+      float lace = 0.5 + 0.5 * cos(e * 380.0), sharp = detail(0.018, pad);
+      if (p > mix(1.1, 0.8 - 0.4 * t + 0.2 * lace * detail(0.0075, pad), sharp)) continue;
       ink.front = n;
-      ink.c = vec4((0.46 + 0.2 * n + 0.18 * s) * mix(0.85, 1.25 - 0.6 * p, sharp), STROKE, 0.0, (l.z + sign(l.y) * (0.75 - 0.5 * (fract(ph) - 0.5))) / 3.14159 + 2.0);
-      ink.rgb = tone;
+      ink.c = vec4((0.5 + 0.18 * n + 0.18 * s) * mix(0.9, 1.25 - 0.55 * p, sharp), STROKE, 0.0, (l.z + sign(l.y) * (0.75 - 0.5 * (fract(ph) - 0.5))) / 3.14159 + 2.0);
+      ink.rgb = mix(tone, vec3(0.8, 0.96, 0.44), 0.3 * smoothstep(0.5, 1.0, s) * r);
     }
   } else if (kind == 13) { // kale: either curly, or lacinato with its long blistered straps
     bool curly = fract(row) > 0.5;
@@ -204,10 +223,7 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
       rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
       return true;
     }
-    inside = k.y < -0.6 ? 9.0 : length(k / vec2(1.0, 0.84));
-    float crown = smoothstep(0.42, 0.75, k.y + 0.12 * cos(k.x * 9.0));
-    lum = 0.58 + 0.34 * shine - 0.1 * (0.5 + 0.5 * cos(k.y * 15.0)) * detail(0.2, thin) - 0.12 * crown;
-    rgb = mix(rgb * vec3(0.92, 0.78, 0.86), vec3(0.72, 0.5, 0.42), crown * 0.8);
+    // a carrot is drawn with the rest of its plant
   } else if (kind == 12) { // garlic: papery white bulb, purple streaks running up to the neck
     float over = aboveSoil(k, 0.55), wide = max(k.y < 1.15 ? sqrt(max(1.0 - k.y * k.y * 0.75, 0.0)) : 0.0, 0.33 + 0.36 * exp(-max(k.y - 1.0, 0.0) * 6.0) * step(1.0, k.y)), up = smoothstep(1.05, 1.8, k.y);
     float across = k.x / wide, lon = asin(clamp(across, -0.98, 0.98)), clove = abs(cos(lon * 2.5 + 0.5 * sin(leafyRow)));

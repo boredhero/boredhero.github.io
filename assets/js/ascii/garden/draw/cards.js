@@ -78,7 +78,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
     vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
-  q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : -0.04, tall + 0.42, corner.y));
+  q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : it.x == 53.0 ? -0.24 : -0.04, tall + 0.42, corner.y));
   if (lowCrop(int(it.x))) {
     // Tilt the whole plant together, keeping the harvest lift vertical.
     vec3 up = tiltedUp(foot, way, 0.45, 0.35);
@@ -94,6 +94,9 @@ float ripeness(int i) { // of one fruit, straight from when it was picked
   return texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
 }
 float turn; // the way the plant faces, for leaves
+// Potatoes and sweet potatoes stay under the soil until they are ready, then push up out of it: seeing one means it is ripe.
+// 0 buried, 1 showing. Pulled up, they show too.
+float surfaced() { float ripe = ripeness(0); return ripe < 0.0004 ? 1.0 : smoothstep(0.86, 0.97, ripe); }
 // Onions, garlic, beets and radishes sit in the soil with only their shoulders showing. How far k is above it, in units of the bulb.
 // level: where the soil comes to. It curves round the front, as you look down on it. Pulled up, the whole bulb shows.
 float aboveSoil(vec2 k, float level) {
@@ -158,7 +161,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #elif FAMILY == 7
   peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
 #endif
-  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 62 || kind == 10 && leafyKind == 6, ink); // beets and radishes shade themselves
+  return finish(k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6, ink); // these shade themselves
 }
 
 ${percy}

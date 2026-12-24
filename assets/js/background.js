@@ -170,8 +170,13 @@ function fail(error) {
 async function begin() {
   const made = renderer || new Renderer(canvas);
   if (renderer) { renderer = undefined; made.start(); } // the graphics card was reset: nothing may draw until it is ready again
+  // Let the GPU compile while the two font subsets load.
+  const fonts = Promise.race([
+    document.fonts.load('600 16px "IBM Plex Mono"', GLYPHS.join("") + MARKS.join("")),
+    new Promise((resolve) => setTimeout(resolve, 1500)),
+  ]);
   made.resize(level());
-  await made.ready(scenes[current]);
+  await Promise.all([made.ready(scenes[current]), fonts]);
   renderer = made;
   renderer.resize(level());
   renderer.scene = undefined;
@@ -353,11 +358,10 @@ canvas.addEventListener("webglcontextrestored", async () => { try { await begin(
 
 async function boot() {
   try {
-    await Promise.race([document.fonts.load('600 16px "IBM Plex Mono"', GLYPHS.join("") + MARKS.join("")), new Promise((r) => setTimeout(r, 1500))]);
+    await begin();
     const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
     tell();
     setInterval(tell, 60_000);
-    await begin();
     state.scroll = scrollGoal();
     label();
     paint();

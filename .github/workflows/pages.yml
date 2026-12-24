@@ -1,8 +1,10 @@
-# Publishes the site to GitHub Pages as it is: there is nothing to build.
+# Check the production build on pull requests. Publish on master or manual dispatch.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 name: Publish site
 
 on:
+  pull_request:
+    branches: [master]
   push:
     branches: [master]
   workflow_dispatch:
@@ -10,12 +12,12 @@ on:
 permissions:
   contents: read
 
-# One at a time, and never stop one halfway
+# Serialize deployments without blocking them on pull request builds.
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'deploy' }}
   cancel-in-progress: false
 
-# Two jobs, not one: straight after an upload, GitHub may not list the files yet, and the deploy fails
+# A separate deploy job gives GitHub time to list the uploaded artifact.
 jobs:
   pack:
     runs-on: ubuntu-latest
@@ -24,11 +26,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/upload-pages-artifact@v5
+      - uses: actions/setup-node@v7
         with:
-          path: .
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
+        with:
+          path: dist
 
   publish:
+    if: github.event_name != 'pull_request'
     needs: pack
     runs-on: ubuntu-latest
     timeout-minutes: 10

@@ -3,7 +3,7 @@
 [noahmartino.com](https://noahmartino.com/) · hosted on [GitHub Pages](https://boredhero.github.io/)
 
 A responsive portfolio over an animated ASCII background, drawn on the GPU with plain
-WebGL2. No build step, library or JavaScript framework is required.
+WebGL2. The source runs directly in the browser. GitHub Pages serves a bundled copy.
 
 ## Local preview
 
@@ -15,6 +15,28 @@ python3 -m http.server 8000
 
 Then open <http://localhost:8000>.
 
+## Production build
+
+To preview what GitHub Pages serves, run these commands from the repository root with
+Node.js 24 and npm installed.
+
+```bash
+npm ci --ignore-scripts
+npm run build
+python3 -m http.server 8000 --directory dist
+```
+
+Open <http://localhost:8000>. The build recreates `dist/` each time. esbuild bundles the
+background modules into one file and minifies both JavaScript entry points. The HTML,
+CSS, images, fonts, résumé, custom domain and redirect page are copied unchanged.
+
+GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
+manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
+Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
+
+When changing a script or stylesheet, bump its `?v=` in `index.html`. Changes to any
+background module use the version on `background.js`.
+
 ## ASCII background
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
@@ -22,7 +44,6 @@ scene. Each scene is shaded once per character, then drawn as text. `cards.js` p
 things (plants, Percy the cat) in a scene with depth sorting and exact click detection. Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
 `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset), `?holiday=halloween|christmas|easter|fourth|newyear|birthday` and `?debug` (shows the frame rate). The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
-When releasing, raise the `?v=` numbers in `index.html` so browsers do not mix old and new files.
 
 ## Credits
 

@@ -57,7 +57,9 @@ void main() {
     if (r.z < 0.0) continue;
     vec2 d = p - r.xy;
     float len = length(d) + 1e-4;
-    float w = exp(-pow((len - r.z * 0.75) * 9.0, 2.0)) * exp(-r.z * 1.5);
+    // GLSL pow is undefined for negative inputs, even when squaring.
+    float offset = (len - r.z * 0.75) * 9.0;
+    float w = exp(-(offset * offset)) * exp(-r.z * 1.5);
     p += d / len * w * 0.07;
     ring += w;
   }
@@ -131,7 +133,8 @@ void main() {
     vec2 m = vec2(uv.x * grid.x / grid.y, uv.y);
     float fog = noise(m * vec2(2.2, 7.0) + vec2(uTime * 0.035, 0.0)) * 0.65
               + noise(m * vec2(5.0, 14.0) - vec2(uTime * 0.05, 0.0)) * 0.35;
-    color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-pow((uv.y - uHorizon) * 7.0, 2.0));
+    float height = (uv.y - uHorizon) * 7.0;
+    color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-(height * height));
   }
   { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 : 0.26); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0

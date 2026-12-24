@@ -177,11 +177,7 @@ export class Renderer {
     this.fresh = true;
     this.canvas.width = width;
     this.canvas.height = height;
-    if (this.atlasKey !== this.cell.join()) {
-      this.atlasKey = this.cell.join();
-      this.buildAtlas();
-    }
-    if (!this.textures.marks) this.buildMarks();
+    this.cellKey = this.cell.join();
     this.cols = Math.ceil(width / this.cell[0]);
     this.rows = Math.ceil(height / this.cell[1]);
     for (const key of ["now", "before", "past"]) {
@@ -250,6 +246,12 @@ export class Renderer {
 
   draw(state, level) {
     const gl = this.gl;
+    // The initial resize happens during font loading. Rasterize only when ready to draw.
+    if (this.atlasKey !== this.cellKey) {
+      this.buildAtlas();
+      this.atlasKey = this.cellKey;
+    }
+    if (!this.textures.marks) this.buildMarks();
     const scene = this.sceneProgram(this.scene);
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];

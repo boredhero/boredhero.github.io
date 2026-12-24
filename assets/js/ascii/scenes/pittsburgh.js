@@ -191,7 +191,10 @@ void bridge(vec3 ro, vec3 rd, vec2 a, vec2 b, float rise, int kind, inout float 
     float dim = i == 0 ? 1.0 : 0.45, beam = max(0.035, pad);
     float m = u / 0.62, top = -1.0; // the main span
     if (kind == 0 && abs(m) < 1.0) top = deck - 0.12 + (rise + 0.12) * (1.0 - m * m);
-    if (kind == 1) top = deck + 0.04 + rise * (abs(u) < 0.42 ? pow(u / 0.42, 2.0) : max(0.0, 1.0 - (abs(u) - 0.42) / 0.3));
+    if (kind == 1) {
+      float span = u / 0.42;
+      top = deck + 0.04 + rise * (abs(u) < 0.42 ? span * span : max(0.0, 1.0 - (abs(u) - 0.42) / 0.3));
+    }
     if (kind == 2 && abs(m) < 1.0) top = deck + max(rise, 0.1);
     if (kind == 3 && abs(m) < 1.0) top = deck + rise * abs(sin(m * 3.14159));
     vec4 hit = vec4(0);

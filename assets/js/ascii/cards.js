@@ -61,7 +61,6 @@ layout(location = 2) out vec4 outWho;
 ${scene.cards.art}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
-  if (deep < 0.65 && hash(gl_FragCoord.xy) > smoothstep(0.35, 0.65, deep)) discard; // dissolve as you brush past
   vec4 ink; int part;
   if (!draw(vQ, 0.5 * uCell.y / uScale / uFocal * deep, ink, outDye, part)) discard;
   outInk = vec4(ink.x * 0.5, ink.y / 32.0, ink.z, fract(ink.w));

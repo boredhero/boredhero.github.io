@@ -23,6 +23,21 @@ uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 #ifdef VERTEX_STAGE
+// Pivot around the base when seen from above. Shallow views stay upright.
+vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
+  float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
+  float lean = min(limit, amount * max(angle - 0.21, 0.0));
+  return vec3(way.x * sin(lean), cos(lean), way.y * sin(lean));
+}
+
+// Select by shape, not current height: a young tomato still grows upright.
+bool lowCrop(int shape) {
+  return (shape >= 40 && shape <= 42) || shape == 60 || shape == 83 || shape == 84 // zucchini, squash, pumpkins and melons
+      || shape == 56 || shape == 57 || shape == 80 || shape == 81 // cabbage, romaine, broccoli and kohlrabi
+      || shape == 10 || shape == 62 // strawberries and radishes
+      || shape == 3 || (shape >= 70 && shape <= 75); // basil and low herbs from thyme through chives
+}
+
 // How far to the left or right of its truss a tomato hangs. See truss in crops.js.
 float aside(int shape, float tall, int i, float seed) {
   if (shape != 1 && shape != 50) return 0.0;
@@ -37,11 +52,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vec2 way = normalize(foot.xz - uEye.xz + 1e-4), side = vec2(way.y, -way.x); // square to the viewer
   if (id >= ${cat}) {
     q = vec2(corner.x * 1.16 - 0.58, corner.y * 0.8 - 0.03);
-    // Pivot at his feet so looking down doesn't flatten him. Leave shallow
-    // views alone and cap the tilt so he still stands up at close range.
-    float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
-    float lean = min(0.55, 0.62 * max(angle - 0.21, 0.0));
-    vec3 up = vec3(way.x * sin(lean), cos(lean), way.y * sin(lean));
+    vec3 up = tiltedUp(foot, way, 0.62, 0.55);
     world = foot + (vec3(side.x, 0, side.y) * q.x + up * q.y) * uPercySize;
     vHow = vec4(0);
     for (int i = 0; i < ${SLOTS}; i++) vFruit[i] = vec4(0);
@@ -68,7 +79,13 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 ? -0.14 : -0.04, tall + 0.42, corner.y));
-  world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
+  if (lowCrop(int(it.x))) {
+    // Tilt the whole plant together, keeping the harvest lift vertical.
+    vec3 up = tiltedUp(foot, way, 0.45, 0.35);
+    world = foot + vec3(side.x * q.x, lift, side.y * q.x) + up * q.y;
+  } else {
+    world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
+  }
 }
 #else
 vec3 own; // the colour of this plant's produce

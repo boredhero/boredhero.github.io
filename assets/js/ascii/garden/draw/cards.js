@@ -23,6 +23,14 @@ uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 #ifdef VERTEX_STAGE
+// How far to the left or right of its truss a tomato hangs. See truss in crops.js.
+float aside(int shape, float tall, int i, float seed) {
+  if (shape != 1 && shape != 50) return 0.0;
+  bool big = shape == 50, cherry = tall > 1.85;
+  int each = big ? 4 : 3, j = i % each;
+  float s = cherry || fract(seed * 13.0 + float(i / each) * 0.5) > 0.5 ? 1.0 : -1.0;
+  return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
+}
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vec3 foot = uPercy.xyz;
   if (id < ${cat}) { vec4 at = texelFetch(uCards, ivec2(0, id), 0); foot = vec3(at.x, ${bed.toFixed(3)}, at.y); }
@@ -52,7 +60,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     int when = whole ? 0 : i;
     float picked = texelFetch(uCards, ivec2(5 + when / 4, id), 0)[when % 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
-    vFruit[i] = vec4(dot(slot.xz, side) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
+    vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(-0.04, tall + 0.42, corner.y));
   world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
@@ -159,6 +167,9 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec3 rgb, out int part) {
     if (fr.z <= pad * 0.5) continue; // too far away to make out
     if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
   }
+#if FAMILY == 1 || FAMILY == 3
+  trussStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
+#endif
 #if FAMILY == 7
   peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
 #elif FAMILY == 2 || FAMILY == 3 || FAMILY == 5

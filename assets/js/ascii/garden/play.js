@@ -119,6 +119,9 @@ const started = (gone.started ||= Date.now());
 for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {
   plant.picked[plant.slots.length + i] = seconds() - (Date.now() - started) / 1000 - REGROW * (1.02 - 0.12 * (i % 7) - 0.1 * plant.seed);
 }
+for (const plant of PLANTS) if (plant.crop.trails) plant.slots.forEach((_, i) => {
+  if (i % plant.crop.trails === plant.crop.trails - 1) plant.picked[i] = seconds() - (Date.now() - started) / 1000 - REGROW * (0.52 + 0.3 * ((plant.seed * 7 + i * 0.618) % 1));
+});
 for (const [key, time] of Object.entries(gone)) {
   if (key === "started") continue;
   const [id, slot_] = key.split("."), since = (Date.now() - time) / 1000;

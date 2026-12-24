@@ -2,6 +2,7 @@
 // season: [sprouts, full size, ripe from, ripe until, gone], in months from January = 0.
 // Values past 12 run into the next year. colors: one per plant, in turn; leaves goes with them.
 // bears: the share of plants with fruit, for vines grown thickly enough to cover the bed. bySize: ripe when big, not when it changes colour. small: how many more little ones
+// (trails: how many to a truss. The lowest of each starts out green and ripens while you are here.)
 // hang below, drawn and ripening in draw/fruiting.js. whole: a click anywhere takes the plant with
 // all its produce, and a seedling follows. shape and fruit are drawn in scenes/garden.js.
 const TAU = Math.PI * 2;
@@ -17,12 +18,19 @@ const berries = (size) => (s) => ring(9, (i) => {
 // Melons, squashes and pumpkins lie beside the three vines drawn in draw/field.js, greens.js and market.js, a little to one side.
 const onVine = (s, i, reach, y, r) => around(s * 37 + i * 2.0944 + 0.25, reach, y, r);
 
+// Tomatoes hang in trusses, each: how many fruit on one. A truss always faces the viewer, so draw/cards.js moves its fruit
+// to the left and right of the stem. drops and sizes: how far down each hangs, and how big it is.
+const truss = (s, i, { first = 0.9, turn, reach, y, rise, drops, sizes }) => {
+  const t = Math.floor(i / drops.length), j = i % drops.length;
+  return around(s * 37 + first + t * turn, reach, y + rise * t - drops[j], sizes[j] * (0.93 + 0.14 * ((i * 0.618 + s * 3) % 1)));
+};
+
 const LEAF = "#9cc47c";
 export const CROPS = {
-  roma: { one: "Roma tomato", many: "Roma tomatoes", shape: 1, tall: 1.75, wide: 0.75, gap: 0.55, cols: 3, leaf: "#86d36a", fruit: 1, colors: ["#ff6a58", "#ffc04c", "#ff6a58", "#ff9446", "#b0606c"], season: [4.3, 6.3, 6.6, 9.3, 9.8],
-    at: (s) => ring(6, (i) => around(s * 9 + Math.floor(i / 2) * 2.2 + (i % 2) * 0.42, 0.25 - 0.05 * (i % 2), 0.46 + 0.46 * Math.floor(i / 2) - 0.09 * (i % 2), 0.058)) },
+  roma: { trails: 3, one: "Roma tomato", many: "Roma tomatoes", shape: 1, tall: 1.75, wide: 0.75, gap: 0.55, cols: 3, leaf: "#86d36a", fruit: 1, colors: ["#ff6a58", "#ffc04c", "#ff6a58", "#ff9446", "#b0606c"], season: [4.3, 6.3, 6.6, 9.3, 9.8],
+    at: (s) => ring(9, (i) => truss(s, i, { turn: 2.3, reach: 0.17, y: 0.52, rise: 0.43, drops: [0, 0.05, 0.14], sizes: [0.054, 0.052, 0.045] })) },
   cherry: { small: 21, one: "cherry tomato", many: "cherry tomatoes", shape: 1, tall: 1.9, wide: 0.75, gap: 0.48, cols: 4, leaf: "#8fd662", fruit: 0, colors: ["#ff6450", "#ffa63c", "#ffe066", "#f27a98", "#a8607c", "#ff8452"], season: [4.3, 6.2, 6.3, 9.4, 9.9],
-    at: (s) => ring(6, (i) => around(s * 37 + 1.8 + Math.floor(i / 3) * 2.6 + ((i % 3) - 1) * 0.1, 0.22 + 0.035 * Math.abs((i % 3) - 1), 1.9 * (0.44 + 0.33 * Math.floor(i / 3)) + 0.035 - 0.052 * (i % 3), 0.034)) },
+    at: (s) => ring(6, (i) => truss(s, i, { first: 1.8, turn: 2.6, reach: 0.18, y: 1.9 * 0.44 + 0.035, rise: 1.9 * 0.33, drops: [0, 0.044, 0.088], sizes: [0.034, 0.034, 0.033] })) },
   banana: { one: "banana pepper", many: "banana peppers", shape: 2, tall: 0.95, wide: 0.62, gap: 0.7, cols: 3, leaf: "#7fce5e", fruit: 2, colors: ["#ffdc6a", "#ffdc6a", "#ffac50", "#f0644c"], season: [4.5, 6.4, 6.6, 9.3, 9.8],
     at: (s) => ring(5, (i) => around(s * 8 + i * 1.9, 0.17, 0.4 + 0.085 * i, 0.04)) },
   bell: { one: "bell pepper", many: "bell peppers", shape: 2, tall: 0.9, wide: 0.62, gap: 0.72, cols: 3, leaf: "#70bf5c", fruit: 3, colors: ["#f05a4c", "#ff9450", "#ffd850", "#a070c0"], season: [4.5, 6.6, 6.8, 9.3, 9.8],
@@ -70,8 +78,8 @@ export const CROPS = {
     at: (s) => [[0.04, 2.25 + 0.2 * (s - 0.5), -0.06, 0.26]] },
   zinnia: { one: "zinnia", many: "zinnias", shape: 15, tall: 0.7, wide: 0.48, gap: 0.5, cols: 4, leaf: "#86ca6c", fruit: 9, colors: ["#f47fae", "#ff9c54", "#cf8df0", "#fbdfe6", "#ee6470", "#ffd85c"], season: [4.5, 5.8, 5.8, 9.5, 10],
     at: (s) => ring(5, (i) => around(s * 7 + i * 2.4, 0.19 + 0.08 * (i % 2), 0.46 + 0.1 * (i % 4), 0.062)) },
-  heirloom: { one: "heirloom tomato", many: "heirloom tomatoes", shape: 50, tall: 1.8, wide: 0.8, gap: 0.62, cols: 3, leaf: "#86d36a", fruit: 50, colors: ["#ff9a34", "#ee6480", "#ffc04e", "#bccb52", "#a2566e", "#f8ecc4"], season: [4.3, 6.4, 6.8, 9.3, 9.8],
-    at: (s) => ring(6, (i) => around(s * 9 + i * 2.2, 0.26, 0.4 + 0.21 * i, 0.09 + 0.026 * ((i * 0.618 + s * 3) % 1))) },
+  heirloom: { trails: 4, one: "heirloom tomato", many: "heirloom tomatoes", shape: 50, tall: 1.8, wide: 0.8, gap: 0.62, cols: 3, leaf: "#86d36a", fruit: 50, colors: ["#ff9a34", "#ee6480", "#ffc04e", "#bccb52", "#a2566e", "#f8ecc4"], season: [4.3, 6.4, 6.8, 9.3, 9.8],
+    at: (s) => ring(8, (i) => truss(s, i, { turn: 2.7, reach: 0.18, y: 0.68, rise: 0.6, drops: [0, 0.07, 0.165, 0.21], sizes: [0.1, 0.084, 0.078, 0.056] })) },
   polebean: { one: "purple pole bean", many: "purple pole beans", shape: 51, tall: 2.1, wide: 0.5, gap: 0.6, cols: 2, leaf: "#86c070", fruit: 51, color: "#a868c8", season: [4.5, 6, 6.2, 9.2, 9.8],
     at: (s) => ring(6, (i) => around(s * 6 + i * 2.4, 0.17, 0.45 + 0.27 * i, 0.055)) },
   greenbean: { bySize: true, one: "green bean", many: "green beans", shape: 52, tall: 0.55, wide: 0.5, gap: 0.5, cols: 4, leaf: "#84cc66", fruit: 52, colors: ["#a6dc6c", "#a6dc6c", "#f4dc6c"], season: [4.5, 5.8, 6, 9.2, 9.8],

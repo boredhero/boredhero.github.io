@@ -549,7 +549,8 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.74, 0.62, 0.62), 0.75 * groove) * mix(vec3(1.0), vec3(1.1, 1.36, 1.2), smoothstep(0.62, 1.0, inside));
     float up = (k.y - 0.5) / 0.75, sx = k.x - 0.2 * sin(up * 3.6) * (seed - floor(seed) > 0.5 ? 1.0 : -1.0), sw = 0.14 + 0.22 * smoothstep(0.35, 0.0, up);
     if (up > 0.0 && up < 1.0 && abs(sx) < max(sw, thin * 0.6)) { inside = 0.5; rgb = mix(vec3(0.55, 0.72, 0.4), vec3(0.84, 0.7, 0.48), smoothstep(0.2, 0.9, up)); lum = 0.78 + 0.16 * cos(sx / sw * 5.0) * detail(0.12, thin); skin = WOOD; }
-  } else if (kind == 61) { // a bunch of grapes, packed into a cone. Each colours in its own time: green, then pink, then its own colour under a dusty bloom
+  } else if (kind == 61) { // a bunch of grapes, packed into a cone. Each colours in its own time: green, then pink, then its own colour under a dusty bloom.
+    // The last has turned by the time the bunch can be picked, so one green or pink grape means it isn't ready
     if (marketCover || k.y > 1.7 || k.y < -1.9 || abs(k.x) > 1.5) return true;
     int slot = marketSlot(k);
     float seed = marketRow + 1.7 * float(slot), ready = vFruit[slot].w, show = detail(0.26, thin), best = -1.0, own_ = 0.0, layer = 0.0;
@@ -568,7 +569,7 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
       }
     }
     if (best > 0.0) {
-      float len = length(at_), late = own_ > 0.92 ? 0.35 : 0.0, turned = clamp((ready - 0.34 - 0.44 * own_) / 0.2, 0.0, 1.0) * (1.0 - late), dusty = smoothstep(1.2, 0.2, length(at_ - vec2(-0.2, 0.35))) * (0.6 + 0.4 * noise(at_ * 1.7 + own_ * 40.0)), spot = smoothstep(0.32, 0.12, length(at_ - vec2(-0.32, 0.38)));
+      float len = length(at_), turned = clamp((ready - 0.3 - 0.46 * own_ * own_) / 0.19, 0.0, 1.0), dusty = smoothstep(1.2, 0.2, length(at_ - vec2(-0.2, 0.35))) * (0.6 + 0.4 * noise(at_ * 1.7 + own_ * 40.0)), spot = smoothstep(0.32, 0.12, length(at_ - vec2(-0.32, 0.38)));
       vec3 raw = vec3(0.66, 0.82, 0.36), body = white_ ? vec3(0.76, 0.86, 0.34) : blue ? vec3(0.2, 0.25, 0.52) : vec3(0.66, 0.16, 0.32), haze = white_ ? vec3(0.95, 0.98, 0.7) : blue ? vec3(0.5, 0.66, 0.94) : vec3(0.92, 0.6, 0.72);
       if (!white_) body = mix(body, blue ? vec3(0.4, 0.22, 0.5) : vec3(0.42, 0.14, 0.34), step(0.6, fract(own_ * 7.0)));
       inside = 0.6; skin = PETAL;

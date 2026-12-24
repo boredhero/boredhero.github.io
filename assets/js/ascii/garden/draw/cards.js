@@ -173,6 +173,11 @@ ${decor}
 
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
+#if FAMILY == 8 || FAMILY == 9
+  // You can walk through decorations and Percy. Plants stay solid up to the near plane.
+  float deep = 1.0 / gl_FragCoord.w;
+  if (deep < 0.65 && hash(gl_FragCoord.xy) > smoothstep(0.35, 0.65, deep)) return false;
+#endif
 #if FAMILY == 9
   {
     Cat cat = percy(q, int(uPercy.w + 0.5), uPercyState, pad / uPercySize);

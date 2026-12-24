@@ -99,16 +99,21 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
     for (int i = 0; i < 10; i++) {
       float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d);
       float len = h * (0.98 - 0.28 * r);
-      vec3 l = leafyOn(q, vec2(c * 0.018, 0.06), vec2(c * len * 0.52, len * (0.88 - 0.24 * n)), 0.035);
+      vec3 l = leafyOn(q, vec2(c * 0.015, 0.088), vec2(c * len * 0.52, len * (0.88 - 0.24 * n)), 0.035); // all from one crown
       if (l.x < 0.0 || l.x > 1.0 || n < ink.front) continue;
-      float s = (l.x - 0.36) / 0.64, e = abs(l.y);
-      float stalk = max(mix(0.009, 0.0035, l.x), pad * 0.55);
+      float s = (l.x - 0.4) / 0.6, e = abs(l.y);
+      float stalk = max(mix(0.0125, 0.0035, smoothstep(0.0, 0.8, l.x)), pad * 0.55);
       float ruffle = 1.0 + 0.13 * sin(l.x * 38.0 + f * 2.0 + sign(l.y)) * detail(0.03, pad);
       float w = s > 0.0 ? max(0.062 * pow(leafyOval(s), 0.7) * ruffle, pad * 0.6) : 0.0;
       if (e > max(w, l.x < 0.95 ? stalk : 0.0)) continue;
       ink.front = n;
-      vec3 red = own * vec3(1.05, 0.88, 0.9);
-      if (e < stalk) { ink.c = vec4(0.74 + 0.12 * n - 0.15 * l.x, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = red; continue; }
+      vec3 red = own.b < 0.4 ? vec3(0.98, 0.7, 0.26) : mix(own, vec3(0.86, 0.1, 0.38), 0.55);
+      if (e < stalk) { // fleshy and grooved: a pale ridge, a dark edge
+        float t = l.y / stalk, thick = detail(stalk, pad), ridge = leafyBump(t, 0.25, 0.22) * thick;
+        ink.c = vec4(0.72 + 0.12 * n - 0.12 * l.x + 0.22 * ridge - 0.34 * smoothstep(0.55, 1.0, abs(t)) * thick - 0.2 * smoothstep(0.1, 0.0, l.x), stalk > pad * 1.4 && l.x < 0.5 ? SKIN : STROKE, 0.0, l.z / 3.14159 + 2.0);
+        ink.rgb = mix(red * (0.82 + 0.22 * r), vec3(1.0, 0.78, 0.8), 0.45 * ridge);
+        continue;
+      }
       float t = e / w, ph = s * 6.0 - t * 1.5, vein = smoothstep(0.62, 1.0, 0.5 + 0.5 * cos(ph * 6.2832)) * detail(0.014, pad);
       float lum = 0.33 + 0.14 * n + 0.36 * leafyBump(t, 0.5, 0.3) * (0.7 - 0.5 * cos(ph * 6.2832) * detail(0.02, pad)) + 0.1 * s;
       lum += 0.16 * vein;
@@ -178,6 +183,27 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     lum = 0.66 + 0.3 * shine - 0.13 * (0.5 + 0.5 * cos(k.y * 13.0 + k.x * k.x * 2.0)) * detail(0.24, thin) - 0.16 * top;
     rgb = mix(rgb, vec3(0.66, 0.72, 0.36), 0.5 * top);
   } else if (kind == 10) { // beet: a round shoulder with a rough, corky crown where the stalks start
+    if (leafyKind == 6) { // the root of a beet: dusky skin, and a crown of corky rings the stalks burst from
+      float over = aboveSoil(k, 0.55), rough = noise(k * vec2(4.0, 7.0) + leafyRow);
+      vec2 e = k / vec2(1.05, k.y > 0.0 ? 1.42 : 0.94);
+      float bow = sqrt(max(1.0 - e.y * e.y, 0.03));
+      inside = length(e) > 1.0 ? 9.0 : mix(length(e), abs(k.x) / bow / 1.05, smoothstep(-0.2, 0.2, k.y));
+      float tap = 0.3 * exp((k.y + 0.8) * 2.4); // the thin root below, seen when it is pulled
+      if (k.y < -0.75 && k.y > -2.1) inside = min(inside, abs(k.x - 0.06 * sin(k.y * 5.0 + leafyRow)) / max(tap, thin * 0.6));
+      if (over < 0.0 || k.y > 1.16 + 0.5 * k.x * k.x + 0.07 * cos(k.x * 19.0 + leafyRow)) inside = 9.0;
+      bool gold = own.b < 0.4;
+      float ring = length((k - vec2(0.04 * sin(leafyRow), 1.3)) / vec2(1.0, 0.85)) + 0.09 * (rough - 0.5), corky = 1.0 - smoothstep(0.52, 0.74, ring + 0.2 * (noise(vec2(k.x * 7.0, leafyRow)) - 0.5));
+      float line_ = 0.5 + 0.5 * cos(ring * 34.0), seen = detail(0.12, thin), scuff = smoothstep(0.62, 0.74, noise(vec2(k.x * 2.4 + leafyRow, k.y * 9.0))) * (1.0 - corky) * detail(0.16, thin);
+      vec3 body = gold ? rgb * vec3(0.94, 0.84, 0.8) : mix(rgb, vec3(0.5, 0.1, 0.27), 0.5);
+      float gleam = leafyBump(k.x / bow, -0.4, 0.24) * smoothstep(0.1, 0.35, over) * (1.0 - corky);
+      lum = (0.66 + 0.14 * smoothstep(0.8, -0.6, k.x)) * (1.0 - 0.45 * smoothstep(0.68, 1.0, inside)) + 0.2 * gleam + 0.12 * scuff + corky * (0.08 - 0.26 * line_ * seen);
+      rgb = mix(body, vec3(0.8, 0.62, 0.46), 0.5 * scuff);
+      rgb = mix(rgb, mix(vec3(0.86, 0.68, 0.48), vec3(0.5, 0.3, 0.26), line_ * seen), 0.9 * corky);
+      rgb = mix(rgb, vec3(1.0, 0.86, 0.86), 0.24 * gleam);
+      float dirt = max(smoothstep(0.2, 0.0, over - 0.1 * noise(k * 5.0)), 0.8 * smoothstep(0.62, 0.72, noise(k * 5.5 + leafyRow)) * smoothstep(0.8, 0.2, over));
+      rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.7 * dirt); lum *= 1.0 - 0.45 * dirt;
+      return true;
+    }
     inside = k.y < -0.6 ? 9.0 : length(k / vec2(1.0, 0.84));
     float crown = smoothstep(0.42, 0.75, k.y + 0.12 * cos(k.x * 9.0));
     lum = 0.58 + 0.34 * shine - 0.1 * (0.5 + 0.5 * cos(k.y * 15.0)) * detail(0.2, thin) - 0.12 * crown;

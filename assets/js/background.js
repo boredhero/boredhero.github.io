@@ -14,11 +14,13 @@ const switchButton = document.querySelector("#scene-switch");
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
+const ultraOption = qualitySelect.querySelector('[value="ultra"]');
 const monthSelect = document.querySelector("#scene-month");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
 const speedLabel = document.querySelector("#scene-speed");
 const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
+const highDensity = matchMedia("(min-resolution: 2dppx)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
 const params = new URLSearchParams(location.search);
@@ -26,7 +28,7 @@ const params = new URLSearchParams(location.search);
 const state = {
   time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
 };
-const auto = new AutoQuality();
+let auto;
 let renderer;
 let current = scenes.findIndex((s) => s.id === params.get("scene"));
 if (current < 0) current = scenes.findIndex((s) => s.id === "garden");
@@ -41,6 +43,19 @@ const level = () => {
   const chosen = LEVELS.findIndex((l) => l.name === qualitySelect.value);
   return LEVELS[chosen < 0 ? auto.level : chosen];
 };
+
+// Only offer the finer grid where a phone can give each character 6 × 11 pixels.
+function configureQuality() {
+  const allowUltra = compact.matches && highDensity.matches;
+  if (auto && ultraOption.hidden === !allowUltra) return;
+  if (!allowUltra && qualitySelect.value === "ultra") qualitySelect.value = "full";
+  ultraOption.hidden = ultraOption.disabled = !allowUltra;
+  auto = new AutoQuality(allowUltra);
+  if (renderer && !playing) paint();
+}
+configureQuality();
+compact.addEventListener("change", configureQuality);
+highDensity.addEventListener("change", configureQuality);
 
 // Weights for dawn, day, dusk and night from the visitor's own clock.
 function hourNow() {

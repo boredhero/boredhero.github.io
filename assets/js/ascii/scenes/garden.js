@@ -16,7 +16,7 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  tall: 0.7, // a wider view while playing on an upright phone
+  tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
   uniforms: (state, view) => ({ uDream: [state.dream ?? 2], ...uniforms(state, view), ...heavens(state.hour, { span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09 }) }),
   cards: { ...cards, art: art(cards) },
   shaders: LIGHT_SHADERS,

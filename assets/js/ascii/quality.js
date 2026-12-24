@@ -3,13 +3,14 @@ export const LEVELS = [
   { name: "light", fps: 30, maxDpr: 1, rich: false, cell: [8, 13], smallCell: [7, 11] },
   { name: "medium", fps: 60, maxDpr: 1.5, rich: true, cell: [5.4, 9.4], smallCell: [5, 8.7] },
   { name: "full", fps: 60, maxDpr: 2, rich: true, cell: [3.34, 6], smallCell: [3.3, 6] },
+  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5] },
 ];
 const WINDOW = 75;
 
 export class AutoQuality {
-  constructor() {
+  constructor(allowUltra = false) {
     this.level = 1;
-    this.ceiling = LEVELS.length - 1;
+    this.ceiling = LEVELS.findIndex((level) => level.name === (allowUltra ? "ultra" : "full"));
     this.reset();
   }
 

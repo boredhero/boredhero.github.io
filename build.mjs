@@ -11,7 +11,7 @@ for (const path of files) {
   await cp(path, `dist/${path}`, { recursive: true });
 }
 
-for (const [entry, format] of [["background", "esm"], ["site", "iife"]]) {
+for (const [entry, format] of [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]]) {
   await build({
     entryPoints: [`assets/js/${entry}.js`],
     outdir: "dist/assets/js",

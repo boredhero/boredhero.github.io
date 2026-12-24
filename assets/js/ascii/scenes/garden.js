@@ -10,6 +10,7 @@ import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
 import { moonBeam, MOONLIGHT } from "../garden/moon.js";
 import { SoilContacts } from "../garden/soil.js";
+import { leaves, prepareFoliage } from "../garden/foliage.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
@@ -34,7 +35,8 @@ export default {
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
   shaders: LIGHT_SHADERS,
-  light: (renderer) => new Light(renderer, sizes(), today()),
+  prepareLight: (url) => prepareFoliage(url, sizes()),
+  light: (renderer, prepared) => new Light(renderer, prepared?.take(sizes()) ?? leaves(sizes()), today()),
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setMonth },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};

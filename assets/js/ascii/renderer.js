@@ -208,11 +208,11 @@ export class Renderer {
     return [(x * this.dpr - this.center[0]) / this.scale, (this.canvas.height - y * this.dpr - this.center[1]) / this.scale];
   }
 
-  show(scene, instant) {
+  show(scene, instant, prepared) {
     this.fresh = true; // no earlier frame of this scene to ease from
     this.sceneProgram(scene); // compile before committing to the switch
     this.cardsOf(scene);
-    this.lightOf(scene);
+    this.lightOf(scene, prepared);
     if (this.scene && !instant) {
       [this.textures.now, this.textures.before] = [this.textures.before, this.textures.now];
       this.from = this.palette;
@@ -232,8 +232,8 @@ export class Renderer {
     if (!this.cards.has(scene.id)) this.cards.set(scene.id, new Cards(this, scene));
     return this.cards.get(scene.id);
   }
-  lightOf(scene) { // worked out once per scene
-    if (scene.light && !this.lights.has(scene.id)) this.lights.set(scene.id, scene.light(this));
+  lightOf(scene, prepared) { // worked out once per scene
+    if (scene.light && !this.lights.has(scene.id)) this.lights.set(scene.id, scene.light(this, prepared));
     return this.lights.get(scene.id);
   }
   relight(scene) { // after its shapes have changed

@@ -18,12 +18,22 @@ export const SLOTS = 10, PICKS = 120; // the most fruit hung by crops.js on one 
 export const PICK_AT = 5 + SLOTS; // where the picks start in a plant's row, after its fruit places. See fill() in ../play.js
 export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
 
+// The card and its contact shadow use the same regrowth and fruit scaling.
+export const GROWTH = `
+float seedling(float pull, float age) {
+  return smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(age, 0.0, 1.0));
+}
+float fruitScale(float ripe, bool bySize) {
+  return bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4);
+}`;
+
 export default ({ cat, regrow, bed }) => `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
 uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 #ifdef VERTEX_STAGE
+${GROWTH}
 // Pivot around the base when seen from above. Shallow views stay upright.
 vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
   float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
@@ -67,7 +77,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   if (whole) { // pulled up and gone, then a seedling grows in its place
     float since = uNow - texelFetch(uCards, ivec2(${PICK_AT}, id), 0).x, pull = since / 0.5;
     if (shadow) pull = max(3.0, pull); // cache the seedling, never the brief lift into the air
-    young = pull < 1.0 ? 1.0 - pull * pull * pull : smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(since / ${regrow.toFixed(1)}, 0.0, 1.0));
+    young = pull < 1.0 ? 1.0 - pull * pull * pull : seedling(pull, since / ${regrow.toFixed(1)});
     lift = pull < 1.0 ? 0.45 * pull * pull : 0.0;
   }
   if (it.x > 99.5) { foot.y = how.y; how.y = 0.0; } // a decoration: this is its height
@@ -80,7 +90,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     int when = whole ? 0 : i;
     float picked = texelFetch(uCards, ivec2(${PICK_AT} + when / 4, id), 0)[when % 4], ripe = how.w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
-    vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
+    vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : fruitScale(ripe, bySize)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : it.x == 53.0 || it.x == 7.0 || it.x == 59.0 || it.x == 82.0 ? -0.24 : it.x == 81.0 ? -0.1 : -0.04, tall + 0.42, corner.y));
   if (lowCrop(int(it.x))) {

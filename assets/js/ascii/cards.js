@@ -11,6 +11,7 @@
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
+//   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
 
@@ -83,6 +84,7 @@ export class Cards {
     this.renderer = renderer;
     this.scene = scene;
     if (scene.cards.shadows) this.shadows = new scene.cards.shadows(renderer, scene.cards);
+    if (scene.cards.contacts) this.contacts = new scene.cards.contacts(renderer, scene.cards);
     this.programs = []; // by family
     this.batches = Array.from({ length: scene.cards.families }, () => []);
     const { data } = scene.cards;
@@ -164,6 +166,7 @@ export class Cards {
     this.drawBatches(ids, view, camera, uniforms);
     this.shadows?.draw(view, uniforms, shadowRevision, (casters, sun) => this.drawBatches(casters, view, sun, uniforms));
     this.end();
+    this.contacts?.draw(camera.eye, shadowRevision);
     this.answer();
   }
 
@@ -206,6 +209,7 @@ export class Cards {
   bind({ at }) {
     const { gl } = this.renderer, [ink, dye, , depth] = this.out.textures;
     this.shadows?.bind(at, depth);
+    this.contacts?.bind(at);
     [["uCardInk", ink], ["uCardDye", dye], ["uCardDepth", depth]].forEach(([name, t], i) => {
       gl.activeTexture(gl.TEXTURE8 + i);
       gl.bindTexture(gl.TEXTURE_2D, t);

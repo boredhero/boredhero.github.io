@@ -45,12 +45,12 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       }
     }
   } else if (kind == 4) { // garlic: folded straps, alternately left and right, up a pale false stem
-    float girth = mix(0.019, 0.011, clamp(q.y / (h * 0.5), 0.0, 1.0));
+    float girth = mix(0.0175, 0.011, clamp(q.y / (h * 0.5), 0.0, 1.0));
     float side0 = hash(vec2(row, 5.0)) > 0.5 ? 1.0 : -1.0;
     if (q.y > 0.0 && q.y < h * 0.5 && abs(q.x) < max(girth, pad * 0.7)) {
       float up = q.y / (h * 0.5);
-      ink.c = vec4(0.72 - 0.22 * abs(q.x) / girth, STROKE, 0.0, 0.5);
-      ink.rgb = mix(mix(vec3(0.95, 0.86, 0.9), vec3(0.93, 0.93, 0.82), smoothstep(0.0, 0.25, up)), rgb, smoothstep(0.35, 1.0, up));
+      ink.c = vec4(0.8 - 0.26 * abs(q.x) / girth - 0.1 * up - 0.1 * smoothstep(0.2, 0.9, cos(q.x * 800.0)) * detail(0.004, pad), girth > pad * 1.9 ? VEIN : STROKE, 0.0, 0.5);
+      ink.rgb = mix(mix(mix(own, vec3(0.95, 0.88, 0.9), 0.5), vec3(0.88, 0.95, 0.76), smoothstep(0.1, 0.42, up)), rgb, smoothstep(0.35, 0.95, up)); // the skin runs on up as sheaths, and greens
     }
     for (int i = 0; i < 8; i++) {
       float f = float(i), s_ = mod(f, 2.0) < 0.5 ? side0 : -side0, r = hash(vec2(f, row)), old = 1.0 - f / 7.0;
@@ -62,6 +62,7 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       float lit = smoothstep(-0.5, 0.5, t * s_ * sign(way.x)); // folded: one half catches the light
       ink.c = vec4((0.4 + 0.3 * mix(0.5, lit, detail(w, pad)) + 0.14 * r) * (0.7 + 0.3 * smoothstep(0.0, 0.2, l.x)), STROKE, 0.0, l.z / 3.14159 + 2.0);
       ink.rgb = mix(rgb * (0.85 + 0.3 * r), vec3(0.93, 0.83, 0.5), smoothstep(0.95 - 0.55 * old * r, 1.05, l.x + 0.25 * old));
+      ink.rgb = mix(ink.rgb, vec3(0.86, 0.95, 0.74), 0.75 * smoothstep(0.16, 0.0, l.x) * smoothstep(0.24, 0.08, q.y)); // pale where it leaves the stem
     }
     float scape = smoothstep(0.35, 0.8, 4.0 * uSeason.x * uSeason.y); // early summer only
     if (scape > 0.0) {
@@ -182,12 +183,15 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     lum = 0.58 + 0.34 * shine - 0.1 * (0.5 + 0.5 * cos(k.y * 15.0)) * detail(0.2, thin) - 0.12 * crown;
     rgb = mix(rgb * vec3(0.92, 0.78, 0.86), vec3(0.72, 0.5, 0.42), crown * 0.8);
   } else if (kind == 12) { // garlic: papery white bulb, purple streaks running up to the neck
-    float up = clamp((k.y + 0.8) / 1.9, 0.0, 1.0), wide = k.y < 0.1 ? 1.0 : mix(1.0, 0.24, smoothstep(0.1, 1.15, k.y));
-    float across = k.x / wide;
-    inside = k.y < -0.75 || k.y > 1.5 ? 9.0 : k.y < 0.1 ? length(k / vec2(1.0, 0.95)) : abs(across);
-    float streak = smoothstep(0.55, 1.0, 0.5 + 0.5 * cos(asin(clamp(across, -0.98, 0.98)) * 9.0 + 0.6)) * detail(0.24, thin);
-    lum = 0.74 + 0.22 * shine - 0.16 * streak;
-    rgb = mix(rgb, vec3(0.76, 0.46, 0.68), streak * 0.75 * (1.0 - 0.6 * up));
+    float over = aboveSoil(k, 0.55), wide = max(k.y < 1.15 ? sqrt(max(1.0 - k.y * k.y * 0.75, 0.0)) : 0.0, 0.33 + 0.36 * exp(-max(k.y - 1.0, 0.0) * 6.0) * step(1.0, k.y)), up = smoothstep(1.05, 1.8, k.y);
+    float across = k.x / wide, lon = asin(clamp(across, -0.98, 0.98)), clove = abs(cos(lon * 2.5 + 0.5 * sin(leafyRow)));
+    inside = k.y < -0.95 || k.y > 1.95 + 0.3 * cos(across * 4.0 + leafyRow) || over < 0.0 ? 9.0 : k.y < 0.0 ? length(k * vec2(1.0, 1.05)) : abs(across) * (1.0 + 0.09 * (1.0 - clove) * (1.0 - up)); // plump cloves under the skin
+    float streak = smoothstep(0.5, 1.0, 0.5 + 0.5 * cos(lon * 9.0 + 0.6 + 0.5 * sin(k.y * 4.0 + leafyRow))) * detail(0.2, thin), fold = smoothstep(0.45, 0.0, clove) * (1.0 - up) * detail(0.24, thin);
+    float sheen = exp(-(across + 0.36) * (across + 0.36) * 20.0) * smoothstep(1.5, 0.95, k.y), dirt = max(smoothstep(0.2, 0.0, over - 0.1 * noise(k * 5.0)), 0.7 * smoothstep(0.66, 0.76, noise(k * 5.0 + leafyRow)) * smoothstep(0.7, 0.2, over));
+    lum = 0.74 + 0.16 * shine - 0.12 * streak - 0.24 * fold + 0.16 * sheen;
+    rgb = mix(rgb, vec3(0.76, 0.46, 0.68), streak * 0.6 * (1.0 - 0.7 * up));
+    rgb = mix(rgb * mix(vec3(1.0), vec3(0.84, 0.72, 0.78), fold), mix(rgb, vec3(0.95, 0.9, 0.86), 0.6), up);
+    rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.66 * dirt); lum *= 1.0 - 0.48 * dirt;
   } else if (kind == 13) {
     inside = 9.0;
     if (leafyKind == 5) { // rosemary: a flowering tip

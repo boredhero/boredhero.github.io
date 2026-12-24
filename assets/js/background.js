@@ -14,6 +14,7 @@ const switchButton = document.querySelector("#scene-switch");
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
+const autoOption = qualitySelect.querySelector('[value="auto"]');
 const ultraOption = qualitySelect.querySelector('[value="ultra"]');
 const monthSelect = document.querySelector("#scene-month");
 const sheet = document.querySelector("#scene-sheet");
@@ -24,6 +25,8 @@ const ultraDisplay = matchMedia("(min-resolution: 2dppx), (pointer: fine) and (m
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
 const params = new URLSearchParams(location.search);
+const debug = params.has("debug");
+const speed = { since: 0, frames: 0 };
 
 const state = {
   time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
@@ -47,9 +50,10 @@ const level = () => {
 // Recheck when zooming or moving the window between displays.
 function configureQuality() {
   const allowUltra = ultraDisplay.matches;
-  if (!allowUltra && qualitySelect.value === "ultra") qualitySelect.value = "full";
+  if (!allowUltra && qualitySelect.value === "ultra") qualitySelect.value = "high";
   ultraOption.hidden = ultraOption.disabled = !allowUltra;
   auto = new AutoQuality(allowUltra);
+  resetSpeed();
   if (renderer && !playing) paint();
 }
 configureQuality();
@@ -85,7 +89,9 @@ function frame(now) {
   lastDrawn = now;
   const step = Math.min(gap, 100) / 1000;
   if (state.roam) scenes[current].play.move(state.roam, roamInput.read(), step, roamInput.hurry);
-  if (qualitySelect.value === "auto") auto.sample(gap);
+  const automatic = qualitySelect.value === "auto";
+  if (automatic && auto.sample(gap)) resetSpeed(now);
+  else if (debug || (automatic && !compact.matches)) showSpeed(now);
   state.step = step;
   if (playing) state.time += step;
   const ease = 1 - Math.exp(-step * 5);
@@ -97,18 +103,43 @@ function frame(now) {
   for (let i = 2; i < 12; i += 3) {
     if (state.ripples[i] >= 0) state.ripples[i] = state.ripples[i] > 4 ? -1 : state.ripples[i] + step;
   }
-  if (params.has("debug")) showSpeed(now);
   if (renderer.mix < 1) renderer.mix = Math.min(1, renderer.mix + step / SWITCH_SECONDS);
   paint();
 }
 
-const speed = { since: 0, frames: 0 };
+function labelAuto(fps) {
+  let text = "Auto";
+  let title = "";
+  if (!compact.matches && qualitySelect.value === "auto") {
+    const preset = LEVELS[auto.level].name;
+    const initial = preset[0].toUpperCase();
+    text += ` ${initial}`;
+    title = `Auto · ${initial}${preset.slice(1)}`;
+    if (fps != null) {
+      text += ` ${fps}`;
+      title += ` · ${fps} fps`;
+    }
+  }
+  if (autoOption.textContent === text) return;
+  autoOption.textContent = text;
+  qualitySelect.title = title;
+}
+
+function resetSpeed(now = performance.now()) {
+  speed.since = now;
+  speed.frames = 0;
+  labelAuto();
+}
+
 function showSpeed(now) {
   speed.frames++;
   if (now - speed.since < 1000) return;
   const fps = Math.round((speed.frames * 1000) / (now - speed.since));
-  nameLabel.textContent = `${fps} fps ${level().name}`;
-  if (compact.matches) speedLabel.textContent = nameLabel.textContent;
+  labelAuto(fps);
+  if (debug) {
+    nameLabel.textContent = `${fps} fps ${level().name}`;
+    if (compact.matches) speedLabel.textContent = nameLabel.textContent;
+  }
   speed.since = now;
   speed.frames = 0;
 }
@@ -116,6 +147,7 @@ function showSpeed(now) {
 function run() {
   cancelAnimationFrame(request);
   request = 0;
+  resetSpeed();
   if (!renderer || document.hidden) return;
   if (playing || state.roam) {
     lastDrawn = performance.now();
@@ -187,8 +219,8 @@ function label() {
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
-  speedLabel.hidden = !compact.matches || !params.has("debug");
-  const mobileHarvest = compact.matches && root.classList.contains("bare") && !params.has("debug");
+  speedLabel.hidden = !compact.matches || !debug;
+  const mobileHarvest = compact.matches && root.classList.contains("bare") && !debug;
   showBoard(play && (!small || mobileHarvest), compact.matches);
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
@@ -238,11 +270,16 @@ async function bringOn(scene) {
     if (scene !== scenes[current] || renderer.scene === scene) return; // switched again meanwhile
     renderer.show(scene, !playing);
     auto.restart();
+    resetSpeed();
     if (!playing) paint();
   } catch (error) { fail(error); }
 }
 pauseButton.addEventListener("click", () => setPlaying(!playing));
-qualitySelect.addEventListener("change", () => { auto.restart(); if (!playing) paint(); });
+qualitySelect.addEventListener("change", () => {
+  auto.restart();
+  resetSpeed();
+  if (!playing) paint();
+});
 monthSelect.addEventListener("change", async () => {
   const scene = scenes[current];
   if (!renderer || !scene.play?.setMonth) return;
@@ -380,7 +417,7 @@ function arrange() {
   }
 }
 arrange();
-compact.addEventListener("change", () => { arrange(); label(); });
+compact.addEventListener("change", () => { arrange(); label(); resetSpeed(); });
 // A tap that only closes the sheet must not also pick something.
 let closing = false;
 addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
@@ -388,7 +425,7 @@ addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open")
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
+addEventListener("resize", () => { if (renderer && !debug) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });

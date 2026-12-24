@@ -47,12 +47,14 @@ On touchscreens, tapping into the garden requests fullscreen where supported.
 If the browser declines, play continues in the tab. **Show windows** restores
 the portfolio and exits fullscreen if the garden requested it.
 
-Ultra uses a finer character grid at the same 2× resolution cap as Full. It is available
+Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
-Auto starts each scene at Ultra where available and Full elsewhere. It steps
+Auto starts each scene at Ultra where available and High elsewhere. It steps
 down one level after two consecutive one-second samples below 30 fps. Select Auto
-again to retry the highest quality.
+again to retry the highest quality. On desktop, Auto shows the active preset's
+initial and the measured frame rate once a second. For example, `Auto U 55`
+means Ultra at 55 fps.
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
 scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing

@@ -688,6 +688,11 @@ footer p {
   cursor: pointer;
 }
 
+.scene-controls > #scene-quality {
+  /* Reserve space for the live Auto label so the other controls stay put. */
+  min-width: calc(10ch + 3rem);
+}
+
 .scene-controls select option {
   color: var(--cream);
   background: var(--plum-black);

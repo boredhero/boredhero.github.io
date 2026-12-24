@@ -192,7 +192,7 @@ void main() {
       if (ink > 0.01) color = max(color, ink * tint(s, uFlowLo, uFlowHi, dyeAt(n)));
     }
     color = mix(color, max(color * 0.35, dab.rgb), dab.a);
-    if (flowing) { // each stroke slides along the current, fades, and begins again
+    if (flowing && mat != 8) { // nothing spills over the fence. Each stroke slides along the current, fades, and begins again
       for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
         ivec2 n = i + ivec2(x, y);
         if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
@@ -200,11 +200,11 @@ void main() {
         if (!flows(int(s.g * 32.0 + 0.5))) continue;
         vec2 z = vec2(n);
         float h1 = hash(z + 3.0), h2 = hash(z + 11.0), a = s.a * 6.28318 + (h1 - 0.5) * 0.35;
-        float life = fract(uTime * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
+        float life = fract(uTime * 0.95 * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
         vec2 way = vec2(cos(a), sin(a)), mid = (z + 0.5 + (vec2(h2, h1) - 0.5) * 0.9) * uCell + way * (life - 0.5) * uCell.y * (0.9 + 0.45 * uDream);
         float reach = uCell.y * (0.5 + 0.4 * h2) * (0.55 + 0.45 * shown), t = dot(f - mid, way) / reach;
         if (abs(t) > 1.0) continue;
-        float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + uTime * 0.9)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
+        float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + uTime * 0.855)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
         float ink = smoothstep(thick + 0.5 * uPx, thick - 0.4 * uPx, off) * shown;
         if (ink < 0.03) continue;
         vec4 own = dyeAt(n);
@@ -228,7 +228,7 @@ void main() {
           vec4 s = cellAt(n);
           int kind = int(s.g * 32.0 + 0.5);
           if (!flows(kind)) continue;
-          float beat = uTime * (big ? 0.07 + 0.05 * h2 : 0.1 + 0.08 * h2) * (0.5 + 0.5 * uDream) + h1 * 9.0, life = fract(beat), shown = smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.75, life);
+          float beat = uTime * 0.95 * (big ? 0.07 + 0.05 * h2 : 0.1 + 0.08 * h2) * (0.5 + 0.5 * uDream) + h1 * 9.0, life = fract(beat), shown = smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.75, life);
           float a = s.a * 6.28318 + (h2 - 0.5) * 0.4, size = uCell.y * (big ? 2.6 + 2.2 * h1 * h1 + 1.0 * s.r : 1.2 + 0.7 * h1 + 0.6 * s.r) * (0.75 + 0.25 * shown);
           vec2 way = vec2(cos(a), sin(a)), d = (f - seat - way * (life - 0.5) * uCell.y * (big ? 2.4 : 1.6) * (0.6 + 0.4 * uDream)) / size;
           d = kind == 23 ? vec2(d.x * way.y - d.y * way.x, dot(d, way)) : vec2(dot(d, way), d.y * way.x - d.x * way.y); // grass stands along its current, the rest reads along it

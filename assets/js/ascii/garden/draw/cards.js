@@ -61,14 +61,16 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vec4 body = texelFetch(uCards, ivec2(0, id), 0), it = texelFetch(uCards, ivec2(1, id), 0), how = texelFetch(uCards, ivec2(4, id), 0);
   float ready = texelFetch(uCards, ivec2(3, id), 0).w, lift = 0.0, young = 1.0;
   bool bySize = ready > 1.5, whole = ready > 2.5; // see crops.js
+  bool shadow = uShadowBounds.z > 0.0;
   if (whole) { // pulled up and gone, then a seedling grows in its place
     float since = uNow - texelFetch(uCards, ivec2(5, id), 0).x, pull = since / 0.5;
+    if (shadow) pull = max(3.0, pull); // cache the seedling, never the brief lift into the air
     young = pull < 1.0 ? 1.0 - pull * pull * pull : smoothstep(1.0, 3.0, pull) * mix(0.2, 1.0, clamp(since / ${regrow.toFixed(1)}, 0.0, 1.0));
     lift = pull < 1.0 ? 0.45 * pull * pull : 0.0;
   }
   if (it.x > 99.5) { foot.y = how.y; how.y = 0.0; } // a decoration: this is its height
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
-  float shake = age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
+  float shake = !shadow && age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
   float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (it.x > 99.5 ? 0.0 : 0.034);
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < ${SLOTS}; i++) {

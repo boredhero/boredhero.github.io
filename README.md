@@ -47,18 +47,24 @@ On touchscreens, tapping into the garden requests fullscreen where supported.
 If the browser declines, play continues in the tab. **Show windows** restores
 the portfolio and exits fullscreen if the garden requested it.
 
-Ultra uses a finer character grid at the same 2× resolution cap as Full. It is available
+Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
-Auto starts each scene at Ultra where available and Full elsewhere. It steps
+Auto starts each scene at Ultra where available and High elsewhere. It steps
 down one level after two consecutive one-second samples below 30 fps. Select Auto
-again to retry the highest quality.
+again to retry the highest quality. On desktop, Auto shows the active preset and
+measured frame rate once a second. For example, `Auto Ultra 55` means Ultra at 55 fps.
+
+On mobile, enable **Show FPS** in scene settings to see the preset and frame
+rate in the upper-left square of the walking pad. This setting is off by default.
+The pad uses initials for both automatic and manual presets, such as `H 60` for
+High at 60 fps.
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
 scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing
 things (plants, Percy the cat) in a scene with depth sorting and exact click detection. Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
-`?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset), `?holiday=halloween|christmas|easter|fourth|newyear|birthday` and `?debug` (shows the frame rate). The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
+`?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
 
 ## Credits
 

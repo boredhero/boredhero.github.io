@@ -688,6 +688,11 @@ footer p {
   cursor: pointer;
 }
 
+.scene-controls > #scene-quality {
+  /* Reserve space for the live Auto label so the other controls stay put. */
+  min-width: calc(14ch + 3rem);
+}
+
 .scene-controls select option {
   color: var(--cream);
   background: var(--plum-black);
@@ -762,8 +767,7 @@ footer {
 
 /* Move only the game controls up. The page underneath keeps its scroll position. */
 .bare .harvest,
-.bare .scene-controls,
-.bare .scene-speed {
+.bare .scene-controls {
   --bar: env(safe-area-inset-top, 0px);
 }
 
@@ -805,13 +809,13 @@ footer {
   bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 6rem);
   left: max(1rem, env(safe-area-inset-left));
   display: grid;
-  grid-template-areas: ". up ." "left down right";
+  grid-template-areas: "speed up ." "left down right";
   gap: 0.35rem;
   user-select: none;
   -webkit-user-select: none;
 }
 
-.pad button {
+.pad > * {
   display: grid;
   place-items: center;
   width: 3.4rem;
@@ -822,6 +826,13 @@ footer {
   border-radius: 0;
   touch-action: none;
   -webkit-touch-callout: none;
+}
+
+.pad .scene-speed {
+  grid-area: speed;
+  color: var(--accent);
+  font: 600 0.8125rem var(--mono);
+  white-space: nowrap;
 }
 
 .pad button:active {
@@ -846,6 +857,7 @@ footer {
 .pad [data-walk="right"]::before { transform: rotate(90deg); }
 
 .pad[hidden],
+.pad .scene-speed[hidden],
 .roam-hint[hidden] {
   display: none;
 }
@@ -1065,7 +1077,6 @@ footer {
 }
 
 /* On small screens the controls move from the bottom to the top during play. */
-.scene-speed,
 .scene-sheet {
   color: var(--accent);
   background: #1b101d;
@@ -1073,23 +1084,6 @@ footer {
   font-family: var(--mono);
   font-size: 0.8125rem;
   font-weight: 600;
-}
-
-.scene-speed {
-  position: fixed;
-  z-index: 8;
-  top: calc(var(--bar) + 0.5rem);
-  left: max(var(--edge), env(safe-area-inset-left));
-  display: grid;
-  place-items: center;
-  height: 2.875rem;
-  margin: 0;
-  padding-inline: var(--s2);
-  pointer-events: none;
-}
-
-.scene-speed[hidden] {
-  display: none;
 }
 
 .scene-more {
@@ -1145,6 +1139,13 @@ footer {
 
 .scene-controls .scene-sheet label {
   padding-right: 0;
+}
+
+.scene-sheet #show-fps {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0 var(--s2);
+  accent-color: var(--accent);
 }
 
 .scene-controls .scene-sheet select {
@@ -1220,10 +1221,13 @@ footer {
     pointer-events: none;
   }
 
-  .pad button {
+  .pad > * {
     width: 3rem;
     height: 3rem;
     background: rgb(27 16 29 / 0.66);
+  }
+
+  .pad button {
     pointer-events: auto;
   }
 }
@@ -1233,8 +1237,7 @@ footer {
     --edge: 0.5rem;
   }
 
-  .scene-controls > button:not(.scene-pause, .scene-more),
-  .scene-speed {
+  .scene-controls > button:not(.scene-pause, .scene-more) {
     padding-inline: 0.5rem;
   }
 
@@ -1248,7 +1251,7 @@ footer {
     gap: 0.25rem;
   }
 
-  .pad button {
+  .pad > * {
     width: 2.75rem;
     height: 2.75rem;
   }
@@ -1322,7 +1325,6 @@ footer {
   .harvest,
   .pad,
   .roam-hint,
-  .scene-speed,
   .scene-controls {
     display: none;
   }

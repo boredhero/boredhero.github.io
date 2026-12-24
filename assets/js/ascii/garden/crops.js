@@ -1,7 +1,7 @@
 // Every crop in the garden: how it looks, where its produce hangs, and when it grows.
 // season: [sprouts, full size, ripe from, ripe until, gone], in months from January = 0.
 // Values past 12 run into the next year. colors: one per plant, in turn; leaves goes with them.
-// bears: the share of plants with fruit, for vines grown thickly enough to cover the bed. bySize: ripe when big, not when it changes colour. small: how many more little ones
+// bears: the share of plants with fruit, for vines grown thickly enough to cover the bed. bySize: ripe when big, not when it changes colour. small: how many more little ones (ready: the share of them ripe when you arrive)
 // (trails: how many to a truss. The lowest of each starts out green and ripens while you are here.)
 // hang below, drawn and ripening in draw/fruiting.js. whole: a click anywhere takes the plant with
 // all its produce, and a seedling follows. shape and fruit are drawn in scenes/garden.js.
@@ -49,11 +49,8 @@ export const CROPS = {
     at: berries(0.039) },
   blackberry: { one: "blackberry", many: "blackberries", shape: 20, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#7cbc64", fruit: 20, color: "#6e52a6", unripe: "#e8606c", season: [2.5, 4.5, 6.2, 8.9, 14],
     at: berries(0.045) },
-  blueberry: { one: "blueberry", many: "blueberries", shape: 21, tall: 1.2, wide: 0.62, gap: 0.6, cols: 3, leaf: "#7cc090", fruit: 21, color: "#7c9af4", unripe: "#e0a0b8", season: [2.3, 4.4, 5.5, 8, 14],
-    at: (s) => ring(9, (i) => { // a cluster at the tip of each of the first three stems
-      const f = Math.floor(i / 3), j = i % 3;
-      return around(s * 37 + f * 2.1 + [-0.13, 0.13, 0][j], 0.31, 1.2 * (0.58 + 0.16 * f) - 0.03 - (j === 2 ? 0.058 : 0), 0.033);
-    }) },
+  blueberry: { small: 96, ready: 0.62, one: "blueberry", many: "blueberries", shape: 21, tall: 1.3, wide: 0.8, gap: 0.86, cols: 2, leaf: "#74b87c", fruit: 21, color: "#6f90ee", unripe: "#e0a0b8", season: [2.3, 4.4, 5.5, 8, 14],
+    at: () => [] }, // twelve clusters of eight, drawn and picked in draw/fruiting.js
   strawberry: { one: "strawberry", many: "strawberries", shape: 10, tall: 0.32, wide: 0.42, gap: 0.5, cols: 4, leaf: "#8ad666", fruit: 5, colors: ["#ff6f78", "#ff6f78", "#ff6f78", "#ffd6cc"], season: [2, 4, 4.6, 6.2, 14],
     at: (s) => ring(4, (i) => around(-1.57 + (i - 1.5) * 0.75 + s, 0.27, 0.09 + 0.035 * (i % 2), 0.042)) },
   pea: { one: "pea pod", many: "pea pods", shape: 11, tall: 1.55, wide: 0.42, gap: 0.5, cols: 2, leaf: "#9fe0a0", fruit: 6, colors: ["#c3e38f", "#a884d0"], season: [2.5, 4.5, 4.7, 6.3, 6.8],

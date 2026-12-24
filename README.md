@@ -32,6 +32,7 @@ CSS, images, fonts, résumé, custom domain and redirect page are copied unchang
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
+Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
 
 When changing a script or stylesheet, bump its `?v=` in `index.html`. Changes to any
 background module use the version on `background.js`.

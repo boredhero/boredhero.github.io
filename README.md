@@ -39,6 +39,10 @@ background module use the version on `background.js`.
 
 ## ASCII background
 
+The inline ASCII meadow appears while the first scene loads. If it takes more than
+half a second, CSS animates the fireflies unless the visitor prefers reduced motion.
+The first WebGL frame fades in over the meadow as soon as it's ready.
+
 On touchscreens, tapping into the garden requests fullscreen where supported.
 If the browser declines, play continues in the tab. **Show windows** restores
 the portfolio and exits fullscreen if the garden requested it.

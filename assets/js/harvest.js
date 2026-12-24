@@ -15,19 +15,26 @@ function fold(folded) {
   board.classList.toggle("folded", folded);
   toggle.setAttribute("aria-expanded", !folded);
 }
-try { fold(sessionStorage.getItem("harvest-folded") === "1"); } catch { /* see above */ }
+// Phones start folded on each visit to the garden, independent of the desktop preference.
+let mobile = false, desktopFolded = false;
+try { desktopFolded = sessionStorage.getItem("harvest-folded") === "1"; } catch { /* see above */ }
 toggle.addEventListener("click", () => {
   const folded = !board.classList.contains("folded");
   fold(folded);
+  if (mobile) return;
+  desktopFolded = folded;
   try { sessionStorage.setItem("harvest-folded", folded ? "1" : "0"); } catch { /* see above */ }
 });
 
 export const picked = () => Object.values(counts).reduce((a, b) => a + b, 0);
 
-export function showBoard(visible) {
-  board.hidden = !visible || picked() === 0;
+export function showBoard(visible, compact) {
+  const count = picked();
+  if (board.hidden || mobile !== compact) fold(compact || desktopFolded);
+  mobile = compact;
+  board.hidden = !visible || count === 0;
   if (board.hidden) return;
-  total.textContent = picked();
+  total.textContent = mobile ? `${count} picked` : count;
   toggle.disabled = !document.documentElement.classList.contains("bare"); // only the total shows while reading
   list.replaceChildren(...Object.entries(counts).filter(([id]) => CROPS[id]).sort((a, b) => b[1] - a[1]).map(([id, n]) => {
     const row = document.createElement("li");

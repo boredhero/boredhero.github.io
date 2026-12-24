@@ -17,7 +17,7 @@ const qualitySelect = document.querySelector("#scene-quality");
 const monthSelect = document.querySelector("#scene-month");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
-const countLabel = document.querySelector("#scene-count");
+const speedLabel = document.querySelector("#scene-speed");
 const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock; ?debug shows the measured frame rate.
@@ -95,7 +95,7 @@ function showSpeed(now) {
   if (now - speed.since < 1000) return;
   const fps = Math.round((speed.frames * 1000) / (now - speed.since));
   nameLabel.textContent = `${fps} fps ${level().name}`;
-  if (compact.matches) { countLabel.hidden = false; countLabel.textContent = nameLabel.textContent; }
+  if (compact.matches) speedLabel.textContent = nameLabel.textContent;
   speed.since = now;
   speed.frames = 0;
 }
@@ -151,9 +151,9 @@ function label() {
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
-  showBoard(play && !small);
-  countLabel.textContent = `${picked()} picked`;
-  countLabel.hidden = !(play && compact.matches && picked() && root.classList.contains("bare"));
+  speedLabel.hidden = !compact.matches || !params.has("debug");
+  const mobileHarvest = compact.matches && root.classList.contains("bare") && !params.has("debug");
+  showBoard(play && (!small || mobileHarvest), compact.matches);
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
 }
@@ -162,6 +162,7 @@ function fail(error) {
   console.warn("ASCII background unavailable:", error);
   cancelAnimationFrame(request);
   renderer = undefined;
+  if (root.classList.contains("bare")) setBare(false);
   canvas.hidden = true;
   controls.hidden = true;
   root.classList.add("no-ascii");
@@ -306,7 +307,7 @@ function pressScene(event) {
   if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
   if (result?.picked) add(result, event.clientX, event.clientY);
   // The way into the game: press anywhere in the garden while reading, and the page falls away.
-  // Only the button, Escape or a menu link brings it back, so no stray click ends the game.
+  // A stray click in the garden shouldn't bring the page back.
   if (play.startRoam && !root.classList.contains("bare")) setBare(true);
   else if (result?.picked) label();
   if (result && !playing) paint();
@@ -343,7 +344,7 @@ compact.addEventListener("change", () => { arrange(); label(); });
 let closing = false;
 addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
 
-addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // the menu leads back to the page
+addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
 addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });

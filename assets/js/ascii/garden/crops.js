@@ -41,10 +41,12 @@ export const CROPS = {
     at: () => [[0, 0.03, 0, 0.05]] },
   zucchini: { bySize: true, one: "zucchini", many: "zucchini", shape: 40, tall: 0.7, wide: 0.95, gap: 0.8, cols: 2, leaf: "#80c96c", fruit: 7, colors: ["#6fb548", "#f4cc50"], season: [4.4, 5.6, 5.8, 8.9, 9.5],
     at: (s) => ring(3, (i) => around(s * 37 + i * 2.1 + 0.5 * Math.sin(s * 90 + i * 2), 0.25, [0.15, 0.09, 0.19][i], 0.075)) },
-  raspberry: { one: "black raspberry", many: "black raspberries", shape: 9, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#93cf7c", fruit: 4, color: "#9468bc", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
-    at: berries(0.039) },
-  redraspberry: { one: "red raspberry", many: "red raspberries", shape: 9, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#8ccc70", fruit: 4, color: "#f2486c", season: [2.5, 4.5, 5.4, 9.2, 14],
-    at: berries(0.039) },
+  // Black Jewel, as grown in western Pennsylvania: 24 tight clusters of five, drawn and picked in draw/fruiting.js
+  raspberry: { small: 120, ready: 0.45, one: "black raspberry", many: "black raspberries", shape: 22, tall: 1.55, wide: 0.95, gap: 0.85, cols: 2, leaf: "#93cc66", fruit: 4, color: "#9468bc", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
+    at: () => [] },
+  // A thicket of bristly canes with 28 loose sprays of four hanging berries, drawn and picked in draw/fruiting.js
+  redraspberry: { small: 112, ready: 0.5, one: "red raspberry", many: "red raspberries", shape: 23, tall: 1.55, wide: 0.75, gap: 0.85, cols: 3, leaf: "#86c65c", fruit: 4, color: "#f2486c", season: [2.5, 4.5, 5.4, 9.2, 14],
+    at: () => [] },
   goldraspberry: { one: "golden raspberry", many: "golden raspberries", shape: 9, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#a0d078", fruit: 4, color: "#ffc850", season: [2.5, 4.5, 5.4, 9.2, 14],
     at: berries(0.039) },
   blackberry: { one: "blackberry", many: "blackberries", shape: 20, tall: 1.6, wide: 0.95, gap: 0.58, cols: 3, leaf: "#7cbc64", fruit: 20, color: "#6e52a6", unripe: "#e8606c", season: [2.5, 4.5, 6.2, 8.9, 14],

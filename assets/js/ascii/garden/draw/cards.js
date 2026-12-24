@@ -12,9 +12,9 @@ import peppers from "./peppers.js";
 import percy from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
-const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 9: 1, 10: 1, 20: 1, 21: 1, 62: 5 };
+const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 9: 1, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 62: 5 };
 export const FAMILIES = 10, PERCY = 9;
-export const SLOTS = 10, PICKS = 96; // the most fruit hung by crops.js on one plant, and the most it can bear in all
+export const SLOTS = 10, PICKS = 120; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const PICK_AT = 5 + SLOTS; // where the picks start in a plant's row, after its fruit places. See fill() in ../play.js
 export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
 

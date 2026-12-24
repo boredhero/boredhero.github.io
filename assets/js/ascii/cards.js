@@ -105,7 +105,14 @@ export class Cards {
     this.out = { cols, rows, textures, fb };
   }
 
-  program(family) { return (this.programs[family] ||= this.renderer.program(...cardShaders(this.scene, family))); }
+  useFamily(family) {
+    const { gl } = this.renderer;
+    const program = this.programs[family] ||= this.renderer.program(...cardShaders(this.scene, family));
+    gl.useProgram(program.p);
+    // begin() binds the plant table here. Unit 0 can hold our own depth attachment.
+    gl.uniform1i(program.at.uCards, 3);
+    return program;
+  }
   // Draws one of each family, unseen: drivers finish compiling a program on its first use
   warm(families) {
     const { gl } = this.renderer;
@@ -114,7 +121,7 @@ export class Cards {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, new Float32Array([0]));
     gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
     for (const family of families) {
-      gl.useProgram(this.program(family).p);
+      this.useFamily(family);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 1);
     }
     this.end();
@@ -153,9 +160,7 @@ export class Cards {
     first = 0;
     batches.forEach((batch, number) => {
       if (!batch.length) return;
-      const program = this.program(number), { at } = program;
-      gl.useProgram(program.p);
-      gl.uniform1i(at.uCards, 3);
+      const program = this.useFamily(number), { at } = program;
       gl.uniform2f(at.uCell, ...renderer.cell);
       gl.uniform2f(at.uCenter, ...renderer.center);
       gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);

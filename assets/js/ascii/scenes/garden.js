@@ -176,10 +176,11 @@ bool bats(float az, float el, inout vec4 c) {
   }
   return false;
 }
+#define drift_ (uTime * 0.95) // everything past the fence moves a touch slower than the garden
 uniform float uDream; // how far the trees are gone: 1 gentle, 2 swept away, 3 lost
 // A slowly turning surface, all round the horizon. The trees' strokes follow its contours, so they whirl
 float current(vec2 way, float az, float el) {
-  float t = uTime * (0.03 + 0.03 * uDream);
+  float t = drift_ * (0.03 + 0.03 * uDream);
   float s = noise(way * 5.0 + vec2(t, el * 11.0 - t * 0.7)) + 0.5 * noise(way * 11.0 + vec2(el * 21.0 + t, -t * 1.3));
   return s + 0.16 * sin(az * 5.0 - t * 5.0 + el * 26.0) + 0.1 * sin(az * 13.0 + t * 7.0 - el * 40.0);
 }
@@ -187,7 +188,7 @@ vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
   // A slow breeze runs along the treeline. Tops lean, the ground stays put. Whole numbers of waves, so there is no seam
-  float breeze = 0.65 * sin(az * 7.0 - uTime * 0.55) + 0.35 * sin(az * 19.0 - uTime * 0.9 + 1.7);
+  float breeze = 0.65 * sin(az * 7.0 - drift_ * 0.55) + 0.35 * sin(az * 19.0 - drift_ * 0.9 + 1.7);
   float lean = breeze * (0.012 + 0.012 * uDream) * smoothstep(-0.02, 0.17, el);
   vec2 sky = way;
   float skyAz = az;
@@ -198,8 +199,8 @@ vec4 beyond(vec3 rd) {
   float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
   // Cypresses stand up out of it like dark green flames
   float plot = skyAz / 6.28318 * 13.0 + 0.5, stand = floor(plot), which = hash(vec2(stand, 5.0)), tallest = 0.17 + 0.17 * which;
-  float rise = clamp(el / tallest, 0.0, 1.0), lick = sin(el * 30.0 - uTime * 0.6 + which * 30.0) + 0.6 * sin(el * 71.0 - uTime * 1.1 + which * 11.0);
-  float middle = (fract(plot) - 0.5 - 0.3 * (which - 0.5)) * 6.28318 / 13.0 - (0.012 * sin(el * 13.0 - uTime * 0.45 + which * 9.0) + 0.022 * breeze * (0.5 + 0.3 * uDream)) * rise;
+  float rise = clamp(el / tallest, 0.0, 1.0), lick = sin(el * 30.0 - drift_ * 0.6 + which * 30.0) + 0.6 * sin(el * 71.0 - drift_ * 1.1 + which * 11.0);
+  float middle = (fract(plot) - 0.5 - 0.3 * (which - 0.5)) * 6.28318 / 13.0 - (0.012 * sin(el * 13.0 - drift_ * 0.45 + which * 9.0) + 0.022 * breeze * (0.5 + 0.3 * uDream)) * rise;
   float girth = 0.055 * (0.7 + 0.6 * which) * pow(1.0 - rise, 0.72) * (0.45 + 0.55 * smoothstep(0.0, 0.3, rise)) * (1.0 + (middle < 0.0 ? 0.16 : -0.16) * lick); // its edges flicker like a flame's
   bool cypress = which > 0.35 && abs(stand) > 0.5 && el < tallest && abs(middle) < girth;
   if (el < trees || cypress) {
@@ -207,7 +208,7 @@ vec4 beyond(vec3 rd) {
     // The way the current runs here, across the slope of its surface
     float e = 0.012, here = current(sky, skyAz, el);
     vec2 run = vec2(current(sky, skyAz, el + e) - here, here - current(vec2(sin(skyAz + e), cos(skyAz + e)), skyAz + e, el));
-    float band = 0.5 + 0.5 * sin(here * 34.0 - uTime * (0.5 + 0.35 * uDream)); // ribbons of light carried along it
+    float band = 0.5 + 0.5 * sin(here * 34.0 - drift_ * (0.5 + 0.35 * uDream)); // ribbons of light carried along it
     // Each season has its own paints: one in the hollows, one in the body, one where the light runs. Trees differ
     float tree = smoothstep(0.38, 0.66, noise(way * 11.0 + 2.0)), other = smoothstep(0.4, 0.7, noise(way * 17.0 + 31.0));
     vec3 deep = seasonal(mix(vec3(0.24, 0.5, 0.26), vec3(0.72, 0.34, 0.52), tree), mix(vec3(0.06, 0.32, 0.24), vec3(0.14, 0.4, 0.16), tree), mix(vec3(0.6, 0.1, 0.14), vec3(0.62, 0.3, 0.08), tree), vec3(0.3, 0.32, 0.62));
@@ -217,14 +218,14 @@ vec4 beyond(vec3 rd) {
     paint(mix(foliage, foliage * vec3(0.7, 0.85, 1.25), 0.5 * uSky.w), 0.95);
     if (cypress) {
       run = mix(normalize(run + 1e-4), vec2(-middle * 11.0 + 0.35 * lick, 1.4), 0.75); // upwards, licking
-      band = 0.5 + 0.5 * sin(middle * 150.0 + el * 22.0 - uTime * 1.1 + which * 9.0);
+      band = 0.5 + 0.5 * sin(middle * 150.0 + el * 22.0 - drift_ * 1.1 + which * 9.0);
       paint(mix(mix(vec3(0.08, 0.3, 0.28), vec3(0.5, 0.72, 0.36), band * band), vec3(0.9, 0.95, 1.0), 0.8 * uSeason.w * smoothstep(0.45, 0.75, noise(vec2(middle * 60.0, el * 34.0)))), 0.95); // evergreen, with snow on it
     }
     float dreamt = 0.35 + 0.22 * uDream;
     return vec4((0.12 + 0.2 * clump * clump + 0.16 * crown + 0.3 * dreamt * band * band) * (1.0 + 1.1 * uSky.y + 0.35 * uSky.z + 0.35 * uSky.x), FLOW, 0.0, atan(run.y, run.x + 1e-6) / 6.28318 + 1.0);
   }
   way = sky; az = skyAz; // clouds and stars do not sway
-  float drift = noise(way * 3.0 + vec2(uTime * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -uTime * 0.015)) * 0.4;
+  float drift = noise(way * 3.0 + vec2(drift_ * 0.012, el * 14.0)) * 0.6 + noise(way * 8.0 + vec2(el * 30.0, -drift_ * 0.015)) * 0.4;
   float puff = smoothstep(0.5, 0.85, drift), high = smoothstep(0.1, 0.6, el);
   vec4 c = vec4(0);
   float day = 1.0 - uSky.w;
@@ -238,12 +239,12 @@ vec4 beyond(vec3 rd) {
   float s = hash(g + 3.0);
   if (s > 0.8 && bright < 0.25 && all(lessThan(abs(fract(at) - vec2(hash(g + 7.0), hash(g + 9.0)) * 0.7 - 0.15), one * 0.5))) {
     paint(mix(vec3(0.8, 0.84, 1.0), vec3(1.0, 0.88, 0.76), hash(g + 5.0)), 0.8);
-    return vec4((0.45 + 0.25 * sin(uTime * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
+    return vec4((0.45 + 0.25 * sin(drift_ * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
   }
   if (uSky.w > 0.35 && uDream > 0.5) { // rolling currents, and great stars that turn in them
-    float e = 0.014, low = el * 0.55, here = current(way, az, low) + 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0);
-    vec2 run = vec2(current(way, az, low + e) - here + 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0), here - 0.25 * sin(az * 4.0 + uTime * 0.05 + el * 7.0) - current(vec2(sin(az + e), cos(az + e)), az + e, low));
-    float band = 0.5 + 0.5 * sin(here * 26.0 - uTime * 0.7), shine = 0.0;
+    float e = 0.014, low = el * 0.55, here = current(way, az, low) + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0);
+    vec2 run = vec2(current(way, az, low + e) - here + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0), here - 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0) - current(vec2(sin(az + e), cos(az + e)), az + e, low));
+    float band = 0.5 + 0.5 * sin(here * 26.0 - drift_ * 0.7), shine = 0.0;
     vec3 tone = mix(vec3(0.12, 0.2, 0.66), vec3(0.4, 0.72, 1.0), band * band);
     tone = mix(tone, vec3(0.86, 0.86, 0.62), 0.55 * smoothstep(0.86, 1.0, band) * smoothstep(0.4, 0.7, noise(way * 4.0 + el * 5.0)));
     float slot = az / 6.28318 * 15.0 + 0.5;
@@ -255,8 +256,8 @@ vec4 beyond(vec3 rd) {
       vec2 d = vec2((slot - floor(slot) - float(j) - 0.5 - 0.6 * (hash(id + 71.0) - 0.5)) * 6.28318 / 15.0, el - 0.24 - 0.3 * float(row) - 0.16 * hash(id + 73.0));
       float len = length(d) / size;
       if (len > 1.7) continue;
-      float near_ = smoothstep(1.7, 0.5, len), ring_ = 0.5 + 0.5 * cos(len * 17.0 - uTime * (0.7 + 0.5 * s));
-      if (len < 0.2 + 0.02 * sin(uTime * 1.1 + s * 40.0)) { paint(mix(vec3(1.0, 0.98, 0.84), vec3(1.0, 0.84, 0.4), len * 4.0), 1.0); return vec4(1.0, LIGHT, 0.8, 0.0); }
+      float near_ = smoothstep(1.7, 0.5, len), ring_ = 0.5 + 0.5 * cos(len * 17.0 - drift_ * (0.7 + 0.5 * s));
+      if (len < 0.2 + 0.02 * sin(drift_ * 1.1 + s * 40.0)) { paint(mix(vec3(1.0, 0.98, 0.84), vec3(1.0, 0.84, 0.4), len * 4.0), 1.0); return vec4(1.0, LIGHT, 0.8, 0.0); }
       run = mix(normalize(run + 1e-5), normalize(vec2(-d.y, d.x) + 0.12 * d), near_); // round and round
       tone = mix(tone, mix(vec3(0.5, 0.74, 0.86), vec3(1.0, 0.86, 0.42), smoothstep(1.2, 0.3, len)) * (0.6 + 0.5 * ring_), near_);
       shine = max(shine, near_ * (0.45 + 0.55 * ring_));
@@ -481,6 +482,8 @@ vec4 scene(vec2 p) {
   }
 
   // Picket fence all the way round
+  bool fence = false;
+  float wood = 0.0;
   for (int i = 0; i < 4; i++) {
     bool ends = i < 2;
     float wall = i == 0 ? FENCE_FROM : i == 1 ? FENCE_TO : i == 2 ? -FENCE_HALF : FENCE_HALF;
@@ -493,15 +496,15 @@ vec4 scene(vec2 p) {
     bool blurred = pad > 0.07;
     bool rail = abs(q.y - 0.3) < max(0.035, pad * 0.6) || abs(q.y - 0.75) < max(0.035, pad * 0.6);
     if (!(slat < 0.065 && q.y < tip) && !rail && !blurred) continue;
-    if (blurred && hash(floor(vec2(run * 3.0, q.y * 9.0))) < 0.35) continue;
-    best = t; own = false;
-    c = vec4((rail && slat > 0.065 ? 0.34 : 0.62) + 0.12 * hash(vec2(floor(run / 0.24), 3.0)), WOOD, 0.0, 0.0);
+    best = t; own = false; fence = true;
+    c = vec4((blurred ? 0.5 : rail && slat > 0.065 ? 0.34 : 0.62) + 0.12 * hash(vec2(floor(run / 0.24), 3.0)), WOOD, 0.0, 0.0);
+    wood = c.x;
     paint(mix(vec3(0.88, 0.78, 0.84), vec3(0.94, 0.94, 1.0), uSeason.w * step(tip - 0.09, q.y)), 0.85);
   }
 
   // Plants and Percy, already drawn and sorted by the card pass
   float card = cardAt(rd, f);
-  if (card < best) { best = card; c = cardInk(); paint(cardColor(), 0.95); own = false; carded = true; }
+  if (card < best) { best = card; c = cardInk(); paint(cardColor(), 0.95); own = false; carded = true; fence = false; }
 
   bool ground = false;
   vec2 leaving = (mix(vec2(-FENCE_HALF, FENCE_FROM), vec2(FENCE_HALF, FENCE_TO), step(0.0, rd.xz)) - eye.xz) / rd.xz;
@@ -557,6 +560,10 @@ vec4 scene(vec2 p) {
     vec2 off = p - uPointer;
     vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
     relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, c);
+    if (fence) { // pale wood catches the moon, so the garden keeps its edge
+      c.x = max(c.x, wood * 0.95 * uSky.w);
+      paint(mix(dye.rgb, vec3(0.74, 0.76, 1.0), 0.75 * uSky.w), 0.85);
+    }
   }
   if (c.y > 0.5 && c.y != EYE) sunbeams(rd, best, c);
   float shine = min(haze + lamp * 0.35, 0.4);

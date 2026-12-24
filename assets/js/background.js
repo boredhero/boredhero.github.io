@@ -1,5 +1,5 @@
 import { Renderer } from "./ascii/renderer.js";
-import { GLYPHS, MARKS } from "./ascii/shaders.js";
+import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
 import { AutoQuality, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
@@ -24,7 +24,7 @@ const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const params = new URLSearchParams(location.search);
 
 const state = {
-  time: 40, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
+  time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
 };
 const auto = new AutoQuality();
 let renderer;

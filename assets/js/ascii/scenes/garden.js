@@ -1,5 +1,6 @@
 // A kitchen garden at night. Scrolling walks the path between the beds and through
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
+import { WIND } from "../shaders.js";
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import MEADOW from "../garden/draw/meadow.js";
@@ -176,11 +177,13 @@ bool bats(float az, float el, inout vec4 c) {
   }
   return false;
 }
-#define drift_ (uTime * 0.95) // everything past the fence moves a touch slower than the garden
+${WIND}
+#define drift_ (uTime * 0.95) // sky and fireflies
+#define wind_ (windTime() * 0.95) // trees and meadow
 uniform float uDream; // how far the trees are gone: 1 gentle, 2 swept away, 3 lost
 // A slowly turning surface, all round the horizon. The trees' strokes follow its contours, so they whirl
-float current(vec2 way, float az, float el) {
-  float t = drift_ * (0.03 + 0.03 * uDream);
+float current(vec2 way, float az, float el, float time) {
+  float t = time * (0.03 + 0.03 * uDream);
   float s = noise(way * 5.0 + vec2(t, el * 11.0 - t * 0.7)) + 0.5 * noise(way * 11.0 + vec2(el * 21.0 + t, -t * 1.3));
   return s + 0.16 * sin(az * 5.0 - t * 5.0 + el * 26.0) + 0.1 * sin(az * 13.0 + t * 7.0 - el * 40.0);
 }
@@ -188,7 +191,7 @@ vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
   // A slow breeze runs along the treeline. Tops lean, the ground stays put. Whole numbers of waves, so there is no seam
-  float breeze = 0.65 * sin(az * 7.0 - drift_ * 0.55) + 0.35 * sin(az * 19.0 - drift_ * 0.9 + 1.7);
+  float breeze = 0.65 * sin(az * 7.0 - wind_ * 0.55) + 0.35 * sin(az * 19.0 - wind_ * 0.9 + 1.7);
   float lean = breeze * (0.012 + 0.012 * uDream) * smoothstep(-0.02, 0.17, el);
   vec2 sky = way;
   float skyAz = az;
@@ -199,16 +202,16 @@ vec4 beyond(vec3 rd) {
   float trees = 0.05 + 0.075 * noise(way * 5.0 + 9.0) + 0.045 * tufts + 0.012 * noise(way * 70.0);
   // Cypresses stand up out of it like dark green flames
   float plot = skyAz / 6.28318 * 13.0 + 0.5, stand = floor(plot), which = hash(vec2(stand, 5.0)), tallest = 0.17 + 0.17 * which;
-  float rise = clamp(el / tallest, 0.0, 1.0), lick = sin(el * 30.0 - drift_ * 0.6 + which * 30.0) + 0.6 * sin(el * 71.0 - drift_ * 1.1 + which * 11.0);
-  float middle = (fract(plot) - 0.5 - 0.3 * (which - 0.5)) * 6.28318 / 13.0 - (0.012 * sin(el * 13.0 - drift_ * 0.45 + which * 9.0) + 0.022 * breeze * (0.5 + 0.3 * uDream)) * rise;
+  float rise = clamp(el / tallest, 0.0, 1.0), lick = sin(el * 30.0 - wind_ * 0.6 + which * 30.0) + 0.6 * sin(el * 71.0 - wind_ * 1.1 + which * 11.0);
+  float middle = (fract(plot) - 0.5 - 0.3 * (which - 0.5)) * 6.28318 / 13.0 - (0.012 * sin(el * 13.0 - wind_ * 0.45 + which * 9.0) + 0.022 * breeze * (0.5 + 0.3 * uDream)) * rise;
   float girth = 0.055 * (0.7 + 0.6 * which) * pow(1.0 - rise, 0.72) * (0.45 + 0.55 * smoothstep(0.0, 0.3, rise)) * (1.0 + (middle < 0.0 ? 0.16 : -0.16) * lick); // its edges flicker like a flame's
   bool cypress = which > 0.35 && abs(stand) > 0.5 && el < tallest && abs(middle) < girth;
   if (el < trees || cypress) {
     float clump = noise(vec2(az * 38.0, el * 60.0)), crown = smoothstep(trees - 0.1, trees, el);
     // The way the current runs here, across the slope of its surface
-    float e = 0.012, here = current(sky, skyAz, el);
-    vec2 run = vec2(current(sky, skyAz, el + e) - here, here - current(vec2(sin(skyAz + e), cos(skyAz + e)), skyAz + e, el));
-    float band = 0.5 + 0.5 * sin(here * 34.0 - drift_ * (0.5 + 0.35 * uDream)); // ribbons of light carried along it
+    float e = 0.012, here = current(sky, skyAz, el, wind_);
+    vec2 run = vec2(current(sky, skyAz, el + e, wind_) - here, here - current(vec2(sin(skyAz + e), cos(skyAz + e)), skyAz + e, el, wind_));
+    float band = 0.5 + 0.5 * sin(here * 34.0 - wind_ * (0.5 + 0.35 * uDream)); // ribbons of light carried along it
     // Each season has its own paints: one in the hollows, one in the body, one where the light runs. Trees differ
     float tree = smoothstep(0.38, 0.66, noise(way * 11.0 + 2.0)), other = smoothstep(0.4, 0.7, noise(way * 17.0 + 31.0));
     vec3 deep = seasonal(mix(vec3(0.24, 0.5, 0.26), vec3(0.72, 0.34, 0.52), tree), mix(vec3(0.06, 0.32, 0.24), vec3(0.14, 0.4, 0.16), tree), mix(vec3(0.6, 0.1, 0.14), vec3(0.62, 0.3, 0.08), tree), vec3(0.3, 0.32, 0.62));
@@ -218,7 +221,7 @@ vec4 beyond(vec3 rd) {
     paint(mix(foliage, foliage * vec3(0.7, 0.85, 1.25), 0.5 * uSky.w), 0.95);
     if (cypress) {
       run = mix(normalize(run + 1e-4), vec2(-middle * 11.0 + 0.35 * lick, 1.4), 0.75); // upwards, licking
-      band = 0.5 + 0.5 * sin(middle * 150.0 + el * 22.0 - drift_ * 1.1 + which * 9.0);
+      band = 0.5 + 0.5 * sin(middle * 150.0 + el * 22.0 - wind_ * 1.1 + which * 9.0);
       paint(mix(mix(vec3(0.08, 0.3, 0.28), vec3(0.5, 0.72, 0.36), band * band), vec3(0.9, 0.95, 1.0), 0.8 * uSeason.w * smoothstep(0.45, 0.75, noise(vec2(middle * 60.0, el * 34.0)))), 0.95); // evergreen, with snow on it
     }
     float dreamt = 0.35 + 0.22 * uDream;
@@ -242,8 +245,8 @@ vec4 beyond(vec3 rd) {
     return vec4((0.45 + 0.25 * sin(drift_ * 0.5 + s * 900.0)) * (uSky.w + 0.25), SPARK, 0.0, 0.0);
   }
   if (uSky.w > 0.35 && uDream > 0.5) { // rolling currents, and great stars that turn in them
-    float e = 0.014, low = el * 0.55, here = current(way, az, low) + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0);
-    vec2 run = vec2(current(way, az, low + e) - here + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0), here - 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0) - current(vec2(sin(az + e), cos(az + e)), az + e, low));
+    float e = 0.014, low = el * 0.55, here = current(way, az, low, drift_) + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0);
+    vec2 run = vec2(current(way, az, low + e, drift_) - here + 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0), here - 0.25 * sin(az * 4.0 + drift_ * 0.05 + el * 7.0) - current(vec2(sin(az + e), cos(az + e)), az + e, low, drift_));
     float band = 0.5 + 0.5 * sin(here * 26.0 - drift_ * 0.7), shine = 0.0;
     vec3 tone = mix(vec3(0.12, 0.2, 0.66), vec3(0.4, 0.72, 1.0), band * band);
     tone = mix(tone, vec3(0.86, 0.86, 0.62), 0.55 * smoothstep(0.86, 1.0, band) * smoothstep(0.4, 0.7, noise(way * 4.0 + el * 5.0)));

@@ -40,7 +40,9 @@ background module use the version on `background.js`.
 ## ASCII background
 
 On high-density phones, Ultra uses a finer character grid at the same 2× resolution cap
-as Full. Auto tries Ultra only after Full runs smoothly and drops back if frames slow down.
+as Full. Auto starts each scene at Ultra where available and Full elsewhere. It steps
+down one level after two consecutive one-second samples below 30 fps. Select Auto
+again to retry the highest quality.
 
 `assets/js/background.js` runs the page; `assets/js/ascii/` holds the renderer and one file per
 scene. Each scene is shaded once per character, then drawn as text. `cards.js` places standing

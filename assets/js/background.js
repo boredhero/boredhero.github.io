@@ -211,12 +211,12 @@ async function bringOn(scene) {
     await renderer.ready(scene);
     if (scene !== scenes[current] || renderer.scene === scene) return; // switched again meanwhile
     renderer.show(scene, !playing);
-    auto.reset();
+    auto.restart();
     if (!playing) paint();
   } catch (error) { fail(error); }
 }
 pauseButton.addEventListener("click", () => setPlaying(!playing));
-qualitySelect.addEventListener("change", () => { auto.reset(); if (!playing) paint(); });
+qualitySelect.addEventListener("change", () => { auto.restart(); if (!playing) paint(); });
 monthSelect.addEventListener("change", async () => {
   const scene = scenes[current];
   if (!renderer || !scene.play?.setMonth) return;

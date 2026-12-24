@@ -135,8 +135,29 @@ function setPlaying(value) {
   run();
 }
 
+// Fullscreen the whole page so the walking pad and controls stay with the canvas.
+let gardenFullscreen = false;
+async function enterGardenFullscreen() {
+  if (!document.fullscreenEnabled || document.fullscreenElement) return;
+  try {
+    await root.requestFullscreen({ navigationUI: "hide" });
+  } catch { return; } // The garden also works in a normal tab.
+  gardenFullscreen = document.fullscreenElement === root;
+  if (!state.roam) exitGardenFullscreen(); // Show windows may have won the race.
+}
+
+async function exitGardenFullscreen() {
+  if (!gardenFullscreen || document.fullscreenElement !== root) return;
+  gardenFullscreen = false;
+  try { await document.exitFullscreen(); } catch { /* the browser may have already exited */ }
+}
+
+document.addEventListener("fullscreenchange", () => {
+  if (document.fullscreenElement !== root) gardenFullscreen = false;
+});
+
 // Hides the page's windows so the whole scene can be played with.
-function setBare(value) {
+function setBare(value, event) {
   if (sheet.matches(":popover-open")) sheet.hidePopover();
   root.classList.toggle("bare", value);
   clearButton.setAttribute("aria-pressed", value);
@@ -145,9 +166,11 @@ function setBare(value) {
   if (value && play?.startRoam && renderer) {
     state.roam = play.startRoam({ ...state, turn: 0 });
     state.roam.yaw += state.turn;
+    if (event?.pointerType === "touch" || matchMedia("(pointer: coarse)").matches) enterGardenFullscreen();
   } else {
     state.roam = undefined;
     state.pitch = 0;
+    exitGardenFullscreen();
   }
   state.turn = 0;
   roamInput.enable(Boolean(state.roam));
@@ -197,9 +220,9 @@ async function begin() {
   renderer.show(scenes[current], true);
 }
 
-switchButton.addEventListener("click", () => {
+switchButton.addEventListener("click", (event) => {
   current = (current + 1) % scenes.length;
-  if (root.classList.contains("bare")) setBare(true); else label(); // each scene has its own way of being played with
+  if (root.classList.contains("bare")) setBare(true, event); else label(); // each scene has its own way of being played with
   bringOn(scenes[current]);
 });
 // The old scene plays on until the new one is ready
@@ -321,7 +344,7 @@ function pressScene(event) {
   if (result?.picked) add(result, event.clientX, event.clientY);
   // The way into the game: press anywhere in the garden while reading, and the page falls away.
   // A stray click in the garden shouldn't bring the page back.
-  if (play.startRoam && !root.classList.contains("bare")) setBare(true);
+  if (play.startRoam && !root.classList.contains("bare")) setBare(true, event);
   else if (result?.picked) label();
   if (result && !playing) paint();
 }
@@ -358,7 +381,7 @@ let closing = false;
 addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
 
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
-clearButton.addEventListener("click", () => setBare(!root.classList.contains("bare")));
+clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
 addEventListener("resize", () => { if (renderer && !params.has("debug")) label(); });
 

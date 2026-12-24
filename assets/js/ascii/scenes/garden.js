@@ -79,6 +79,29 @@ float mortar(vec2 k, vec2 span, float width) {
   return mix(seam, 1.0, ends);
 }
 
+vec2 stagger(vec2 k) {
+  k.x += 0.5 * mod(floor(k.y), 2.0);
+  return k;
+}
+
+// As rows get too small for the character grid, emphasise every second
+// joint, then every fourth. Keep each pattern anchored to the paving so
+// the lines stay put while walking. The brick colours use the original rows.
+float pathMortar(vec2 k, vec2 span) {
+  float joint = mortar(stagger(k), span, 0.24);
+  if (span.y > 0.32) {
+    vec2 pair = vec2(1.0, 0.5);
+    float paired = mortar(stagger(k * pair), span * pair, 0.24);
+    joint = mix(joint, paired, 0.82 * smoothstep(0.32, 0.75, span.y));
+  }
+  if (span.y > 0.72) {
+    vec2 four = vec2(1.0, 0.25);
+    float grouped = mortar(stagger(k * four), span * four, 0.22);
+    joint = mix(joint, grouped, 0.85 * smoothstep(0.72, 1.55, span.y));
+  }
+  return joint;
+}
+
 // Frame and panes. haze gathers a faint shine from every pane the ray crosses.
 void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float haze) {
   for (int i = 0; i < 6; i++) {
@@ -573,15 +596,14 @@ vec4 scene(vec2 p) {
       float snow = indoors(q) ? 0.0 : uSeason.w, edge = 0.98 + 0.05 * sin(q.z * 2.3);
       if (abs(q.x) < edge || indoors(q)) { // brick path
         vec2 k = q.xz * vec2(3.6, 7.0);
-        k.x += 0.5 * mod(floor(k.y), 2.0);
         float pad = cell * t * 7.0 / max(-rd.y, 0.1);
         vec2 span = cellSpan(rd, t, vec3(0, 1, 0)).xz * vec2(3.6, 7.0);
-        // Fade out the joints around the old 0.8 distance cutoff.
-        float joint = mortar(k, span, 0.24) * (1.0 - smoothstep(0.53, 1.07, pad));
+        float joint = pad < 2.8 ? pathMortar(k, span) * (1.0 - smoothstep(1.18, 2.8, pad)) : 0.0;
+        vec2 brickId = floor(stagger(k));
         float dust = snow * smoothstep(0.5, 0.95, abs(q.x) + 0.45 * noise(q.xz * 2.2) - 0.1); // swept, but it gathers at the sides
-        vec3 brick = mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(floor(k) + 4.0));
+        vec3 brick = mix(vec3(0.85, 0.52, 0.47), vec3(0.72, 0.5, 0.56), hash(brickId + 4.0));
         paint(mix(brick, vec3(0.93, 0.94, 1.0), mix(0.85 * dust, snow, joint)), 0.9);
-        float face = mix(0.32 + 0.3 * hash(floor(k)), 0.7, 0.6 * dust);
+        float face = mix(0.32 + 0.3 * hash(brickId), 0.7, 0.6 * dust);
         float grout = mix(0.08, 0.5 + 0.2 * noise(q.xz * 8.0), snow);
         c = vec4(mix(face, grout, joint), snow * joint > 0.5 ? SNOW : BRICK, 0.0, 0.0);
         if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);

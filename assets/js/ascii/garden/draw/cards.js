@@ -82,7 +82,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     float front = body.z > 0.7 ? smoothstep(-0.19, -0.06, -dot(slot.xz, way)) : 1.0; // fades as it goes round the back
     vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4)) : 0.0, ripe);
   }
-  q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : it.x == 53.0 ? -0.24 : -0.04, tall + 0.42, corner.y));
+  q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : it.x == 53.0 || it.x == 7.0 || it.x == 59.0 || it.x == 82.0 ? -0.24 : it.x == 81.0 ? -0.1 : -0.04, tall + 0.42, corner.y));
   if (lowCrop(int(it.x))) {
     // Tilt the whole plant together, keeping the harvest lift vertical.
     vec3 up = tiltedUp(foot, way, 0.45, 0.35);
@@ -98,13 +98,21 @@ float ripeness(int i) { // of one fruit, straight from when it was picked
   return texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
 }
 float turn; // the way the plant faces, for leaves
+// On its way out of the ground, just after a click
+bool pulled() { return uNow - texelFetch(uCards, ivec2(${PICK_AT}, vId), 0).x < 0.7; }
+// How far q is above the soil round a stem or root this wide: a crumbly line that curves round the front.
+float outOfSoil(vec2 q, float wide) {
+  if (pulled()) return 1.0;
+  float v = clamp(q.x / wide, -1.0, 1.0);
+  return q.y + 0.4 * wide * sqrt(1.0 - v * v) - 0.007 * (noise(vec2(q.x * 130.0, float(vId))) - 0.4);
+}
 // Potatoes and sweet potatoes stay under the soil until they are ready, then push up out of it: seeing one means it is ripe.
 // 0 buried, 1 showing. Pulled up, they show too.
-float surfaced() { float ripe = ripeness(0); return ripe < 0.0004 ? 1.0 : smoothstep(0.86, 0.97, ripe); }
+float surfaced() { return pulled() ? 1.0 : smoothstep(0.86, 0.97, ripeness(0)); }
 // Onions, garlic, beets and radishes sit in the soil with only their shoulders showing. How far k is above it, in units of the bulb.
 // level: where the soil comes to. It curves round the front, as you look down on it. Pulled up, the whole bulb shows.
 float aboveSoil(vec2 k, float level) {
-  if (ripeness(0) < 0.0004) return 9.0;
+  if (pulled()) return 9.0;
   return k.y - level + 0.55 * sqrt(max(1.0 - k.x * k.x, 0.0)) - 0.09 * (noise(vec2(k.x * 6.0, float(vId))) - 0.5);
 }
 ${kit}

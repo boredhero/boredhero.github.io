@@ -230,7 +230,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
     // Earthed up: a low mound of crumbly soil, with the tubers in its sides
     float side_ = q.x / 0.27, heap = 0.1 * (1.0 - side_ * side_) + 0.018 * (noise(vec2(q.x * 42.0, row)) - 0.4);
-    if (q.y < heap && abs(side_) < 1.0 && ripeness(0) > 0.0004) {
+    if (q.y < heap && abs(side_) < 1.0 && !pulled()) {
       float clod = noise(vec2(q.x * 60.0 + row, q.y * 90.0)), crumb = noise(vec2(q.x * 150.0, q.y * 190.0 + row));
       ink.front = 0.2; ink.c = vec4(0.24 + 0.26 * clod + 0.14 * crumb * detail(0.007, pad) + 0.22 * smoothstep(0.03, 0.0, heap - q.y), SOIL, 0.0, 0.0);
       ink.rgb = mix(vec3(0.62, 0.4, 0.36), vec3(0.78, 0.54, 0.46), clod);
@@ -266,7 +266,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     // The heart is small and loose until it is ripe, then stands up full and bright
     bool red = rgb.r > rgb.g;
     marketCrisp = true;
-    float heart = smoothstep(0.4, 0.97, ripeness(0));
+    float heart = pulled() ? 1.0 : smoothstep(0.4, 0.97, ripeness(0));
     vec3 pale = red ? vec3(0.96, 0.8, 0.8) : vec3(0.86, 0.97, 0.64), young = red ? vec3(0.86, 0.5, 0.56) : vec3(0.66, 1.0, 0.4);
     for (int i = 0; i < 18; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), way_ = 0.16 * sin(row * 3.0 + f * 2.0 + turn), k, len, wide, near, bend = 0.28;
@@ -284,23 +284,31 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       ink.c.x *= flop ? 0.94 : 0.62 + 0.42 * smoothstep(0.15, 0.7, s);
       ink.c.x += (0.13 * smoothstep(0.55, 0.8, blister) - 0.05 * smoothstep(0.45, 0.2, blister)) * detail(0.018, pad);
     }
-  } else if (kind == 59) { // leek: folded straps in one flat fan
-    float c = cos(fract(row * 0.71) * 3.14159 - turn), broad = (c < 0.0 ? -1.0 : 1.0) * (0.45 + 0.55 * abs(c));
-    if (q.y > 0.0 && q.y < h * 0.42 && abs(q.x) < max(0.024, pad * 0.7)) { ink.c = vec4(0.6 - 0.25 * smoothstep(0.3, 1.0, abs(q.x) / 0.024), STROKE, 0.0, 0.5); ink.rgb = mix(vec3(0.95, 0.97, 0.85), rgb, smoothstep(0.24, 0.5, q.y / h)); ink.front = -0.2; }
-    for (int i = 0; i < 9; i++) {
-      float f = float(i), k = f / 8.0, r = fract(f * 0.618 + row * 0.37), s_ = mod(f, 2.0) < 0.5 ? broad : -broad, near = 0.5 - 0.6 * k;
-      float e = s_ * (0.4 - 0.2 * k + 0.05 * r), s = q.x / e;
+  } else if (kind == 59) { // leek: a stout white shank that greens as it rises, and broad folded straps in one flat fan
+    float c = cos(fract(row * 0.71) * 3.14159 - turn), broad = (c < 0.0 ? -1.0 : 1.0) * (0.55 + 0.45 * abs(c));
+    for (int i = 0; i < 10; i++) {
+      float f = float(i), k = f / 9.0, r = fract(f * 0.618 + row * 0.37), s_ = mod(f, 2.0) < 0.5 ? broad : -broad, near = 0.5 - 0.6 * k;
+      float e = s_ * (0.42 - 0.25 * k + 0.05 * r), s = (q.x + s_ * 0.012) / e;
       if (s <= 0.0 || s >= 1.0 || near < ink.front) continue;
-      float from = h * (0.25 + 0.03 * f), rise = h * (0.72 + 0.62 * k), droop = h * (0.6 + 0.02 * k + 0.2 * r);
-      float slope = (rise - 2.0 * droop * s) / e, w = max(0.023 * (0.75 + 0.25 * smoothstep(0.0, 0.25, s)) * (1.0 - s * s * s) + 0.001, pad * 0.7) * min(sqrt(1.0 + slope * slope), 5.0);
+      float from = 0.115 + 0.016 * f, rise = h * (0.7 + 0.66 * k), droop = h * (0.62 - 0.1 * k + 0.24 * r);
+      float slope = (rise - 2.0 * droop * s) / e, w = max(0.031 * (0.8 + 0.2 * smoothstep(0.0, 0.25, s)) * (1.0 - s * s * s) + 0.001, pad * 0.7) * min(sqrt(1.0 + slope * slope), 5.0);
       float t = (q.y - from - rise * s + droop * s * s) / w;
       if (abs(t) > 1.0) continue;
       ink.front = near;
-      float fold = smoothstep(-0.15, 0.15, t), crease = marketBump(t, 0.0, 0.2) * detail(0.02, pad); // folded along a keel
-      ink.c = vec4(0.4 + 0.24 * mix(0.5, fold, detail(0.024, pad)) + 0.16 * crease + 0.08 * r - 0.12 * smoothstep(0.75, 1.0, abs(t)), 0.023 > pad * 1.5 ? VEIN : STROKE, 0.0, atan(slope, sign(e)) / 3.14159 + 2.0);
-      ink.rgb = mix(mix(rgb * (0.84 + 0.28 * r), vec3(0.86, 0.96, 0.9), 0.35 * crease), vec3(0.95, 0.87, 0.58), smoothstep(0.86, 1.0, s) * (1.0 - k) * 0.8);
-      ink.rgb = mix(ink.rgb, vec3(0.93, 0.97, 0.8), 0.6 * smoothstep(0.14, 0.0, s));
+      float keel = marketBump(t, 0.0, 0.1) * detail(0.02, pad), lines = cos(t * 24.0) * detail(0.006, pad), over = smoothstep(-0.1, 0.1, t); // folded along a keel, one half in the light
+      ink.c = vec4((0.5 + 0.2 * mix(0.5, over, detail(0.024, pad)) + 0.06 * lines + 0.1 * r + 0.12 * s) * (1.0 - 0.45 * smoothstep(0.84, 1.0, abs(t)) * detail(0.02, pad)) - 0.16 * keel, 0.031 > pad * 1.5 ? VEIN : STROKE, 0.0, atan(slope, sign(e)) / 3.14159 + 2.0);
+      ink.rgb = mix(rgb * mix(vec3(0.72, 0.84, 0.92), vec3(1.08, 1.06, 1.0), over) * (0.86 + 0.22 * r), vec3(0.95, 0.87, 0.58), smoothstep(0.88, 1.0, s) * (1.0 - k) * 0.8);
+      ink.rgb = mix(ink.rgb, vec3(0.74, 0.88, 0.42), 0.85 * smoothstep(0.24, 0.02, s)); // lime where it leaves the shank
     }
+    float y = q.y + 0.13, w = 0.026 + 0.008 * exp(-y * 34.0), v = q.x / w, over = outOfSoil(q, 0.026), join_ = 0.155 + 0.035 * abs(v);
+    if (y > 0.0 && q.y < join_ && abs(q.x) < max(w, pad * 0.6) && over > 0.0) {
+      // Sheaths wrap it in turn, meeting in a chevron up the front
+      float up = smoothstep(0.02, 0.15, q.y), chev = abs(fract((q.y - 0.03 * abs(v)) * 27.0 + 0.5 * step(0.0, v)) - 0.5) * 2.0, edge = smoothstep(0.86, 1.0, chev) * up * detail(0.01, pad), lines = smoothstep(0.3, 1.0, cos(v * 17.0)) * detail(0.004, pad);
+      ink.front = 0.7;
+      ink.c = vec4((0.86 - 0.1 * v) * (1.0 - 0.5 * smoothstep(0.55, 1.0, abs(v))) + 0.12 * marketBump(v, -0.35, 0.2) - 0.24 * edge - 0.05 * lines * up, SKIN, 0.0, 0.5);
+      ink.rgb = mix(vec3(0.97, 0.96, 0.9), mix(vec3(0.84, 0.92, 0.56), vec3(0.6, 0.8, 0.42), 0.5 * lines + 0.4 * smoothstep(0.1, 0.18, q.y)), up);
+      float dirt = smoothstep(0.012, 0.0, over); ink.rgb = mix(ink.rgb, vec3(0.42, 0.29, 0.26), 0.6 * dirt); ink.c.x *= 1.0 - 0.4 * dirt;
+    } else if (pulled() && y < 0.004 && y > -0.055 && abs(q.x) < 0.028 - 0.2 * y && abs(fract((q.x / (0.03 - 0.3 * y)) * 4.5 + 0.2 * sin(y * 120.0)) - 0.5) < 0.2) { ink.c = vec4(0.7, STROKE, 0.0, 0.5); ink.rgb = vec3(0.92, 0.86, 0.74); ink.front = 0.6; } // a beard of roots
   } else if (kind == 60) { // mini white pumpkin: a neat vine with small soft-lobed leaves
     vec3 vine = mix(rgb, vec3(0.86, 0.95, 0.66), 0.35);
     for (int i = 0; i < 3; i++) {
@@ -435,7 +443,7 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     inside = t < 0.0 || t > 1.0 ? 9.0 : abs(v);
     if (t > 0.85 && t < 1.35) inside = min(inside, abs(v0 - mid - 0.1 * sin(t * 14.0 + seed)) / max(0.1 * (1.4 - t), thin * 0.6)); // a stringy tail
     if (t > -0.16 && t < 0.12) inside = min(inside, abs(v0) / max(0.14, thin * 0.6)); // and a woody neck
-    bool pulled = ripeness(0) < 0.0004;
+    bool pulled = pulled();
     float over = pulled ? 9.0 : (tall - 0.004 - 0.22 * (1.0 - surfaced()) - 0.022 * (noise(vec2(k.x * 5.0, seed)) - 0.5)) / 0.08;
     if (over < 0.0) inside = 9.0;
     vec3 skin_ = marketTone.r > 0.8 && marketTone.b < 0.5 ? mix(rgb, vec3(0.86, 0.34, 0.36), 0.6) : rgb; // rosy skin on the orange ones
@@ -478,7 +486,7 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     float a = atan(e.y, e.x + 1e-4);
     inside = length(e) / (1.0 + 0.06 * sin(a * 2.0 + seed) + 0.04 * sin(a * 3.0 + seed * 2.0));
     // The mound covers its foot, unevenly
-    float over = ripeness(0) < 0.0004 ? 9.0 : k.y + 0.55 + 0.3 * sin(seed) * k.x - 0.5 * (noise(vec2(k.x * 2.6 + seed, 1.0)) - 0.4) - 0.16 * (noise(k * 7.0) - 0.5) - 1.9 * (1.0 - surfaced());
+    float over = pulled() ? 9.0 : k.y + 0.55 + 0.3 * sin(seed) * k.x - 0.5 * (noise(vec2(k.x * 2.6 + seed, 1.0)) - 0.4) - 0.16 * (noise(k * 7.0) - 0.5) - 1.9 * (1.0 - surfaced());
     if (over < 0.0) inside = 9.0;
     rgb = mix(rgb, vec3(0.95, 0.8, 0.5), marketTone.b < 0.53 && marketTone.g > 0.7 ? 0.5 : 0.0); // yellow ones are the colour of butter
     float gleam = smoothstep(0.5, 0.1, length((k - vec2(-0.3, 0.38)) / vec2(1.2, 0.8)));
@@ -520,13 +528,8 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     rgb = mix(rgb, vec3(0.92, 0.95, 1.0), 0.6 * ice); lum += 0.1 * ice;
   } else if (kind == 57) { // romaine
     return true; // its heart is leaves too, drawn with the rest of the plant
-  } else if (kind == 59) { // leek: a long white shank, leaves wrapping it alternately higher up
-    float t = clamp((k.y + 1.9) / 4.9, 0.0, 1.0), w = 0.5 + 0.1 * exp(-t * 14.0), v = k.x / w;
-    inside = k.y < -1.95 || k.y > 3.0 ? 9.0 : abs(v);
-    float wrap = fract(t * 5.0 - abs(v) * 0.35), join_ = smoothstep(0.42, 0.62, t); // sheath edges
-    lum = 0.82 - 0.2 * smoothstep(0.0, 1.0, v) + 0.05 * cos(v * 9.0) * detail(0.17, thin) - 0.25 * marketBump(wrap, 0.5, 0.07) * join_ * detail(0.3, thin);
-    rgb = mix(rgb, vec3(0.66, 0.86, 0.62), smoothstep(0.42, 1.0, t));
-    if (k.y < -1.5 && abs(k.x) > w && abs(k.x) < 0.95 && detail(0.13, thin) > 0.4 && abs(fract(k.x * 2.6 + k.y) - 0.5) < 0.17) { inside = 0.5; rgb = vec3(0.9, 0.84, 0.7); lum = 0.5; skin = STROKE; }
+  } else if (kind == 59) { // leek: drawn with the rest of its plant
+    return true;
   } else if (kind == 60) { // mini white pumpkin: squat, deep ribs, a curly stalk
     float seed = marketRow + 1.7 * float(marketSlot(k));
     vec2 e = k / vec2(1.16, 0.74);

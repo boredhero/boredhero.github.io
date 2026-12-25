@@ -19,6 +19,14 @@ WebGL2. The source runs directly in the browser. GitHub Pages serves a bundled c
     <td width="50%"><img src="docs/screenshots/christmas.webp" alt="Snow around the shingled cottage at sunset, with two decorated trees, presents, a wreath on the door and Percy in a Santa hat"><br>Christmas</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/storm.webp" alt="A bolt of lightning over the garden at night, with slanting rain, glowing string lights and puddles on the brick path"><br>A thunderstorm</td>
+    <td width="50%"><img src="docs/screenshots/rain.webp" alt="Rain on the garden path at night, with the string lights reflected in the puddles and the cottage at the end"><br>Rain</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/blizzard.webp" alt="The cottage in a blizzard, with snow blowing sideways and Percy by the door"><br>A blizzard</td>
+    <td width="50%"><img src="docs/screenshots/shelter.webp" alt="Percy sitting on a raised bed in the greenhouse, with rain falling outside the glass"><br>Percy, waiting out the rain</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/pittsburgh.webp" alt="Downtown Pittsburgh at dusk drawn in purple and amber characters, with the fountain at the Point in front"><br>Pittsburgh</td>
     <td width="50%"><img src="docs/screenshots/phone.webp" alt="Three phone screens of the garden app: a summer midday, the calendar open on October, and a snowy winter night, each with the walking pad"><br>The garden on a phone</td>
   </tr>

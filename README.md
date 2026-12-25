@@ -56,8 +56,10 @@ The build names each release after a hash of those files, so there is no version
 The page comes from the network when it answers within three seconds, and from the saved
 copy otherwise. The worker lives in `/garden/` and cannot control the portfolio.
 
-The settings link to `/garden/#install`. Android browsers with an install window open
-it from there. On iPhone and iPad the page shows the steps for Add to Home Screen.
+Both pages name the app's manifest, so Chrome and other Android browsers can install it
+straight from the settings, on either page. The row appears once the browser allows it,
+which takes a tap and about 30 seconds. On iPhone and iPad the row leads to
+`/garden/#install`, which shows the steps for Add to Home Screen.
 
 ## ASCII background
 

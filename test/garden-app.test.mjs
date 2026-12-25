@@ -100,7 +100,12 @@ test("the worker keeps out of the portfolio", async () => {
   // A worker reaches no further than its own folder unless the server sends an extra header, which GitHub Pages cannot.
   assert.ok(existsSync("dist/garden/sw.js"));
   assert.ok(!existsSync("dist/sw.js"));
-  assert.match(text("assets/js/install.js"), /register\("\.\/sw\.js", \{ scope: "\.\/", updateViaCache: "none" \}\)/);
+  const install = text("assets/js/install.js");
+  assert.equal(install.match(/serviceWorker\.register/g).length, 1); // one place, and always beside the worker itself
+  assert.match(install, /register\(new URL\("sw\.js", home\), \{ scope: home\.pathname, updateViaCache: "none" \}\)/);
+  const homes = [...install.matchAll(/\bregister\(new URL\(([^)]*)\)\)/g)].map((match) => match[1]);
+  assert.deepEqual(homes, ['"garden/", document.baseURI', '"./", location']); // from the portfolio after installing, and from the app
+  assert.equal(JSON.parse(text("garden/manifest.webmanifest")).scope, "/garden/"); // so links to the portfolio never open in the app
   assert.match(text("assets/js/install.js"), /if \(app\) keep\(\)/);
   const worker = startWorker((await make()).worker, reply);
   for (const path of ["/", "/index.html", "/roman_dinner/"]) assert.equal(await worker.visit(path), undefined);

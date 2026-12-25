@@ -1,6 +1,24 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Renderer } from "../assets/js/ascii/renderer.js";
+import { CACHED_TEXT, TEXT } from "../assets/js/ascii/shaders.js";
+
+test("the cached character bound covers every rotation and the full drift of both layers", () => {
+  const gate = CACHED_TEXT.indexOf("if (max(delta.x, delta.y) > reach) continue;");
+  assert.ok(gate >= 0 && gate < CACHED_TEXT.indexOf("texelFetch(uShape, at, 0)"));
+  assert.ok(!TEXT.includes("max(delta.x, delta.y)"));
+
+  // Compare the generated bound with the exact motion used after the lookup.
+  const coefficients = (expression) => CACHED_TEXT.split("\n").find(line => line.includes(expression))
+    .match(/\d+\.\d+/g).map(Number);
+  const [radius, big, small, base, scale, pad] = coefficients("float reach = size *");
+  const [center, largeDrift, smallDrift, motionBase, motionScale] = coefficients("vec2 d = (f - seat");
+  const maxTravel = Math.max(center, 1 - center);
+  assert.ok(radius >= Math.SQRT1_2 && pad > 0);
+  assert.ok(big >= maxTravel * largeDrift && small >= maxTravel * smallDrift);
+  assert.deepEqual([base, scale], [motionBase, motionScale]);
+  assert.ok(CACHED_TEXT.includes("abs(0.6 + 0.4 * uDream)"));
+});
 
 // Track the optional resources independently of a browser's GPU driver.
 function fixture() {

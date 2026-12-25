@@ -36,6 +36,7 @@
   --s5: 2rem;
   --s6: 3rem;
   --bar: 4rem;
+  --intro-width: 35rem;
   --edge: 0.75rem;
   --gutter: clamp(1rem, 4vw, 4rem);
   --view: clamp(7rem, 26vh, 17rem); /* open scene between windows */
@@ -149,7 +150,7 @@ h3 {
   transform: translateY(0);
 }
 
-/* The sky and plants are still. Only the ten points of light move. */
+/* The inline ASCII meadow can paint before the garden loads. */
 #meadow {
   --sky-height: 100%;
   position: fixed;
@@ -162,7 +163,7 @@ h3 {
   background: linear-gradient(#101022, #20182f 50%, var(--base) 70%);
 }
 
-#meadow svg {
+#meadow > svg {
   display: block;
   height: var(--sky-height);
 }
@@ -176,6 +177,21 @@ h3 {
 /* Repeat the foreground down to the screen edge, even behind the content. */
 #meadow svg + svg {
   height: calc(100% - var(--sky-height));
+}
+
+/* Center the lettering in the opening to the right of the intro window. */
+#loading {
+  position: absolute;
+  inset: 0 0 0 calc(var(--intro-width) + var(--gutter));
+  display: grid;
+  place-items: center;
+}
+
+#loading svg {
+  width: min(86%, 40vw, 40rem);
+  font: 600 16px var(--mono);
+  white-space: pre;
+  filter: drop-shadow(0 2px 2px #0b0713) drop-shadow(0 0 12px #100819);
 }
 
 #meadow i {
@@ -216,9 +232,29 @@ h3 {
                glimmer var(--pulse) ease-in-out 0.5s infinite alternate;
   }
 
+  /* The first flower is always visible. Add one every 450 ms. */
+  #loading use {
+    animation: second-flower 1.35s step-end infinite;
+  }
+
+  #loading use + use {
+    animation-name: third-flower;
+  }
+
+  #ascii.ready + #meadow #loading use,
   #ascii.ready + #meadow i {
     animation-play-state: paused;
   }
+}
+
+@keyframes second-flower {
+  from { opacity: 0; }
+  33.333%, to { opacity: 1; }
+}
+
+@keyframes third-flower {
+  from { opacity: 0; }
+  66.667%, to { opacity: 1; }
 }
 
 @keyframes drift {
@@ -245,6 +281,10 @@ h3 {
 
 #ascii.ready {
   opacity: 1;
+}
+
+.no-ascii #meadow {
+  display: none;
 }
 
 /* No WebGL2: a still of the garden, fetched only when it is needed */
@@ -377,7 +417,7 @@ figcaption {
 }
 
 .hero-copy {
-  width: min(100%, 35rem);
+  width: min(100%, var(--intro-width));
 }
 
 .hero-copy > :not(.window-title) {
@@ -1026,6 +1066,15 @@ footer {
   #meadow {
     /* Fit the opening above the intro, leaving room for the sky in landscape. */
     --sky-height: min(100%, max(34svh, 40vw));
+  }
+
+  #loading {
+    inset: 0 0 auto;
+    height: 34svh;
+  }
+
+  #loading svg {
+    width: min(86vw, 98svh, 27rem);
   }
 
   .hero {

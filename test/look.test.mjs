@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { LookDrag } from "../assets/js/look.js";
+import { LookDrag, GardenHover } from "../assets/js/look.js";
 
 const swipe = { pointerId: 2, pointerType: "touch", clientX: 300, clientY: 250, timeStamp: 100 };
 const pad = { ...swipe, pointerId: 1, clientX: 80, clientY: 720 };
@@ -56,4 +56,45 @@ test("a short Safari tap survives unrelated touches but a swipe cannot become a 
   drag.start(swipe, true);
   drag.move(moved, 0.01, true);
   assert.equal(drag.release({ ...swipe, type: "pointerup", timeStamp: 140 }, true).tap, false);
+});
+
+test("walking clears a stationary pointer's hint and checks once after settling", () => {
+  const requests = [], shown = [];
+  const hover = new GardenHover((x, y, done) => requests.push(done), value => shown.push(value));
+  hover.move(120, 250);
+  hover.frame(0, 0, 0, 0);
+  requests[0]([{}]);
+  for (let t = 10; t <= 500; t += 10) hover.frame(t, t / 500, 0, 0);
+  assert.deepEqual(shown, [true, false]);
+  assert.equal(requests.length, 1);
+  hover.frame(560, 1, 0, 0);
+  requests[1]([]);
+  hover.frame(700, 1, 0, 0);
+  assert.equal(requests.length, 2);
+  hover.frame(710, 2, 0, 0);
+  hover.frame(800, 2, 0, 0);
+  requests[2]([{}]);
+  assert.equal(shown.at(-1), true);
+});
+
+test("hover keeps the last mouse position and ignores stale GPU replies", () => {
+  const requests = [], shown = [];
+  const hover = new GardenHover((x, y, done) => requests.push({ x, y, done }), value => shown.push(value));
+  hover.move(1, 2);
+  hover.frame(0, 0, 0, 0);
+  hover.move(3, 4);
+  hover.frame(10, 0, 0, 0);
+  hover.move(5, 6);
+  hover.frame(61, 0, 0, 0);
+  assert.equal(requests.length, 2);
+  assert.deepEqual([requests[1].x, requests[1].y], [5, 6]);
+  requests[0].done([{}]);
+  assert.deepEqual(shown, []);
+  hover.frame(80, 0, 0.2, 0);
+  requests[1].done([{}]);
+  assert.equal(shown.at(-1), false);
+  hover.frame(150, 0, 0.2, 0);
+  hover.clear();
+  requests[2].done([{}]);
+  assert.equal(shown.at(-1), false);
 });

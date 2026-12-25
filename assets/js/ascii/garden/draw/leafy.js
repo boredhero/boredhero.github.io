@@ -159,22 +159,23 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       ink.rgb = mix(tone, vec3(0.8, 0.96, 0.44), 0.3 * smoothstep(0.5, 1.0, s) * r);
     }
   } else if (kind == 13) { // kale: either curly, or lacinato with its long blistered straps
-    bool curly = fract(row) > 0.5;
-    stem(q, 0.0, 0.02, h * 0.6, pad, vec3(0.8, 0.85, 0.66), 0.0, ink);
-    vec3 tone = curly ? rgb * vec3(0.98, 1.04, 0.8) : rgb * vec3(0.8, 0.93, 1.2);
-    for (int i = 0; i < 12; i++) {
-      float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), young = f / 11.0;
-      float len = curly ? 0.4 - 0.14 * young : 0.46 - 0.08 * young, rise = mix(curly ? -0.35 : -0.35, 0.95, young) + 0.15 * r;
-      vec3 l = leafyOn(q, vec2(0.0, h * (0.26 + 0.034 * f)), vec2(c * len * (1.0 - 0.45 * young), len * (rise - 0.3 * n)), curly ? 0.05 : 0.085);
+    bool purple = rgb.b > rgb.g, curly = purple || fract(row) > 0.5;
+    vec3 stalk = purple ? vec3(0.8, 0.42, 0.72) : curly ? vec3(0.8, 0.9, 0.58) : vec3(0.8, 0.88, 0.74);
+    stem(q, 0.0, 0.021, h * 0.72, pad, stalk * 0.92, 0.0, ink);
+    vec3 tone = purple ? rgb : curly ? rgb * vec3(1.0, 1.04, 0.8) : rgb * vec3(0.74, 0.84, 1.16);
+    for (int i = 0; i < 17; i++) {
+      float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), young = f / 16.0;
+      float len = curly ? 0.4 - 0.15 * young : 0.47 - 0.1 * young, rise = mix(curly ? -0.35 : -0.35, 0.95, young) + 0.15 * r;
+      vec3 l = leafyOn(q, vec2(0.0, h * (0.24 + 0.029 * f)), vec2(c * len * (1.0 - 0.45 * young), len * (rise - 0.3 * n)), curly ? 0.05 : 0.085);
       float front = n + 0.5 * young;
       if (l.x < 0.0 || l.x > 1.0 || front < ink.front) continue;
       float s = l.x, e = abs(l.y), rib = max(mix(0.0085, 0.003, s), pad * 0.55), w;
-      if (curly) w = 0.098 * (1.0 - 0.3 * young) * pow(leafyOval(clamp((s - 0.1) / 0.9, 0.0, 1.0)), 0.6) * (1.0 + 0.17 * detail(0.03, pad) * sin(s * 24.0 + f * 3.0 + sign(l.y) * 1.3) + 0.08 * detail(0.017, pad) * sin(s * 61.0 + f));
-      else w = 0.05 * (1.0 - 0.35 * young) * smoothstep(0.05, 0.3, s) * sqrt(1.0 - s * s);
+      if (curly) w = 0.108 * (1.0 - 0.34 * young) * pow(leafyOval(clamp((s - 0.1) / 0.9, 0.0, 1.0)), 0.6) * (1.0 + 0.17 * detail(0.03, pad) * sin(s * 24.0 + f * 3.0 + sign(l.y) * 1.3) + 0.08 * detail(0.017, pad) * sin(s * 61.0 + f));
+      else w = 0.052 * (1.0 - 0.3 * young) * smoothstep(0.05, 0.3, s) * sqrt(1.0 - s * s);
       w = max(w, s > 0.12 ? pad * 0.6 : 0.0);
       if (e > max(w, rib * step(s, 0.92))) continue;
       ink.front = front;
-      if (e < rib && s < 0.92) { ink.c = vec4(0.84 + 0.12 * n, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = mix(vec3(0.86, 0.92, 0.72), tone, 0.3 + 0.4 * s); continue; }
+      if (e < rib && s < 0.92) { ink.c = vec4(0.84 + 0.12 * n, STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = mix(purple ? vec3(0.94, 0.4, 0.78) : vec3(0.88, 0.95, 0.68), tone, 0.12 + 0.45 * s); continue; }
       float t = e / max(w, 0.001), lum, swirl; bool frill = false;
       if (curly) { // the edge is ruffled tight, so it is all small lit curls
         float curls = noise(vec2(s * 26.0 + f * 7.0, l.y * 90.0)), rim = smoothstep(0.35, 0.75, t);
@@ -188,7 +189,15 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
         swirl = sign(l.y) * 0.9;
       }
       ink.c = vec4(lum, pad < 0.011 && !frill ? (curly ? LEAFY : VEIN) : STROKE, 0.0, (l.z + swirl) / 3.14159 + 4.0);
-      ink.rgb = tone * (0.86 + 0.2 * r + 0.12 * young) * (frill ? vec3(1.1, 1.12, 0.95) : vec3(1.0));
+      ink.rgb = tone * (0.8 + 0.22 * r + 0.1 * young) * (frill ? vec3(1.12, 1.12, 0.98) : vec3(1.0)) * (purple ? vec3(1.0) : mix(vec3(1.0), vec3(1.22, 1.14, 0.8), curly ? 0.8 * young * young : 0.0)); // yellower at the heart
+    }
+    float size = max(vHow.x, 0.05);
+    for (int i = 0; i < 3; i++) { // the leaves to pick grow on stalks from the stem
+      if (vFruit[i].z <= pad * size * 0.5) continue;
+      vec2 to = (vFruit[i].xy - vec2(0.0, 0.62 * vFruit[i].z)) / size, from = vec2(0.0, max(to.y - 0.12, 0.08));
+      vec3 l = leafyOn(q, from, to - from, -0.05);
+      float thick = max(0.009, pad * 0.6);
+      if (l.x > 0.0 && l.x < 1.0 && abs(l.y) < thick) { ink.front = 2.0; ink.c = vec4(0.84 - 0.3 * smoothstep(0.4, 1.0, abs(l.y) / thick), STROKE, 0.0, l.z / 3.14159 + 2.0); ink.rgb = mix(stalk, tone, 0.25); }
     }
   } else return false;
   return true;
@@ -240,7 +249,7 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
       rgb = mix(vec3(0.42, 0.74, 0.46), vec3(0.66, 0.7, 1.0), flower);
       lum = 0.42 + 0.5 * flower;
     } else { // basil and kale: a tuft of tender young leaves
-      bool basil = leafyKind == 3, curly = !basil && fract(leafyRow) > 0.5;
+      bool basil = leafyKind == 3, curly = !basil && (own.b > own.g || fract(leafyRow) > 0.5);
       float top = -9.0;
       for (int i = 0; i < 5; i++) {
         float f = float(i), a = basil ? (f < 4.0 ? f * 1.571 + 0.35 : 1.4) : (f - 2.0) * 0.5, n = basil ? (f < 4.0 ? 0.0 : 1.0) : 2.0 - abs(f - 2.0);
@@ -248,13 +257,14 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
         vec3 l = leafyOn(k, vec2(0.0, basil ? 0.0 : -0.95), way, basil ? 0.12 : 0.18);
         if (l.x < 0.0 || l.x > 1.0 || n < top) continue;
         float w = basil ? 0.33 * leafyOval(l.x) : curly ? 0.25 * pow(leafyOval(l.x), 0.7) * (1.0 + 0.2 * sin(l.x * 24.0 + f * 2.0)) : 0.18 * sqrt(leafyOval(l.x));
+        if (!basil) w = mix(0.045, w, smoothstep(0.12, 0.5, l.x)); // each on its own slim stalk
         float t = abs(l.y) / max(w, thin * 0.6);
         if (t > 1.0) { inside = min(inside, t); continue; }
         top = n; inside = t * 0.9;
         float rib = leafyBump(t, 0.0, 0.24) * detail(w * 0.45, thin) * (1.0 - 0.6 * l.x);
         lum = 0.4 + 0.3 * leafyBump(t, 0.5, 0.25) + 0.45 * rib - 0.4 * smoothstep(0.55, 1.0, t) + 0.1 * n * (basil ? 1.0 : 0.5) - 0.25 * smoothstep(0.35, 0.0, l.x);
         bool purple = own.b > own.g;
-        rgb = purple ? mix(basil ? vec3(0.66, 0.4, 0.72) : vec3(0.7, 0.42, 0.78), vec3(1.0, 0.72, 0.94), 0.7 * rib) : mix(basil ? vec3(0.62, 0.95, 0.3) : curly ? vec3(0.5, 0.9, 0.42) : vec3(0.42, 0.8, 0.66), vec3(0.9, 1.0, 0.7), 0.7 * rib);
+        rgb = purple ? mix(basil ? vec3(0.66, 0.4, 0.72) : vec3(0.6, 0.32, 0.64), vec3(1.0, 0.6, 0.88), 0.7 * rib) : mix(basil ? vec3(0.62, 0.95, 0.3) : curly ? vec3(0.44, 0.76, 0.34) : vec3(0.34, 0.64, 0.56), vec3(0.9, 1.0, 0.7), 0.7 * rib);
       }
     }
   } else return false;

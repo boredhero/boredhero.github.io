@@ -15,7 +15,7 @@ import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
-import { AIR, STORM, airUniforms } from "../garden/storm.js";
+import { AIR, STORM, airUniforms, stormLight } from "../garden/storm.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -42,9 +42,9 @@ export default {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
-    const night = nightWeight(state.hour), dim = ([x, y, z, light]) => [x, y, z, light * (1 - 0.94 * air.cover)]; // clouds take the shadows away
+    const night = nightWeight(state.hour);
     return {
-      uDirectSun: dim(directSun(state.hour)), uMoonBeam: dim(moonBeam(lunar, night)), ...airUniforms(air, view), uNight: [night],
+      ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },

@@ -23,7 +23,7 @@ const float ROOM = 1.3; // from one character of a raindrop to the next, so that
 ${NOISE}
 ${LAMPS}
 ${FALLING_VERTEX}
-uniform float uTime, uKind;
+uniform float uTime, uKind, uFog;
 uniform vec4 uSky;
 uniform float uMany, uFall, uFallen, uSince; // how many there are, how fast rain falls and how far it has, and the age of the last note
 uniform vec2 uDrift, uWind; // how far the air has carried things, and how fast it moves now
@@ -168,6 +168,7 @@ void main() {
   solid *= smoothstep(0.35, 0.8, deep);
   vMiddle = vec2(dot(off, aside), dot(off, above)) * uFocal * uScale / deep + uCenter;
   vAway = length(off);
+  solid *= exp(-vAway * (0.01 + 0.1 * uFog) * uFog); // it fades into the fog
   vec3 sky = night * (kind == ${SNOW} ? vec3(0.74, 0.8, 1.0) : kind >= ${RAIN} ? vec3(0.62, 0.72, 0.95) : vec3(0.55, 0.56, 0.78)) + uSky.y * vec3(1.0) + (uSky.x + uSky.z) * vec3(0.92, 0.7, 0.72);
   if (kind != ${FIREFLY}) tone *= sky + lampGlow(at) * (0.25 + 0.95 * night);
   tone = min(tone, 1.0);
@@ -353,7 +354,7 @@ export function now(state, view, level, season, night) {
     [SEED, summer * (1 - night) * dry], [FIREFLY, summer * night * dry * (1 - rises(0.4, 0.65, wind))],
     [SPLASH, rain ** 0.7], [RAIN, rain ** 0.55],
   ];
-  const uniforms = { uDrift: drift.map((v) => v % LAP), uWind: breeze, uFall: [fall], uFallen: [fallen], uSince: [Math.max(since, 1e-3)] };
+  const uniforms = { uDrift: drift.map((v) => v % LAP), uWind: breeze, uFall: [fall], uFallen: [fallen], uFog: [air.fog], uSince: [Math.max(since, 1e-3)] };
   const arrays = { uPast: notes.flatMap((note) => note.map((v, i) => drift[i] - v)) };
   return amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
     const many = COUNT[kind] * amount * share;

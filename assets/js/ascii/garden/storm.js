@@ -1,4 +1,6 @@
 // What the weather does to the scene: cloud cover, lightning, puddles and fog. Falling things are in falling.js.
+import { SUN_STRENGTH } from "./sun.js";
+
 export const AIR = `
 uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
 uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
@@ -62,13 +64,19 @@ void misty(vec3 rd, float far, inout vec4 c) {
   float az = atan(rd.x, rd.z), wisp = noise(vec2(az * 7.0 - uCarried.x * 0.12, rd.y * 13.0 + 0.05 * uTime)) * 0.6 + 0.4 * noise(vec2(az * 17.0 - uCarried.x * 0.3, rd.y * 34.0));
   float amount = (1.0 - exp(-a * (1.5 * exp(-eye.y * FALL) * low + 0.3 * reach) * (0.55 + 0.9 * wisp))) * (sheltered_ ? 0.6 : 1.0);
   if (c.y == LIGHT) amount *= 0.55; // lamps still shine through
-  vec3 tone = dayNight(vec3(0.8, 0.84, 0.9), vec3(0.4, 0.42, 0.62), mix(uGlowLit, uGlowShade, 0.5));
-  float level = dot(uSky, vec4(0.44, 0.6, 0.44, 0.24)) * (0.78 + 0.44 * wisp) + 0.3 * uAir.w;
+  vec3 tone = dayNight(vec3(0.88, 0.91, 0.96), vec3(0.42, 0.44, 0.66), mix(uGlowLit, uGlowShade, 0.5));
+  float level = dot(uSky, vec4(0.5, 0.74, 0.5, 0.25)) * (0.78 + 0.44 * wisp) + 0.3 * uAir.w;
   c.x = mix(c.x, level, amount);
   dye = vec4(mix(dye.rgb, tone, amount), mix(dye.a, 0.95, amount));
   if (amount > 0.6 && c.y != LIGHT || c.y < 0.5) c.yzw = vec3(WATER, 0.0, 0.0);
 }`;
 
+// Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own
+export function stormLight(air, sun, moon) {
+  const dim = ([x, y, z, light]) => [x, y, z, air.cover > 0.97 ? 0 : light * (1 - 0.94 * air.cover)];
+  if (air.flash > 0) return { uDirectSun: [Math.sin(turned), 0.75, Math.cos(turned), SUN_STRENGTH * Math.min(1, air.flash * 1.1)], uMoonBeam: [0, 1, 0, 0] };
+  return { uDirectSun: dim(sun), uMoonBeam: dim(moon) };
+}
 let bolt, turned = 0; // a bolt strikes in front of whoever is looking, then stays put
 export function airUniforms(air, { eye, target }) {
   if (air.bolt !== bolt) { bolt = air.bolt; turned = Math.atan2(target[0] - eye[0], target[2] - eye[2]) + bolt[0] * 0.7; }

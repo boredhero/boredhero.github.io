@@ -167,6 +167,12 @@ h3 {
   height: var(--sky-height);
 }
 
+/* A transparent shadow reduced Firefox stalls while painting the 36 copies
+   of this curved text. Keep it on the wind so the fireflies retain their glow. */
+#wind {
+  text-shadow: 0 0 transparent;
+}
+
 /* Repeat the foreground down to the screen edge, even behind the content. */
 #meadow svg + svg {
   height: calc(100% - var(--sky-height));

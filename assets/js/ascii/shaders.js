@@ -90,7 +90,7 @@ const FLOW = `${WIND}
 float flowTime(int kind) { return kind == 22 ? uTime : windTime(); }
 bool flows(int mat) { return mat > 20 && mat < 24; }`;
 
-// Both paths use the same motion equations. Only coverage depends on the pixel.
+// Share the motion equations between the cache, its coverage test and the direct path.
 const MOTION = `vec2 z = vec2(n);
         float h1 = hash(z + 3.0), h2 = hash(z + 11.0), a = s.a * 6.28318 + (h1 - 0.5) * 0.35;
         float life = fract(time * 0.95 * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
@@ -148,9 +148,10 @@ precision highp float;
 precision highp int;
 uniform sampler2D uNow;
 uniform vec2 uCell;
-uniform float uTime, uDream;
+uniform float uTime, uDream, uPx;
 layout(location = 0) out uvec4 outGeometry;
 layout(location = 1) out uvec4 outShape;
+layout(location = 2) out uvec2 outCover;
 ${NOISE}
 ${FLOW}
 ${MARK_GRID}
@@ -172,7 +173,50 @@ void mark(ivec2 pos, ivec2 grid) {
   outGeometry = floatBitsToUint(vec4(seat, h3, size));
   outShape = floatBitsToUint(vec4(way, beat, h2));
 }
+
+// Mirror the text pass: the fence hides strokes, and the nearest 3 x 3
+// cells must contain at least one flowing material before we draw any.
+bool needsStrokes(ivec2 i, ivec2 grid) {
+  bool flowing = false;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+    ivec2 n = i + ivec2(x, y);
+    if (any(lessThan(n, ivec2(0))) || any(greaterThanEqual(n, grid))) continue;
+    int kind = int(texelFetch(uNow, n, 0).g * 32.0 + 0.5);
+    if (x == 0 && y == 0 && kind == 8) return false;
+    if (flows(kind)) flowing = true;
+  }
+  return flowing;
+}
+
+// One bit per candidate in the 7 x 5 search, four rows in x and one in y.
+// Recompute neighboring motion from scene cells: this pass is still writing
+// the geometry and shape textures, so it cannot sample them.
+void cover(ivec2 i, ivec2 grid) {
+  if (!needsStrokes(i, grid)) return;
+  vec2 center = (vec2(i) + 0.5) * uCell;
+  vec2 halfSpan = 0.5 * (uCell - 1.0); // first to last pixel center
+  for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
+    ivec2 n = i + ivec2(x, y);
+    if (any(lessThan(n, ivec2(0))) || any(greaterThanEqual(n, grid))) continue;
+    vec4 s = texelFetch(uNow, n, 0);
+    int kind = int(s.g * 32.0 + 0.5);
+    if (!flows(kind)) continue;
+    float time = flowTime(kind);
+    ${MOTION};
+
+    // Project the cell onto both stroke axes. Allow for the full wave (0.16),
+    // maximum half-width (0.07 + 0.05 * h2), soft edge and rounding.
+    vec2 normal = vec2(-way.y, way.x), d = center - mid;
+    float side = dot(abs(normal), halfSpan) + (0.231 + 0.05 * h2) * uCell.y + 0.51 * uPx;
+    if (abs(dot(d, normal)) > side) continue;
+    if (shown < 0.03 || abs(dot(d, way)) > dot(abs(way), halfSpan) + reach + 0.01) continue;
+    int k = (y + 2) * 7 + x + 3;
+    if (k < 28) outCover.x |= 1u << k;
+    else outCover.y |= 1u << (k - 28);
+  }
+}
 void main() {
+  outCover = uvec2(0);
   ivec2 n = ivec2(gl_FragCoord.xy);
   ivec2 grid = textureSize(uNow, 0);
   if (n.x >= grid.x) {
@@ -180,6 +224,7 @@ void main() {
     return;
   }
   if (n.y >= grid.y) { outGeometry = outShape = uvec4(0); return; }
+  cover(n, grid);
   vec4 s = texelFetch(uNow, n, 0);
   int kind = int(s.g * 32.0 + 0.5);
   if (!flows(kind)) {
@@ -192,6 +237,41 @@ void main() {
   outShape = floatBitsToUint(vec4(h1, h2, shown, reach));
 }`;
 
+// Both paths sample the same ink in the same order. The cached path visits
+// just the set bits. A single-bit integer converts exactly to a power of two,
+// so its float exponent gives the bit index in GLSL ES 3.00.
+function drawStrokes(cached) {
+  const ink = `        vec4 s = cellAt(n);
+        int kind = int(s.g * 32.0 + 0.5);
+        if (!flows(kind)) continue;
+        float time = flowTime(kind);
+        ${cached ? CACHED_MOTION : MOTION}, t = dot(f - mid, way) / reach;
+        if (abs(t) > 1.0) continue;
+        float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + time * 0.855)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
+        float ink = smoothstep(thick + 0.5 * uPx, thick - 0.4 * uPx, off) * shown;
+        if (ink < 0.03) continue;
+        vec4 own = dyeAt(n);
+        own.rgb *= mix(vec3(0.88, 0.98, 1.16), vec3(1.14, 1.04, 0.86), h2); // broken colour, as in the painted leaves
+        s.r = clamp(s.r * (0.95 + 0.45 * h1) + 0.06, 0.0, 1.0);
+        color = max(color, ink * tint(s, uFlowLo, uFlowHi, own));`;
+  if (!cached) return `      for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
+        ivec2 n = i + ivec2(x, y);
+        if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
+${ink}
+      }`;
+  return `      uvec2 bits = texelFetch(uCover, i, 0).xy;
+      for (int group = 0; group < 2; group++) {
+        uint remaining = bits[group];
+        while (remaining != 0u) {
+          uint low = remaining & (~remaining + 1u);
+          int index = int(floatBitsToUint(float(low)) >> 23u) - 127;
+          remaining &= remaining - 1u;
+          ivec2 n = i + ivec2(index % 7 - 3, index / 7 - 2 + group * 4);
+${ink}
+        }
+      }`;
+}
+
 // Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.
 const textShader = (cached) => `#version 300 es
 precision highp float;
@@ -199,7 +279,7 @@ precision highp int;
 uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore, uMarks;
 uniform vec2 uCell, uSize;
 uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uDream;
-uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape;" : ""}
+uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape, uCover;" : ""}
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
 ${NOISE}
@@ -304,23 +384,7 @@ void main() {
     }
     color = mix(color, max(color * 0.35, dab.rgb), dab.a);
     if (flowing && mat != 8) { // nothing spills over the fence. Each stroke slides along the current, fades, and begins again
-      for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
-        ivec2 n = i + ivec2(x, y);
-        if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
-        vec4 s = cellAt(n);
-        int kind = int(s.g * 32.0 + 0.5);
-        if (!flows(kind)) continue;
-        float time = flowTime(kind);
-        ${cached ? CACHED_MOTION : MOTION}, t = dot(f - mid, way) / reach;
-        if (abs(t) > 1.0) continue;
-        float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + time * 0.855)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
-        float ink = smoothstep(thick + 0.5 * uPx, thick - 0.4 * uPx, off) * shown;
-        if (ink < 0.03) continue;
-        vec4 own = dyeAt(n);
-        own.rgb *= mix(vec3(0.88, 0.98, 1.16), vec3(1.14, 1.04, 0.86), h2); // broken colour, as in the painted leaves
-        s.r = clamp(s.r * (0.95 + 0.45 * h1) + 0.06, 0.0, 1.0);
-        color = max(color, ink * tint(s, uFlowLo, uFlowHi, own));
-      }
+${drawStrokes(cached)}
       // Among the strokes, whole characters ride the current, turning as it turns: big ones, then small over them
       for (int layer = 0; layer < 2; layer++) {
         bool big = layer == 0;

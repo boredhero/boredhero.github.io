@@ -91,13 +91,15 @@ reduces moiré as those details shrink into the distance. The path gradually
 emphasizes every second and then every fourth grout line to keep the brick
 pattern visible farther down the walk.
 
-On Medium, High and Ultra, the garden computes each flowing stroke's motion
-once per character cell per frame. It also computes the position, rotation,
-size and animation phase of each floating character once per block. Both
-share two full-precision textures, about 9.9 MiB for a 960 × 270 grid.
-The text pass still draws edges and resolves overlap at screen resolution.
-During scene transitions or if the cache is unavailable, the text pass
-computes the same motion directly.
+On Medium, High and Ultra, the garden caches motion for each flowing stroke
+and floating character. In the same pass, each cell gets a 35-bit mask of
+nearby strokes that could reach it. This lets every pixel in the cell skip
+unrelated strokes in the 7 × 5 neighborhood. The text pass still draws
+edges and resolves overlap at screen resolution.
+
+The three textures use about 12.4 MiB for a 960 × 270 grid. During scene
+transitions or if the cache is unavailable, the text pass computes the
+motion directly.
 
 `cards.js` places plants and Percy the cat in the scene with depth sorting and
 click detection. The garden groups visible cards into distance bands, then

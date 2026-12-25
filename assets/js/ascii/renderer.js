@@ -331,6 +331,7 @@ export class Renderer {
     gl.uniform2f(at.uCell, ...this.cell);
     gl.uniform1f(at.uTime, state.time);
     gl.uniform1f(at.uDream, state.dream ?? 2);
+    gl.uniform1f(at.uPx, this.dpr);
   }
 
   draw(state, level) {
@@ -412,7 +413,6 @@ export class Renderer {
     gl.uniform1i(text.at.uMarks, 13);
     gl.uniform1i(text.at.uDye, 4);
     gl.uniform1i(text.at.uDyeBefore, 5);
-    gl.uniform1f(text.at.uPx, this.dpr);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
     gl.uniform1f(text.at.uSun, state.sky[1] + 0.3 * (state.sky[0] + state.sky[2]));
     const horizon = view ? view.horizon : this.scene.horizon;

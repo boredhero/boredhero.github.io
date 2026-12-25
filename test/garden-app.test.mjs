@@ -69,7 +69,7 @@ test("everything saved for offline is in the build, with the right checksum", as
     assert.ok([...saved].some((url) => url.startsWith(`${ORIGIN}/assets/${file}?v=`)), file);
   }
   const page = text("dist/garden/index.html"), css = text("dist/assets/css/site.css");
-  for (const [, path] of page.matchAll(/(?:src|href|data-foliage)="([^"#]+)"/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
+  for (const [, path] of page.matchAll(/(?:src|href|data-foliage)="(?!https:)([^"#]+)"/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
   for (const [, path] of css.matchAll(/url\("?(\.\.[^")]+)"?\)/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/assets/css/`).href), path);
 });
 
@@ -78,7 +78,10 @@ test("the page has the game and no way to the portfolio", () => {
   for (const id of ["ascii", "meadow", "harvest", "pad", "scene-pause", "scene-date", "scene-time", "scene-quality", "show-fps", "install-menu"]) {
     assert.equal(page.split(`id="${id}"`).length, 2, id);
   }
-  for (const gone of ["scene-switch", "scene-clear", "Noah", "noahmartino", "<main", "{{", "href=\"/\"", "href=\"../\""]) assert.ok(!page.includes(gone), gone);
+  const support = /<a id="scene-support"[^>]*href="https:\/\/ko-fi\.com\/[^>]*>/; // the one link out
+  assert.match(page, support);
+  const rest = page.replace(support, "");
+  for (const gone of ["scene-switch", "scene-clear", "Noah", "noahmartino", "<main", "{{", "href=\"/\"", "href=\"../\""]) assert.ok(!rest.includes(gone), gone);
   assert.match(page, /name="robots" content="noindex"/);
   assert.throws(() => fillPage(template, index.replace('id="scene-clear"', 'id="renamed"')), /scene-clear/);
 });

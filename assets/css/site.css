@@ -1602,16 +1602,19 @@ footer {
 }
 
 /* The portfolio links to the app's page. There, a button opens the menu */
-.scene-sheet .scene-install {
+.scene-sheet .scene-install,
+.scene-sheet .scene-support {
   text-align: left;
   text-decoration: none;
 }
 
-.scene-sheet .scene-install:hover {
+.scene-sheet .scene-install:hover,
+.scene-sheet .scene-support:hover {
   background: var(--plum);
 }
 
-.scene-sheet .scene-install span {
+.scene-sheet .scene-install span,
+.scene-sheet .scene-support span {
   color: var(--accent);
 }
 

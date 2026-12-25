@@ -20,6 +20,7 @@ nameButton.className = "scene-next";
 nameButton.title = "Switch animation";
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
+const supportRow = document.querySelector("#scene-support"); // only while playing
 const qualitySelect = document.querySelector("#scene-quality");
 const qualityLabel = document.createElement("span"); // lies under the list, whose own text is see-through
 qualityLabel.className = "scene-value";
@@ -266,6 +267,7 @@ function label() {
   dateButton.hidden = calendarMenu.hidden = !play?.setDate;
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
+  supportRow.hidden = !state.roam;
   if (installRow && !app) installRow.hidden = !play; // the app is only the garden
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
@@ -493,7 +495,7 @@ function arrange() {
     controls.prepend(timeButton);
     if (clearButton) pauseButton.before(clearButton);
     moreButton.before(calendarMenu);
-    fill(nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow); // you can watch the sky while you drag
+    fill(nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow, supportRow); // you can watch the sky while you drag
   } else {
     dateRow = undefined;
     for (const button of [dateButton, switchButton]) button?.remove(); // the name and one button for both do their work here
@@ -502,7 +504,7 @@ function arrange() {
     nameButton.replaceChildren(nameLabel);
     controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
     moreButton.before(timeButton);
-    fill(clearButton, row, installRow);
+    fill(clearButton, row, installRow, supportRow);
   }
 }
 arrange();

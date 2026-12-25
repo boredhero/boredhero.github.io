@@ -16,12 +16,13 @@ export function createStrokeCache(renderer) {
   }
 
   gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
-  const attachments = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1];
+  const attachments = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2];
   for (const attachment of attachments) {
     const texture = renderer.texture();
     if (!texture) { drop(); return null; }
     textures.push(texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, width, height);
+    const format = attachment === gl.COLOR_ATTACHMENT2 ? gl.RG32UI : gl.RGBA32UI;
+    gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture, 0);
   }
   gl.drawBuffers(attachments);
@@ -36,6 +37,9 @@ export function createStrokeCache(renderer) {
     gl.activeTexture(gl.TEXTURE9);
     gl.bindTexture(gl.TEXTURE_2D, textures[1]);
     gl.uniform1i(at.uShape, 9);
+    gl.activeTexture(gl.TEXTURE10);
+    gl.bindTexture(gl.TEXTURE_2D, textures[2]);
+    gl.uniform1i(at.uCover, 10);
   }
   return { fb, width, height, bind, drop };
 }

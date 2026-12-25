@@ -6,7 +6,8 @@ import { Renderer } from "../assets/js/ascii/renderer.js";
 function fixture() {
   const textures = new Set(), buffers = new Set(), storage = [];
   const gl = {
-    COLOR_ATTACHMENT0: 0, COLOR_ATTACHMENT1: 1, FRAMEBUFFER_COMPLETE: 2, RGBA32UI: 3,
+    COLOR_ATTACHMENT0: 0, COLOR_ATTACHMENT1: 1, COLOR_ATTACHMENT2: 2,
+    FRAMEBUFFER_COMPLETE: 3, RGBA32UI: 4, RG32UI: 5,
     createFramebuffer() { const fb = {}; buffers.add(fb); return fb; },
     deleteFramebuffer(fb) { buffers.delete(fb); },
     createTexture() { const t = {}; textures.add(t); return t; },
@@ -21,12 +22,15 @@ function fixture() {
   return { renderer, gl, textures, buffers, storage };
 }
 
-test("the garden reuses two full-precision cell textures and releases them outside rich rendering", () => {
+test("the garden reuses motion and coverage textures and releases them outside rich rendering", () => {
   const { renderer, gl, textures, buffers, storage } = fixture();
+  gl.drawBuffers = list => assert.deepEqual(list, [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
   const target = renderer.strokesForFrame();
   assert.ok(target);
   assert.equal(renderer.strokesForFrame(), target);
-  assert.deepEqual(storage, [[1, gl.RGBA32UI, 165, 154], [1, gl.RGBA32UI, 165, 154]]);
+  assert.deepEqual(storage, [
+    [1, gl.RGBA32UI, 165, 154], [1, gl.RGBA32UI, 165, 154], [1, gl.RG32UI, 165, 154],
+  ]);
   renderer.rich = false;
   assert.equal(renderer.strokesForFrame(), null);
   assert.equal(textures.size, 0);
@@ -48,27 +52,32 @@ test("the cache fits both padded block layers even on a short canvas", () => {
   // each layer with room for neighbors on either side.
   assert.equal(width, 19 + 5 + 2);
   assert.equal(height, 2 + 2 + 3 + 2);
-  assert.deepEqual(storage, Array(2).fill([1, gl.RGBA32UI, width, height]));
+  assert.deepEqual(storage, [gl.RGBA32UI, gl.RGBA32UI, gl.RG32UI].map(format => [1, format, width, height]));
 });
 
-test("an incomplete stroke target frees both textures and falls back without retrying every frame", () => {
+test("an incomplete stroke target frees all three textures and falls back without retrying every frame", () => {
   const { renderer, gl, textures, buffers, storage } = fixture();
   gl.checkFramebufferStatus = () => 0;
   assert.equal(renderer.strokesForFrame(), null);
   assert.equal(renderer.strokesForFrame(), null);
-  assert.equal(storage.length, 2);
+  assert.equal(storage.length, 3);
   assert.equal(textures.size, 0);
   assert.equal(buffers.size, 0);
 });
 
-test("failure to allocate the second stroke texture releases the first", () => {
-  const { renderer, gl, textures, buffers } = fixture();
-  const create = gl.createTexture;
-  gl.createTexture = () => textures.size ? null : create();
-  assert.equal(renderer.strokesForFrame(), null);
-  assert.equal(textures.size, 0);
-  assert.equal(buffers.size, 0);
-});
+for (const index of [1, 2, 3]) {
+  test(`failure to allocate stroke texture ${index} releases all earlier resources`, () => {
+    const { renderer, gl, textures, buffers } = fixture();
+    const create = gl.createTexture;
+    let attempts = 0;
+    gl.createTexture = () => ++attempts === index ? null : create();
+    assert.equal(renderer.strokesForFrame(), null);
+    assert.equal(renderer.strokesForFrame(), null);
+    assert.equal(attempts, index);
+    assert.equal(textures.size, 0);
+    assert.equal(buffers.size, 0);
+  });
+}
 
 test("fades draw directly until the garden is the only source of strokes", () => {
   const { renderer, storage } = fixture();
@@ -77,5 +86,5 @@ test("fades draw directly until the garden is the only source of strokes", () =>
   assert.equal(storage.length, 0);
   renderer.mix = 1;
   assert.ok(renderer.strokesForFrame());
-  assert.equal(storage.length, 2);
+  assert.equal(storage.length, 3);
 });

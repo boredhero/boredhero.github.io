@@ -100,8 +100,10 @@ pattern visible farther down the walk.
 On Medium, High and Ultra, the garden caches motion for each flowing stroke
 and floating character. In the same pass, each cell gets a 35-bit mask of
 nearby strokes that could reach it. This lets every pixel in the cell skip
-unrelated strokes in the 7 × 5 neighborhood. The text pass still draws
-edges and resolves overlap at screen resolution.
+unrelated strokes in the 7 × 5 neighborhood. Two spare bits describe the
+central 3 × 3 area. One flags flowing materials. The other tells pixels
+when to check for paint, ordinary strokes, sky or snow. The text pass
+still draws edges and resolves overlap at screen resolution.
 
 The three textures use about 12.4 MiB for a 960 × 270 grid. During scene
 transitions or if the cache is unavailable, the text pass computes the
@@ -111,6 +113,14 @@ motion directly.
 click detection. The garden groups visible cards into distance bands, then
 sorts by exact distance within each band. It reuses the sorting buffers
 across frames and preserves the original order for ties.
+
+All ten card families use the same vertex shader for placement. Each
+fragment shader includes the drawing for one family and its shared helpers.
+The `drawings` table in `assets/js/ascii/garden/draw/cards.js` lists those
+helpers in declaration order. When a drawing borrows a helper from another
+file, export the helper and add it to both families in the table. With
+`glslangValidator` on the path, `node --test` also checks that all ten
+shader pairs link, including those for plants out of season.
 
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
@@ -129,8 +139,10 @@ the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
 Short contact shadows anchor stems and low fruit to the soil and darken
-the seams along the raised beds. Percy's shadow follows his posture and
-the lift of each paw. These details fade with distance and leave picking
+the seams along the raised beds. Each row has the same columns, so shadows
+can find the nearest row and column independently. When the camera is
+above the beds, upward rays skip those intersection tests. Percy's
+shadow follows his posture and the lift of each paw. These details fade with distance and leave picking
 unchanged.
 
 The same light samples give leaf ridges a sheen, warm backlit petals and

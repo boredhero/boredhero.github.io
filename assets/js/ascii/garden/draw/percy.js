@@ -10,14 +10,16 @@ vec2 facingPaw(float side, float phase) {
   return vec2(0.066 * side, max(0.0, -side * sin(phase)));
 }`;
 
+export const outlines = `
+float oval(vec2 q, vec2 at, vec2 r) { vec2 d = (q - at) / r; return (length(d) - 1.0) * min(r.x, r.y); }
+float limb(vec2 q, vec2 a, vec2 b, float r) { vec2 p = q - a, d = b - a; return length(p - d * clamp(dot(p, d) / dot(d, d), 0.0, 1.0)) - r; }`;
+
 export default `
 ${GAIT}
 vec2 pawPosition(vec2 foot, float lift) { return vec2(foot.x, 0.022 + lift * foot.y); }
 struct Cat { float lum; float mat; float angle; vec3 rgb; bool on; };
 const vec3 GINGER = vec3(1.0, 0.63, 0.30), RUST = vec3(0.86, 0.43, 0.19), CREAM = vec3(1.0, 0.91, 0.80), PINK = vec3(1.0, 0.64, 0.62);
 
-float oval(vec2 q, vec2 at, vec2 r) { vec2 d = (q - at) / r; return (length(d) - 1.0) * min(r.x, r.y); }
-float limb(vec2 q, vec2 a, vec2 b, float r) { vec2 p = q - a, d = b - a; return length(p - d * clamp(dot(p, d) / dot(d, d), 0.0, 1.0)) - r; }
 // Lays one shape over what is already there, with a soft dark rim. d < 0 is inside.
 void lay(float d, vec3 rgb, float lum, float angle, inout Cat cat) {
   if (d > 0.0) return;

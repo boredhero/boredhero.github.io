@@ -141,6 +141,11 @@ const CACHED_MARK = `ivec2 at = offset + ivec2(z);
           vec4 s = texelFetch(uNow, n, 0);
           int kind = int(s.g * 32.0 + 0.5)`;
 
+// The last seven candidates use the low bits of outCover.y. Reserve the
+// next two bits for the 3 × 3 neighborhood shared by all pixels of a cell.
+const COVER_FLAGS = `
+const uint LAST_ROW = 127u, HAS_FLOW = 128u, NEEDS_NEIGHBORS = 256u;`;
+
 // One texel per stroke cell, plus a strip on the right for the two layers of
 // floating characters. Store float bits exactly in the same integer targets.
 export const STROKES = `#version 300 es
@@ -154,6 +159,7 @@ layout(location = 1) out uvec4 outShape;
 layout(location = 2) out uvec2 outCover;
 ${NOISE}
 ${FLOW}
+${COVER_FLAGS}
 ${MARK_GRID}
 void mark(ivec2 pos, ivec2 grid) {
   outGeometry = outShape = uvec4(0);
@@ -174,25 +180,25 @@ void mark(ivec2 pos, ivec2 grid) {
   outShape = floatBitsToUint(vec4(way, beat, h2));
 }
 
-// Mirror the text pass: the fence hides strokes, and the nearest 3 x 3
-// cells must contain at least one flowing material before we draw any.
-bool needsStrokes(ivec2 i, ivec2 grid) {
-  bool flowing = false;
+// Besides flow, only paint, ordinary strokes and the sky or snow showing
+// through another material need the text pass to visit neighboring cells.
+bool needsStrokes(ivec2 i, ivec2 grid, int here) {
+  bool flowing = false, neighbors = false;
   for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
     ivec2 n = i + ivec2(x, y);
     if (any(lessThan(n, ivec2(0))) || any(greaterThanEqual(n, grid))) continue;
     int kind = int(texelFetch(uNow, n, 0).g * 32.0 + 0.5);
-    if (x == 0 && y == 0 && kind == 8) return false;
+    if (kind == 2 || kind == 19 || (kind == 3 && here != 3) || (kind == 14 && here == 5)) neighbors = true;
     if (flows(kind)) flowing = true;
   }
-  return flowing;
+  outCover.y = (neighbors ? NEEDS_NEIGHBORS : 0u) | (flowing ? HAS_FLOW : 0u);
+  return flowing && here != 8; // the fence hides flowing strokes
 }
 
 // One bit per candidate in the 7 x 5 search, four rows in x and one in y.
 // Recompute neighboring motion from scene cells: this pass is still writing
 // the geometry and shape textures, so it cannot sample them.
 void cover(ivec2 i, ivec2 grid) {
-  if (!needsStrokes(i, grid)) return;
   vec2 center = (vec2(i) + 0.5) * uCell;
   vec2 halfSpan = 0.5 * (uCell - 1.0); // first to last pixel center
   for (int y = -2; y <= 2; y++) for (int x = -3; x <= 3; x++) {
@@ -224,9 +230,9 @@ void main() {
     return;
   }
   if (n.y >= grid.y) { outGeometry = outShape = uvec4(0); return; }
-  cover(n, grid);
   vec4 s = texelFetch(uNow, n, 0);
   int kind = int(s.g * 32.0 + 0.5);
+  if (needsStrokes(n, grid, kind)) cover(n, grid);
   if (!flows(kind)) {
     outGeometry = outShape = uvec4(0);
     return;
@@ -259,7 +265,7 @@ function drawStrokes(cached) {
         if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
 ${ink}
       }`;
-  return `      uvec2 bits = texelFetch(uCover, i, 0).xy;
+  return `      bits.y &= LAST_ROW;
       for (int group = 0; group < 2; group++) {
         uint remaining = bits[group];
         while (remaining != 0u) {
@@ -302,7 +308,7 @@ vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
   vec3 own = mix(mix(lo, hi, c.r), dye.rgb * (0.4 + 0.6 * c.r), dye.a);
   return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
-${FLOW}
+${FLOW}${cached ? COVER_FLAGS : ""}
 ${MARK_GRID}
 bool dabbed(int mat) { return mat == 19; } // painted, not lettered
 void main() {
@@ -346,7 +352,10 @@ void main() {
   }
   if (uRich) {
     vec4 behind = vec4(0), dab = vec4(0); // the topmost dab of paint here
-    float over = -1.0;
+    float over = -1.0;${cached ? `
+    uvec2 bits = texelFetch(uCover, i, 0).xy;
+    flowing = (bits.y & HAS_FLOW) != 0u;
+    if ((bits.y & NEEDS_NEIGHBORS) != 0u)` : ""}
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
       ivec2 n = i + ivec2(x, y);
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;

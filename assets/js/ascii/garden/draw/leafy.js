@@ -1,8 +1,6 @@
 // Garlic, beets, carrots and kale: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js. See crops.js for sizes, colours and where fruit hangs.
-export default `
-int leafyKind; float leafyRow; // the plant just drawn: three crops share one kind of "bunch"
-
+export const leaves = `
 // Where q falls on a leaf that runs from its base along the vector way, bowed upwards by arch.
 // Gives x: 0 at the base to 1 at the tip, y: metres to the side of the midrib, z: the midrib's angle there.
 vec3 leafyOn(vec2 q, vec2 from, vec2 way, float arch) {
@@ -13,7 +11,11 @@ vec3 leafyOn(vec2 q, vec2 from, vec2 way, float arch) {
 }
 // Outline of an oval leaf with a pointed tip, widest a third of the way along.
 float leafyOval(float s) { float u = s * (1.5 - 0.5 * s); return max(4.0 * u * (1.0 - u), 0.0); }
-float leafyBump(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }
+float leafyBump(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }`;
+
+export default `
+int leafyKind; float leafyRow; // the plant just drawn: three crops share one kind of "bunch"
+
 
 bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
   leafyKind = kind; leafyRow = row;

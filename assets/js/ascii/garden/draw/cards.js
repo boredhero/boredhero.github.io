@@ -1,19 +1,34 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
-import decor from "./decor.js";
+import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
-import field from "./field.js";
-import fruiting from "./fruiting.js";
+import field, { vines } from "./field.js";
+import fruiting, { line, blade, tomato, bloom } from "./fruiting.js";
 import greens from "./greens.js";
 import herbs from "./herbs.js";
 import kit from "./kit.js";
-import leafy from "./leafy.js";
-import market from "./market.js";
+import leafy, { leaves } from "./leafy.js";
+import market, { podShapes } from "./market.js";
 import peppers from "./peppers.js";
-import percy from "./percy.js";
+import percy, { outlines } from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
 const FILES = { 3: 4, 4: 0, 5: 4, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
-export const FAMILIES = 10, PERCY = 9;
+
+// Each fragment gets only its own artwork and the helpers it borrows,
+// in declaration order. The first eight names also select the Plant/Fruit pair.
+const drawings = [
+  ["leafy", leaves, leafy],
+  ["fruiting", line, blade, tomato, bloom, fruiting],
+  ["field", line, vines, field],
+  ["market", line, blade, tomato, bloom, vines, podShapes, market],
+  ["herbs", herbs],
+  ["greens", line, leaves, vines, podShapes, greens],
+  ["beans", line, podShapes, beans],
+  ["peppers", line, blade, bloom, peppers],
+  ["decor", outlines, holiday, decor],
+  ["percy", outlines, percy, holiday, hats],
+];
+export const FAMILIES = drawings.length, PERCY = 9;
 export const SLOTS = 10, PICKS = 120; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const PICK_AT = 5 + SLOTS; // where the picks start in a plant's row, after its fruit places. See fill() in ../play.js
 export const family = (shape) => (shape > 99 ? 8 : FILES[shape] ?? (shape > 89 ? 7 : shape > 84 ? 6 : shape > 79 ? 5 : shape > 69 ? 4 : shape > 49 ? 3 : 2));
@@ -27,13 +42,15 @@ float fruitScale(float ripe, bool bySize) {
   return bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4);
 }`;
 
-export default ({ cat, regrow, bed }) => `
+const shared = `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
 uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
-#ifdef VERTEX_STAGE
+`;
+
+const placement = ({ cat, regrow, bed }) => `
 ${GROWTH}
 // Pivot around the base when seen from above. Shallow views stay upright.
 vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
@@ -106,8 +123,9 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   } else {
     world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
   }
-}
-#else
+}`;
+
+const paint = ({ regrow }) => `
 vec3 own; // the colour of this plant's produce
 float ripeness(int i) { // of one fruit, straight from when it was picked
   float picked = texelFetch(uCards, ivec2(${PICK_AT} + i / 4, vId), 0)[i % 4];
@@ -133,35 +151,13 @@ float aboveSoil(vec2 k, float level) {
   k = vec2(k.x * cos(askew) + k.y * sin(askew), k.y * cos(askew) - k.x * sin(askew)); // the soil stays level
   return k.y - level + 0.55 * sqrt(max(1.0 - k.x * k.x, 0.0)) - 0.09 * (noise(vec2(k.x * 6.0, float(vId))) - 0.5);
 }
-${kit}
-${fruiting}
-${leafy}
-${field}
-${market}
-${herbs}
-${peppers}
-${greens}
-${beans}
+${kit}`;
+
+const crop = (name) => `
 Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
   Ink ink = Ink(vec4(0), rgb, -2.0);
   float row = seed * 37.0;
-#if FAMILY == 0
-  leafyPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 1
-  fruitingPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 2
-  fieldPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 3
-  marketPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 4
-  herbsPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 5
-  greensPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 6
-  beansPlant(q, kind, h, row, pad, rgb, dry, ink);
-#elif FAMILY == 7
-  peppersPlant(q, kind, h, row, pad, rgb, dry, ink);
-#endif
+  ${name}Plant(q, kind, h, row, pad, rgb, dry, ink);
   return ink;
 }
 // d is relative to the fruit's centre, r its size, both in metres.
@@ -175,24 +171,17 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   if (kind == 9 || kind == 15) skin = PETAL;
   else if (kind == 4 || kind == 20) skin = BERRY;
   else if (kind == 5 || kind == 11) skin = SEED;
+  ${name}Fruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+  // Some kinds shade themselves. Only their own family defines the extra state.
+  bool shaded = skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55;
 #if FAMILY == 0
-  leafyFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 1
-  fruitingFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+  shaded = shaded || (kind == 10 && leafyKind == 6);
 #elif FAMILY == 2
-  fieldFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 3
-  marketFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 4
-  herbsFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 5
-  greensFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 6
-  beansFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
-#elif FAMILY == 7
-  peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
+  shaded = shaded || fieldAngle != 0.0;
+#elif FAMILY == 4 || FAMILY == 6
+  shaded = true;
 #endif
-  bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6 || FAMILY == 4 || FAMILY == 2 && fieldAngle != 0.0, ink); // these shade themselves
+  bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, shaded, ink);
 #if FAMILY == 2
   if (hit && inside < 1.0 && fieldAngle != 0.0) ink.c.w = fieldAngle;
 #endif
@@ -201,11 +190,9 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   if (herbsGap && ink.c.y > 0.5) return true;
 #endif
   return hit;
-}
+}`;
 
-${percy}
-${decor}
-
+const draw = `
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
 #if FAMILY == 8 || FAMILY == 9
@@ -250,8 +237,11 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
 #if FAMILY == 7
   peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
 #elif FAMILY == 2 || FAMILY == 3 || FAMILY == 5
+#if FAMILY == 5
   if (it.x == 80.0) broccoliTuck(q / grow, pad / grow, leaf_.rgb, ink);
+#elif FAMILY == 2
   if (it.x == 0.0) cornClasp(q / grow, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
+#endif
   vineStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
 #elif FAMILY == 1
   if (part == 0) part = frPart;
@@ -269,5 +259,16 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   return true;
 #endif
 #endif
+}`;
+
+export default function art(cards) {
+  const common = shared + paint(cards);
+  return {
+    vertex: shared + placement(cards),
+    fragment(family) {
+      const [name, ...parts] = drawings[family];
+      const plant = family < 8 ? crop(name) : "";
+      return common + parts.join("\n") + plant + draw;
+    },
+  };
 }
-#endif`;

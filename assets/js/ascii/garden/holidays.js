@@ -3,7 +3,6 @@ import { DOOR, FENCE, GLASS } from "./plan.js";
 
 export const HALLOWEEN = 1, CHRISTMAS = 2, EASTER = 3, FOURTH = 4, NEW_YEAR = 5, BIRTHDAY = 6;
 const NAMES = ["none", "halloween", "christmas", "easter", "fourth", "newyear", "birthday"];
-const BY_MONTH = { 0: NEW_YEAR, 3: EASTER, 6: FOURTH, 9: HALLOWEEN, 11: CHRISTMAS };
 
 function easterSunday(year) { // the anonymous Gregorian method
   const a = year % 19, b = Math.floor(year / 100), c = year % 100;
@@ -22,9 +21,16 @@ export function onDate(date) {
   const until = Math.round((easterSunday(date.getFullYear()) - new Date(date.getFullYear(), date.getMonth(), date.getDate())) / 864e5);
   return until <= 9 && until >= -1 ? EASTER : 0;
 }
-// ?holiday=easter pins one for testing. A month picked from the calendar brings out its holiday.
+// Which decorations are out on a date, by name, and the holiday itself, for the calendar
+export const dressing = (date) => (onDate(date) ? NAMES[onDate(date)] : "");
+const FEASTS = { 101: "New Year", 124: "Birthday", 704: "Fourth of July", 1031: "Halloween", 1225: "Christmas" };
+export function feast(date) {
+  const day = (date.getMonth() + 1) * 100 + date.getDate(), easter = easterSunday(date.getFullYear());
+  return FEASTS[day] || (day === (easter.getMonth() + 1) * 100 + easter.getDate() ? "Easter" : "");
+}
+// ?holiday=easter pins one for testing. date: one picked from the calendar, or null for today.
 const pinned = NAMES.indexOf(new URLSearchParams(globalThis.location?.search).get("holiday"));
-export const holiday = (month) => (pinned >= 0 ? pinned : month === null ? onDate(new Date()) : BY_MONTH[Math.floor(month)] || 0);
+export const holiday = (date) => (pinned >= 0 ? pinned : onDate(date ?? new Date()));
 
 // ---- Decorations. Drawn in draw/decor.js by shape number; each stands on the ground, or at height y ----
 export const DECOR = {
@@ -73,7 +79,7 @@ for (const side of [-1, 1]) { // either side of the greenhouse door and the gate
 for (const [x, z] of [[1.38, 5.62], [-1.75, 1.05], [-1.7, 15.5], [1.38, 38.02]]) put("cake", x, z);
 put("banner", 0, GLASS.from - 0.1, 2.4);
 put("wreath", 0, FENCE.to + 0.95, 1.3);
-const next = new Date(Date.now() + 200 * 864e5).getFullYear(); // from mid-June on, the year to come
+const next = new Date(Date.now() + 182 * 864e5).getFullYear(); // the New Year that the calendar reaches
 put("year", 0, GLASS.from - 0.1, 2.45, next);
 put("year", 0, FENCE.to + 0.75, 2.15, next); // just in front of the gable
 // Eggs to hunt for: along the path, on the bed rims and out in the grass

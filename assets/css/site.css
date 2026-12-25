@@ -754,6 +754,7 @@ footer p {
 }
 
 .scene-controls select,
+.scene-controls .scene-date,
 .scene-controls .scene-time {
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6' fill='none' stroke='%23f5f0dc' stroke-width='1.5'%3E%3Cpath d='M1 .75l4 4 4-4'/%3E%3C/svg%3E") right 0.875rem center / 0.625rem no-repeat;
   padding-right: 2.25rem;
@@ -762,13 +763,14 @@ footer p {
   text-align: left;
 }
 
-.scene-controls .scene-month,
+.scene-controls .scene-date,
 .scene-controls .scene-time {
   padding-left: 2.375rem;
   background: var(--chevron), var(--icon) 0.875rem center / 0.875rem no-repeat;
 }
 
-.scene-controls .scene-month {
+.scene-controls .scene-date {
+  min-width: calc(6ch + 4.625rem);
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23f5f0dc' stroke-width='1.5'%3E%3Cpath d='M1 2.75h12v10.5H1zM1 6h12M4.25.5v3.25M9.75.5v3.25'/%3E%3C/svg%3E");
 }
 
@@ -778,24 +780,28 @@ footer p {
 }
 
 .scene-controls select:hover,
+.scene-controls .scene-date:hover,
 .scene-controls .scene-time:hover {
   background-color: var(--plum);
 }
 
 /* The time of day: a strip of sky to drag along, and the moments people look for */
-.scene-clock {
+.scene-clock,
+.scene-calendar {
   color: var(--cream);
   background: #1b101d;
   font: 600 0.8125rem var(--mono);
 }
 
-.scene-clock[popover] {
+.scene-clock[popover],
+.scene-calendar {
   position: fixed;
   inset: auto 1rem 5rem auto;
   width: 22rem;
   max-width: calc(100vw - 2rem);
   margin: 0;
   padding: 0;
+  overflow-y: auto;
   border: 1px solid var(--line);
 }
 
@@ -856,23 +862,188 @@ footer p {
   box-shadow: 0 0 0 1px var(--cream);
 }
 
-.clock-stops {
+/* The date: a month at a time */
+.calendar-head {
+  display: flex;
+  align-items: center;
+  background: #2d1c2f;
+  border-bottom: 1px solid var(--line);
+}
+
+.calendar-head p {
+  flex: 1;
+  margin: 0;
+  color: var(--accent);
+  text-align: center;
+}
+
+.scene-controls .calendar-head button {
+  width: 3rem;
+  padding: 0;
+  border: 0;
+}
+
+.calendar-head button::before {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: auto;
+  content: "";
+  border: solid currentcolor;
+  border-width: 0 0 2px 2px;
+  transform: translateX(0.125rem) rotate(45deg);
+}
+
+.calendar-head button:last-child::before {
+  transform: translateX(-0.125rem) rotate(225deg);
+}
+
+.scene-calendar table {
+  width: 100%;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.scene-calendar th {
+  height: 2rem;
+  padding: 0;
+  color: var(--lavender);
+  font-weight: 600;
+  text-align: center;
+  opacity: 0.75;
+}
+
+.scene-calendar td {
+  padding: 0;
+}
+
+.scene-controls .scene-calendar td button {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  text-align: center;
+}
+
+.scene-controls .scene-calendar .beyond {
+  color: var(--lavender);
+  opacity: 0.55;
+}
+
+.scene-controls .scene-calendar button:disabled {
+  opacity: 0.25;
+  cursor: default;
+}
+
+.scene-controls .scene-calendar button:disabled:hover {
+  background: transparent;
+}
+
+.scene-controls .scene-calendar [aria-current] {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+/* While the garden is decorated its days are too: a string of lights, and a picture on the day itself */
+.scene-calendar [data-holiday] { --a: #ff5c62; --b: #ffd75e; --c: #63c46c; } /* Christmas */
+.scene-calendar [data-holiday="halloween"] { --a: #ff9440; --b: #b79cff; --c: #ff9440; }
+.scene-calendar [data-holiday="easter"] { --a: #ff9cc8; --b: #ffe07c; --c: #8cd8f0; }
+.scene-calendar [data-holiday="fourth"] { --a: #ff5c62; --b: #fff6e4; --c: #79b4ff; }
+.scene-calendar [data-holiday="newyear"] { --a: #ffd75e; --b: #fff6e4; --c: #ffd75e; }
+.scene-calendar [data-holiday="birthday"] { --a: #ff9cc8; --b: #ffd75e; --c: #79b4ff; }
+
+.scene-controls .scene-calendar [data-holiday] {
+  background: color-mix(in srgb, var(--a) 13%, transparent);
+}
+
+.scene-controls .scene-calendar [data-holiday]:hover {
+  background: color-mix(in srgb, var(--a) 30%, transparent);
+}
+
+.scene-calendar [data-holiday]::before {
+  position: absolute;
+  top: 0.125rem;
+  left: 0;
+  width: 100%;
+  height: 0.1875rem;
+  content: "";
+  background:
+    linear-gradient(var(--a) 0 0) 12% 0 / 0.1875rem 100% no-repeat,
+    linear-gradient(var(--b) 0 0) 50% 0 / 0.1875rem 100% no-repeat,
+    linear-gradient(var(--c) 0 0) 88% 0 / 0.1875rem 100% no-repeat;
+}
+
+.scene-controls .scene-calendar .feast {
+  padding-top: 0.25rem;
+  background: color-mix(in srgb, var(--a) 26%, transparent);
+  font-size: 0.6875rem;
+  line-height: 1.1;
+}
+
+.scene-calendar .feast svg {
+  display: block;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.0625rem auto 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .scene-calendar [data-holiday]::before {
+    animation: twinkle 1.8s steps(2, jump-none) infinite alternate;
+  }
+
+  .scene-calendar td:nth-child(even) [data-holiday]::before {
+    animation-delay: -0.9s;
+  }
+
+  .scene-calendar .feast:not(:disabled) svg {
+    animation: hop 1.8s steps(2, jump-none) infinite alternate;
+  }
+}
+
+@keyframes twinkle {
+  to { opacity: 0.35; }
+}
+
+@keyframes hop {
+  to { translate: 0 -0.125rem; }
+}
+
+.scene-controls .scene-calendar [aria-selected] button {
+  color: #1b101d;
+  background: var(--accent);
+  opacity: 1;
+}
+
+.scene-controls .scene-calendar [aria-selected] .feast { /* keep its colors, so the picture still shows */
+  color: var(--accent);
+  background: color-mix(in srgb, var(--a) 38%, #1b101d);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.scene-calendar button:focus-visible {
+  outline-offset: -3px;
+}
+
+/* One-tap choices under the slider and the calendar */
+.menu-stops {
   display: grid;
   grid-template-columns: 3fr repeat(4, 4fr);
   border-top: 1px solid var(--line);
 }
 
-.scene-controls .clock-stops button {
+.scene-controls .menu-stops button {
   padding: 0;
   font-size: 0.75rem;
   text-align: center;
 }
 
-.scene-controls .clock-stops button:first-child {
+.scene-controls .menu-stops button:first-child {
   border-left: 0;
 }
 
-.scene-controls .clock-stops [aria-pressed="true"] {
+.scene-controls .menu-stops [aria-pressed="true"] {
   color: #1b101d;
   background: var(--accent);
 }
@@ -1187,6 +1358,7 @@ footer {
   }
 
   .scene-controls > select,
+  .scene-controls > .scene-date,
   .scene-controls > .scene-time {
     box-shadow: 0 -1px var(--line);
   }
@@ -1346,11 +1518,12 @@ footer {
   padding: 0;
 }
 
-.scene-controls .scene-sheet .clock-stops button {
+.scene-controls .scene-sheet .menu-stops button {
   min-height: 2.75rem;
 }
 
-.scene-controls .scene-sheet select {
+.scene-controls .scene-sheet select,
+.scene-controls .scene-sheet .scene-date {
   flex: 1;
   min-height: 3rem;
   padding-left: 0;
@@ -1398,6 +1571,11 @@ footer {
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .scene-calendar {
+    width: min(20rem, calc(100vw - 2 * var(--edge)));
+    max-width: none;
+  }
+
   .scene-controls {
     right: max(var(--edge), env(safe-area-inset-right));
     bottom: max(var(--edge), env(safe-area-inset-bottom));

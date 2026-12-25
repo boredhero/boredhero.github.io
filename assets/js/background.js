@@ -3,6 +3,7 @@ import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
 import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
+import { Calendar } from "./calendar.js";
 import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
 
@@ -17,7 +18,8 @@ const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
 const autoOption = qualitySelect.querySelector('[value="auto"]');
 const ultraOption = qualitySelect.querySelector('[value="ultra"]');
-const monthSelect = document.querySelector("#scene-month");
+const dateButton = document.querySelector("#scene-date");
+const calendarMenu = document.querySelector("#scene-calendar");
 const timeButton = document.querySelector("#scene-time");
 const clock = document.querySelector("#scene-clock");
 const clockRange = document.querySelector("#clock-range");
@@ -215,9 +217,9 @@ document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement !== root) gardenFullscreen = false;
 });
 
-const menuOpen = () => [sheet, clock].some((menu) => menu.matches(":popover-open"));
+const menuOpen = () => [sheet, clock, calendarMenu].some((menu) => menu.matches(":popover-open"));
 function closeMenus() {
-  for (const menu of [clock, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
+  for (const menu of [calendarMenu, clock, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
 }
 
 // Hides the page's windows so the whole scene can be played with.
@@ -247,8 +249,8 @@ function label() {
   const { play } = scenes[current];
   document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
-  monthSelect.hidden = !play?.setMonth;
-  if (monthRow) monthRow.hidden = monthSelect.hidden;
+  dateButton.hidden = !play?.setDate;
+  if (dateRow) dateRow.hidden = dateButton.hidden;
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
@@ -322,29 +324,39 @@ qualitySelect.addEventListener("change", () => {
   resetSpeed();
   if (!playing) paint();
 });
-monthSelect.addEventListener("change", async () => {
+const calendar = new Calendar(calendarMenu, async (date) => {
   const scene = scenes[current];
-  if (!renderer || !scene.play?.setMonth) return;
-  scene.play.setMonth(monthSelect.value === "" ? null : Number(monthSelect.value) + 0.45); // mid-month
+  state.date = date ?? undefined;
+  const text = date ? new Intl.DateTimeFormat([], { month: "short", day: "numeric" }).format(date) : "Today";
+  dateButton.textContent = text;
+  dateButton.setAttribute("aria-label", `Date in the garden: ${date ? text : "today"}`);
+  if (!renderer || !scene.play?.setDate) return;
+  scene.play.setDate(date);
   try {
     await renderer.ready(scene); // other plants may be growing now
-    if (scene !== scenes[current]) return;
+    if (scene !== scenes[current] || (state.date ?? null) !== date) return; // another day was picked meanwhile
     renderer.relight(scene);
     renderer.show(scene, !playing); // scrambles from one season into the next
     auto.reset();
     if (!playing) paint();
   } catch (error) { fail(error); }
-  if (state.roam) monthSelect.blur(); // so the walking keys work again
 });
 // Dragging follows the finger. The buttons turn the clock smoothly instead.
 clockRange.addEventListener("input", () => setHour(Number(clockRange.value) % 24, false));
 for (const stop of clockStops) stop.addEventListener("click", () => setHour(stop.dataset.hour === "" ? null : Number(stop.dataset.hour), true));
-clock.addEventListener("beforetoggle", (event) => { // over its button and clear of the controls, which may have wrapped
+// Menus open over their button and clear of the controls, which may have wrapped.
+// On small screens the calendar takes the place of the sheet it was opened from.
+for (const [menu, button] of [[clock, timeButton], [calendarMenu, dateButton]]) menu.addEventListener("beforetoggle", (event) => {
   if (event.newState !== "open") return;
-  const at = timeButton.getBoundingClientRect();
-  clock.style.right = `${Math.max(16, root.clientWidth - at.right)}px`;
-  clock.style.bottom = `${innerHeight - controls.getBoundingClientRect().top + 8}px`;
+  const at = (compact.matches ? sheet : button).getBoundingClientRect(), right = root.clientWidth - at.right;
+  if (compact.matches && root.classList.contains("bare")) menu.style.cssText = `right:${right}px;top:${at.top}px;bottom:auto;max-height:${innerHeight - at.top - 8}px`;
+  else {
+    const above = compact.matches ? at.bottom : controls.getBoundingClientRect().top - 8;
+    menu.style.cssText = `right:${Math.max(compact.matches ? 0 : 16, right)}px;bottom:${innerHeight - above}px;max-height:${above - 8}px`;
+  }
+  if (menu === calendarMenu) calendar.open();
 });
+calendarMenu.addEventListener("toggle", (event) => { if (event.newState === "open") calendar.focus(); });
 reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
 document.addEventListener("visibilitychange", run);
 
@@ -444,7 +456,7 @@ addEventListener("pointermove", (event) => {
   else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
 }, { passive: true });
 // Small screens keep only the essentials out; the rest moves into a sheet.
-let monthRow;
+let dateRow;
 function arrange() {
   closeMenus();
   timeButton.hidden = compact.matches;
@@ -452,17 +464,17 @@ function arrange() {
   if (compact.matches) {
     const row = document.createElement("label");
     row.append("Quality", qualitySelect);
-    monthRow = document.createElement("label");
-    monthRow.append("Month", monthSelect);
+    dateRow = document.createElement("label");
+    dateRow.append("Date", dateButton);
     clock.removeAttribute("popover"); // open in the sheet, where you can watch the sky while you drag
     clock.removeAttribute("style");
     controls.prepend(timeButton);
-    sheet.replaceChildren(nameLabel, switchButton, clock, monthRow, row, fpsRow);
+    sheet.replaceChildren(nameLabel, switchButton, clock, dateRow, row, fpsRow);
   } else {
     controls.prepend(nameLabel, switchButton);
-    monthRow = undefined;
+    dateRow = undefined;
     clock.popover = "auto";
-    moreButton.before(monthSelect, timeButton, clock, qualitySelect);
+    moreButton.before(dateButton, timeButton, clock, qualitySelect);
     sheet.replaceChildren();
   }
 }
@@ -475,7 +487,7 @@ addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !menuOpen() && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { if (clock.matches(":popover-open")) clock.hidePopover(); if (renderer) label(); });
+addEventListener("resize", () => { for (const menu of [calendarMenu, clock]) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });

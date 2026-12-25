@@ -126,11 +126,8 @@ float structureSun(vec3 q) {
   float height = 2.0 * BED_HALF.y;
   if (q.y < height - 0.02) {
     vec2 top = q.xz + (height - q.y) * skyDirection.xz / skyDirection.y;
-    float edge = 1.0;
-    for (int i = 0; i < BEDS; i++) {
-      vec2 d = abs(top - BED[i]) - BED_HALF.xz;
-      edge = min(edge, max(d.x, d.y));
-    }
+    vec2 gap = nearestBedGap(top);
+    float edge = min(1.0, max(gap.x, gap.y));
     vis = smoothstep(-0.03, 0.04, edge);
   }
 

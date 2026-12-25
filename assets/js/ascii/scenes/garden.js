@@ -17,6 +17,14 @@ import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
+// Every row has the same columns. Both shadow distances increase with either
+// axis gap, so the nearest column and row give the nearest bed for both.
+function nearestCenter(axis, component) {
+  const centers = new Set(BEDS.map((bed) => bed[axis]));
+  return [...centers].map((c) => `abs(p.${component} - (${c.toFixed(2)}))`)
+    .reduce((a, b) => `min(${a}, ${b})`);
+}
+
 export default {
   id: "garden",
   name: "Garden",
@@ -462,6 +470,10 @@ ${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+vec2 nearestBedGap(vec2 p) {
+  return vec2(${nearestCenter(0, "x")}, ${nearestCenter(1, "y")}) - BED_HALF.xz;
+}
+
 ${SUNLIGHT}
 ${MATERIAL_LIGHTING}
 ${CONTACT_LIGHTING}
@@ -559,52 +571,54 @@ vec4 scene(vec2 p) {
   greenhouse(rd, cell, best, c, haze);
   if (best < before) own = false; else own = strung;
 
-  // Raised beds
-  for (int i = 0; i < BEDS; i++) {
-    vec2 b = BED[i];
-    vec2 to = b - eye.xz;
-    if (dot(to, rd.xz) < -2.5) continue;
-    if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
-    vec3 q = eye + rd * best;
-    own = false;
-    boardNormal = n;
-    bedWall = n.y <= 0.5;
-    bedRim = -1.0;
-    bool sheltered = indoors(q);
-    float snow = sheltered ? 0.0 : uSeason.w, silver = 0.75 * hash(vec2(float(i), 12.0)); // some beds are older than others
-    if (n.y > 0.5) {
-      vec2 rim = BED_HALF.xz - abs(q.xz - b);
-      bedRim = min(rim.x, rim.y);
-      bool edge = bedRim < 0.06;
-      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
-      if (edge) { // planks along the top, with a post showing at each corner
-        bool cap = max(rim.x, rim.y) < 0.12, side_ = rim.x < rim.y;
-        float along = side_ ? q.z : q.x, over = side_ ? q.x : q.z, grain = noise(vec2(along * 3.0, over * 70.0 + float(i)));
-        c = vec4((cap ? 0.62 + 0.2 * noise(q.xz * 60.0) : 0.66 + 0.26 * grain) + 0.15 * snow, WOOD, 0.0, 0.0);
-        paint(mix(mix(vec3(0.88, 0.7, 0.58), vec3(0.8, 0.78, 0.8), silver), vec3(0.94, 0.95, 1.0), snow * 0.85), 0.9);
-      } else soilInk(q.xz, pad, float(i), soil, c);
-      if (!edge && cover > 0.3) { c.x = mix(c.x, 0.5 + 0.3 * soil, cover); dye.rgb = mix(dye.rgb, vec3(0.94, 0.95, 1.0), cover); }
-      if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
-      if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
-    } else {
-      bool long_ = abs(n.x) > 0.5;
-      float along = long_ ? q.z - b.y : q.x - b.x, end = (long_ ? BED_HALF.z : BED_HALF.x) - abs(along), pad = cell * best;
-      float row = q.y / 0.17, board = floor(row), s = hash(vec2(float(i) + (long_ ? 0.0 : 40.0), board));
-      vec3 span = cellSpan(rd, best, n);
-      float seam = stripe(row, span.y / 0.17, 0.1), wide = max(0.05, 0.6 * (long_ ? span.z : span.x));
-      vec2 k = vec2(along / 0.8 + s * 7.0, 0.0); float cell_ = floor(k.x); // now and then a knot, with the grain flowing round it
-      vec2 knot = vec2((fract(k.x) - 0.5) * 0.8, (fract(row) - 0.35 - 0.3 * hash(vec2(cell_, s))) * 0.17);
-      float ring = length(knot * vec2(0.55, 1.0)), here = step(0.5, hash(vec2(cell_, s + 5.0))) * smoothstep(0.03, 0.012, pad);
-      float grain = 0.62 * noise(vec2(along * 1.6 + s * 30.0, q.y * 44.0 + 6.0 * here * exp(-ring * 30.0))) + 0.38 * noise(vec2(along * 8.0, q.y * 90.0));
-      float lum = 0.4 + 0.46 * grain + 0.1 * (s - 0.5);
-      lum = mix(lum, 0.2 + 0.25 * step(0.55, fract(ring * 70.0)), here * step(ring, 0.026));
-      vec3 tone = mix(mix(vec3(0.88, 0.64, 0.5), vec3(0.76, 0.56, 0.56), s), vec3(0.74, 0.74, 0.78), silver * (0.6 + 0.4 * s));
-      if (end < max(0.07, wide)) { lum = 0.6 + 0.28 * noise(vec2(along * 80.0, q.y * 5.0)); seam = 0.0; tone = mix(tone, vec3(0.96, 0.8, 0.66), 0.35); } // corner posts
-      else if (end < max(0.07, wide) + max(0.018, pad)) lum *= 0.45;
-      else if (pad < 0.016 && length(vec2(end - 0.115, (abs(fract(row) - 0.55) - 0.22) * 0.17)) < max(0.0085, pad * 0.7)) { lum = 0.16; tone = vec3(0.56, 0.5, 0.56); } // nails
-      float damp = smoothstep(0.075, 0.02, q.y - 0.05 * noise(vec2(along * 9.0, float(i)))); // moss and splashed soil at the foot
-      c = vec4(mix(lum, 0.12, seam) * (long_ ? 1.0 : 0.8), WOOD, 0.0, 0.0);
-      paint(mix(tone, sheltered ? vec3(0.5, 0.36, 0.32) : vec3(0.44, 0.58, 0.36), 0.75 * damp), 0.88);
+  // Above the raised beds, only descending rays can reach a rim or wall.
+  if (rd.y < 0.0 || eye.y <= 2.0 * BED_HALF.y) {
+    for (int i = 0; i < BEDS; i++) {
+      vec2 b = BED[i];
+      vec2 to = b - eye.xz;
+      if (dot(to, rd.xz) < -2.5) continue;
+      if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
+      vec3 q = eye + rd * best;
+      own = false;
+      boardNormal = n;
+      bedWall = n.y <= 0.5;
+      bedRim = -1.0;
+      bool sheltered = indoors(q);
+      float snow = sheltered ? 0.0 : uSeason.w, silver = 0.75 * hash(vec2(float(i), 12.0)); // some beds are older than others
+      if (n.y > 0.5) {
+        vec2 rim = BED_HALF.xz - abs(q.xz - b);
+        bedRim = min(rim.x, rim.y);
+        bool edge = bedRim < 0.06;
+        float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
+        if (edge) { // planks along the top, with a post showing at each corner
+          bool cap = max(rim.x, rim.y) < 0.12, side_ = rim.x < rim.y;
+          float along = side_ ? q.z : q.x, over = side_ ? q.x : q.z, grain = noise(vec2(along * 3.0, over * 70.0 + float(i)));
+          c = vec4((cap ? 0.62 + 0.2 * noise(q.xz * 60.0) : 0.66 + 0.26 * grain) + 0.15 * snow, WOOD, 0.0, 0.0);
+          paint(mix(mix(vec3(0.88, 0.7, 0.58), vec3(0.8, 0.78, 0.8), silver), vec3(0.94, 0.95, 1.0), snow * 0.85), 0.9);
+        } else soilInk(q.xz, pad, float(i), soil, c);
+        if (!edge && cover > 0.3) { c.x = mix(c.x, 0.5 + 0.3 * soil, cover); dye.rgb = mix(dye.rgb, vec3(0.94, 0.95, 1.0), cover); }
+        if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
+        if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
+      } else {
+        bool long_ = abs(n.x) > 0.5;
+        float along = long_ ? q.z - b.y : q.x - b.x, end = (long_ ? BED_HALF.z : BED_HALF.x) - abs(along), pad = cell * best;
+        float row = q.y / 0.17, board = floor(row), s = hash(vec2(float(i) + (long_ ? 0.0 : 40.0), board));
+        vec3 span = cellSpan(rd, best, n);
+        float seam = stripe(row, span.y / 0.17, 0.1), wide = max(0.05, 0.6 * (long_ ? span.z : span.x));
+        vec2 k = vec2(along / 0.8 + s * 7.0, 0.0); float cell_ = floor(k.x); // now and then a knot, with the grain flowing round it
+        vec2 knot = vec2((fract(k.x) - 0.5) * 0.8, (fract(row) - 0.35 - 0.3 * hash(vec2(cell_, s))) * 0.17);
+        float ring = length(knot * vec2(0.55, 1.0)), here = step(0.5, hash(vec2(cell_, s + 5.0))) * smoothstep(0.03, 0.012, pad);
+        float grain = 0.62 * noise(vec2(along * 1.6 + s * 30.0, q.y * 44.0 + 6.0 * here * exp(-ring * 30.0))) + 0.38 * noise(vec2(along * 8.0, q.y * 90.0));
+        float lum = 0.4 + 0.46 * grain + 0.1 * (s - 0.5);
+        lum = mix(lum, 0.2 + 0.25 * step(0.55, fract(ring * 70.0)), here * step(ring, 0.026));
+        vec3 tone = mix(mix(vec3(0.88, 0.64, 0.5), vec3(0.76, 0.56, 0.56), s), vec3(0.74, 0.74, 0.78), silver * (0.6 + 0.4 * s));
+        if (end < max(0.07, wide)) { lum = 0.6 + 0.28 * noise(vec2(along * 80.0, q.y * 5.0)); seam = 0.0; tone = mix(tone, vec3(0.96, 0.8, 0.66), 0.35); } // corner posts
+        else if (end < max(0.07, wide) + max(0.018, pad)) lum *= 0.45;
+        else if (pad < 0.016 && length(vec2(end - 0.115, (abs(fract(row) - 0.55) - 0.22) * 0.17)) < max(0.0085, pad * 0.7)) { lum = 0.16; tone = vec3(0.56, 0.5, 0.56); } // nails
+        float damp = smoothstep(0.075, 0.02, q.y - 0.05 * noise(vec2(along * 9.0, float(i)))); // moss and splashed soil at the foot
+        c = vec4(mix(lum, 0.12, seam) * (long_ ? 1.0 : 0.8), WOOD, 0.0, 0.0);
+        paint(mix(tone, sheltered ? vec3(0.5, 0.36, 0.32) : vec3(0.44, 0.58, 0.36), 0.75 * damp), 0.88);
+      }
     }
   }
 

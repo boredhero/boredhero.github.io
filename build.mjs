@@ -5,11 +5,18 @@ import { build } from "esbuild";
 await rm("dist", { recursive: true, force: true });
 const files = [
   "index.html", "CNAME", "LICENSE.txt", "roman_dinner",
-  "assets/css", "assets/files", "assets/fonts", "assets/images",
+  "assets/files", "assets/fonts", "assets/images",
 ];
 for (const path of files) {
   await cp(path, `dist/${path}`, { recursive: true });
 }
+
+// Full CSS minification can round translucent colors to 8-bit alpha.
+await build({
+  entryPoints: ["assets/css/site.css"],
+  outdir: "dist/assets/css",
+  minifyWhitespace: true,
+});
 
 for (const [entry, format] of [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]]) {
   await build({

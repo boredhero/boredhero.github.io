@@ -7,6 +7,7 @@ import { Calendar } from "./calendar.js";
 import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
 import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
+import { WeatherMenu } from "./weather-menu.js";
 
 const SWITCH_SECONDS = 1.1;
 const root = document.documentElement;
@@ -34,6 +35,8 @@ const clock = document.querySelector("#scene-clock");
 const clockRange = document.querySelector("#clock-range");
 const clockLabel = document.querySelector("#clock-label");
 const clockStops = clock.querySelectorAll("[data-hour]");
+const forecastButton = document.querySelector("#scene-forecast"); // only in the sheet
+const weatherBox = document.querySelector("#scene-weather");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
 const showFps = document.querySelector("#show-fps");
@@ -47,7 +50,7 @@ const params = new URLSearchParams(location.search);
 const speed = { elapsed: 0, frames: 0 };
 
 const state = {
-  time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
+  time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, calm: reducedMotion.matches, ripples: new Float32Array(12).fill(-1),
 };
 let auto;
 let renderer;
@@ -101,6 +104,11 @@ function setHour(hour, glide) {
   showHour();
   if (renderer && still) paint();
 }
+// A choice shows at once, even in a still picture
+const weatherMenu = new WeatherMenu(weatherBox, { button: forecastButton, clock: clockRange, changed: () => {
+  auto.reset();
+  if (renderer && !request) paint();
+} });
 // One button for both: "Today, now" until something is picked
 function labelWhen(time) {
   const date = scenes[current].play?.setDate ? `${dateButton.textContent}, ` : "", text = date + time;
@@ -115,6 +123,7 @@ function showHour() {
   if (Number(clockRange.value) % 24 !== hour) clockRange.value = hour; // both ends of the slider are midnight
   clockRange.setAttribute("aria-valuetext", now ? `Now, ${time}` : time);
   for (const stop of clockStops) stop.setAttribute("aria-pressed", stop.dataset.hour === String(chosenHour ?? ""));
+  weatherMenu.refresh(scenes[current].play?.weather, state.date ?? new Date(), hour);
 }
 // Weights for dawn, day, dusk and night.
 function skyFor(hour) {
@@ -205,6 +214,7 @@ function setPlaying(value) {
   playing = value;
   pauseButton.setAttribute("aria-label", playing ? "Pause animation" : "Play animation");
   pauseButton.dataset.playing = playing;
+  weatherMenu.play(playing && !state.calm);
   run();
 }
 
@@ -229,7 +239,7 @@ document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement !== root) gardenFullscreen = false;
 });
 
-const panels = [whenMenu, calendarMenu, installMenu].filter(Boolean); // each opens over its button
+const panels = [whenMenu, calendarMenu, weatherBox, installMenu].filter(Boolean); // each opens over its button
 const menuOpen = () => [sheet, ...panels].some((menu) => menu.matches(":popover-open"));
 function closeMenus() {
   for (const menu of [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
@@ -267,6 +277,7 @@ function label() {
   dateButton.hidden = calendarMenu.hidden = !play?.setDate;
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
+  if (weatherRow) weatherRow.hidden = forecastButton.hidden;
   supportRow.hidden = !state.roam;
   if (installRow) installRow.hidden = !canInstall() || !(play || app);
   root.classList.toggle("playable", Boolean(play));
@@ -367,8 +378,8 @@ const calendar = new Calendar(calendarMenu, async (date) => {
 clockRange.addEventListener("input", () => setHour(Number(clockRange.value) % 24, false));
 for (const stop of clockStops) stop.addEventListener("click", () => setHour(stop.dataset.hour === "" ? null : Number(stop.dataset.hour), true));
 // Menus open over their button and clear of the controls, which may have wrapped.
-// On small screens the calendar takes the place of the sheet it was opened from.
-for (const [menu, button] of [[calendarMenu, dateButton], [sheet, moreButton], [whenMenu, timeButton], [installMenu, moreButton]]) menu?.addEventListener("beforetoggle", (event) => {
+// On small screens the calendar and the weather take the place of the sheet they were opened from.
+for (const [menu, button] of [[calendarMenu, dateButton], [weatherBox, forecastButton], [sheet, moreButton], [whenMenu, timeButton], [installMenu, moreButton]]) menu?.addEventListener("beforetoggle", (event) => {
   if (event.newState !== "open") return;
   if (menu === sheet && compact.matches) { sheet.style.cssText = ""; return; } // the stylesheet places it on small screens
   const at = (compact.matches ? sheet : button).getBoundingClientRect(), right = root.clientWidth - at.right;
@@ -380,7 +391,11 @@ for (const [menu, button] of [[calendarMenu, dateButton], [sheet, moreButton], [
   if (menu === calendarMenu || menu === whenMenu) calendar.open();
 });
 for (const menu of [calendarMenu, whenMenu]) menu.addEventListener("toggle", (event) => { if (event.newState === "open") calendar.focus(); });
-reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
+for (const menu of [weatherBox, whenMenu]) menu.addEventListener("toggle", (event) => {
+  weatherMenu.show(event.newState === "open");
+  if (menu === weatherBox && event.newState === "open") weatherMenu.focus();
+});
+reducedMotion.addEventListener("change", () => { state.calm = reducedMotion.matches; setPlaying(!state.calm); });
 document.addEventListener("visibilitychange", run);
 
 // Passive listeners only: touch must never fight scrolling.
@@ -480,28 +495,30 @@ addEventListener("pointermove", (event) => {
   else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
 }, { passive: true });
 // Small screens keep only the essentials out; the rest moves into a sheet.
-let dateRow;
+let dateRow, weatherRow;
 function arrange() {
   closeMenus();
   const fill = (...rows) => sheet.replaceChildren(...rows.filter(Boolean)); // some pages have fewer
   const row = document.createElement("label");
   row.append("Quality", qualityLabel, qualitySelect);
   timeButton.hidden = compact.matches;
-  for (const part of [calendarMenu, clock]) part.removeAttribute("style");
+  for (const part of [calendarMenu, clock, weatherBox]) part.removeAttribute("style");
   if (compact.matches) {
     nameButton.remove();
     dateRow = document.createElement("label");
     dateRow.append("Date", dateButton);
-    calendarMenu.popover = "auto"; // too tall to share the sheet, so it opens over it
+    weatherRow = document.createElement("label");
+    weatherRow.append("Weather", forecastButton);
+    calendarMenu.popover = weatherBox.popover = "auto"; // too tall to share the sheet, so they open over it
     controls.prepend(timeButton);
     if (clearButton) pauseButton.before(clearButton);
-    moreButton.before(calendarMenu);
-    fill(nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow, supportRow); // you can watch the sky while you drag
+    moreButton.before(weatherBox, calendarMenu);
+    fill(nameLabel, switchButton, clock, dateRow, weatherRow, row, fpsRow, installRow, supportRow); // you can watch the sky while you drag
   } else {
-    dateRow = undefined;
-    for (const button of [dateButton, switchButton]) button?.remove(); // the name and one button for both do their work here
-    calendarMenu.removeAttribute("popover");
-    whenMenu.replaceChildren(calendarMenu, clock);
+    dateRow = weatherRow = undefined;
+    for (const button of [dateButton, forecastButton, switchButton]) button?.remove(); // the name and one button for both do their work here
+    for (const part of [calendarMenu, weatherBox]) part.removeAttribute("popover");
+    whenMenu.replaceChildren(calendarMenu, clock, weatherBox);
     nameButton.replaceChildren(nameLabel);
     controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
     moreButton.before(timeButton);

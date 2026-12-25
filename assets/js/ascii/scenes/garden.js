@@ -19,6 +19,7 @@ import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today,
 export default {
   id: "garden",
   name: "Garden",
+  strokes: true,
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,

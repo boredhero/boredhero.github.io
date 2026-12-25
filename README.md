@@ -112,7 +112,10 @@ motion directly.
 `cards.js` places plants and Percy the cat in the scene with depth sorting and
 click detection. The garden groups visible cards into distance bands, then
 sorts by exact distance within each band. It reuses the sorting buffers
-across frames and preserves the original order for ties.
+across frames and preserves the original order for ties. The plant table
+stores geometry, colors and fruit positions once. Month changes update
+growth and shaking in one texel per row. Harvesting also updates the
+individual pick time the shader uses to regrow that fruit.
 
 All ten card families use the same vertex shader for placement. Each
 fragment shader includes the drawing for one family and its shared helpers.
@@ -121,6 +124,11 @@ helpers in declaration order. When a drawing borrows a helper from another
 file, export the helper and add it to both families in the table. With
 `glslangValidator` on the path, `node --test` also checks that all ten
 shader pairs link, including those for plants out of season.
+
+When the month changes, the renderer looks up programs by scene and card
+family, assembling shader source only for new families. It uploads the
+updated plant table in one call. Individual picks still update only the
+affected rows.
 
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their

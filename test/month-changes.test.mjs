@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { Cards } from "../assets/js/ascii/cards.js";
+import { Renderer } from "../assets/js/ascii/renderer.js";
+
+test("calendar changes assemble only new card families and a graphics reset rebuilds them", async () => {
+  let linked = 0;
+  const gl = {
+    LINK_STATUS: 1, ACTIVE_UNIFORMS: 2,
+    getExtension() {}, createVertexArray() {}, bindVertexArray() {},
+    isContextLost: () => false,
+    createProgram: () => ({}), createShader() {}, shaderSource() {}, compileShader() {}, attachShader() {},
+    linkProgram() { linked++; },
+    getProgramParameter(p, which) { return which === this.LINK_STATUS; },
+  };
+  const renderer = new Renderer({ getContext: () => gl });
+  renderer.settled = async () => {};
+  const built = [];
+  const art = { vertex: "place", fragment(family) { built.push(family); return "draw"; } };
+  let active = [0, 2];
+  const scene = { id: "garden", body: "", cards: { art, present: () => active } };
+  renderer.cardsOf = (s) => ({ warm(families) { for (const f of families) renderer.cardProgram(s, f); } });
+
+  await renderer.ready(scene);
+  const first = renderer.cardProgram(scene, 0);
+  assert.equal(linked, 4); // text, scene, two card programs
+  active = [2];
+  await renderer.ready(scene);
+  active = [0, 1, 2];
+  await renderer.ready(scene);
+  assert.deepEqual(built, [0, 2, 1]);
+  assert.equal(renderer.cardProgram(scene, 0), first);
+  assert.notEqual(renderer.cardProgram(scene, 1), first);
+  assert.notEqual(renderer.cardProgram({ ...scene, id: "other" }, 0), first);
+
+  renderer.start();
+  await renderer.ready(scene);
+  assert.deepEqual(built, [0, 2, 1, 0, 0, 1, 2]);
+  assert.notEqual(renderer.cardProgram(scene, 0), first);
+});
+
+test("calendar changes upload the entire table once, while picks update just the dirty rows", () => {
+  const width = 2, height = 4;
+  const array = Float32Array.from({ length: width * height * 4 }, (_, i) => i);
+  const copy = new Float32Array(array.length);
+  const transfers = [];
+  const gl = {
+    texSubImage2D(target, level, x, y, w, h, format, type, data, offset = 0) {
+      transfers.push([x, y, w, h]);
+      copy.set(data.subarray(offset, offset + w * h * 4), y * width * 4);
+    },
+  };
+  const cards = Object.assign(Object.create(Cards.prototype), {
+    renderer: { gl }, scene: { cards: { data: { width, height, array }, update: (dirty) => ({ dirty }) } },
+    resize() {}, begin() {}, drawBatches() {}, end() {}, answer() {},
+  });
+  // A pending pick can leave the changed rows in a different order.
+  cards.draw([2, 0, 1, 3], {});
+  assert.deepEqual(transfers, [[0, 0, width, height]]);
+  assert.deepEqual(copy, array);
+
+  transfers.length = 0;
+  array[10] = -42;
+  array[31] = -24;
+  cards.draw([3, 1], {});
+  assert.deepEqual(transfers, [[0, 3, width, 1], [0, 1, width, 1]]);
+  assert.deepEqual(copy, array);
+  transfers.length = 0;
+  cards.draw([], {});
+  assert.deepEqual(transfers, []);
+});

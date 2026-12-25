@@ -117,7 +117,7 @@ export class Cards {
 
   useFamily(family) {
     const { gl } = this.renderer;
-    const program = this.programs[family] ||= this.renderer.program(...cardShaders(this.scene, family));
+    const program = this.programs[family] ||= this.renderer.cardProgram(this.scene, family);
     gl.useProgram(program.p);
     // begin() binds the plant table here. Unit 0 can hold our own depth attachment.
     gl.uniform1i(program.at.uCards, 3);
@@ -161,7 +161,12 @@ export class Cards {
     this.resize();
     const { ids, dirty, shadowRevision } = update(view);
     this.begin();
-    for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
+    if (dirty.length === data.height) {
+      // A calendar change updates the whole table, including any pending picks.
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, data.width, data.height, gl.RGBA, gl.FLOAT, data.array);
+    } else {
+      for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
+    }
     this.drawBatches(ids, view, camera, uniforms);
     this.shadows?.draw(view, uniforms, shadowRevision, (casters, sun) => this.drawBatches(casters, view, sun, uniforms));
     this.end();

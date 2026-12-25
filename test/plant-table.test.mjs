@@ -49,3 +49,28 @@ test("plant rows retain geometry and individual harvest times through season cha
   assert.equal(array[first], 70);
   assert.equal(array[first + 1], now);
 });
+
+test("a rabbit bothered too often holds a grudge, and forgives", async (t) => {
+  let now = 500;
+  t.mock.method(performance, "now", () => now * 1000);
+  globalThis.location = { search: "?holiday=easter" };
+  t.after(() => { delete globalThis.location; });
+  const { decorations } = await import("../assets/js/ascii/garden/holidays.js");
+  const { cards, press } = await import("../assets/js/ascii/garden/play.js");
+  const id = PLANTS.length + decorations.findIndex((d) => d.name === "bunny");
+  const until = () => cards.data.array[id * cards.data.width * 4 + 13];
+  assert.equal(until(), 0);
+  for (let i = 0; i < 5; i++) { press([{ id, part: 0 }]); now += 1; }
+  assert.equal(until(), 0); // still patient
+  press([{ id, part: 0 }]);
+  assert.ok(until() > now);
+  const killer = () => cards.data.array[id * cards.data.width * 4 + 14];
+  assert.equal(killer(), 0);
+  for (let i = 0; i < 6; i++) press([{ id, part: 0 }]);
+  assert.ok(killer() > now); // now you've done it
+  now += 60;
+  assert.ok(until() < now); // over it
+  const last = until();
+  for (let i = 0; i < 8; i++) { press([{ id, part: 0 }]); now += 4; } // a pat now and then is fine
+  assert.equal(until(), last);
+});

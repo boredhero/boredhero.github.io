@@ -217,6 +217,16 @@ const ripe = (f) => slot(f) >= 0 && ripeness(PLANTS[f.id], slot(f), growth(PLANT
 // found: what the pointer is over, nearest first. Ripe produce wins, then Percy, then a plant.
 export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || found.find((f) => f.id === CAT) || found[0];
 
+// Bother a rabbit six times in a row and it glares at you for a while. Twelve, and it is no ordinary rabbit.
+// Its color's green and blue hold when each of those ends
+const PATIENCE = 6, LIMIT = 12, GRUDGE = 9;
+function bother(rabbit, row) {
+  const now = seconds();
+  rabbit.bothered = now - (rabbit.shaken ?? -99) < 2.5 ? (rabbit.bothered || 0) + 1 : 1;
+  if (rabbit.bothered >= PATIENCE) table[row * COLUMNS * 4 + 13] = now + GRUDGE;
+  if (rabbit.bothered >= LIMIT) table[row * COLUMNS * 4 + 14] = now + GRUDGE;
+}
+
 // Shakes the plant, and picks the produce if it was ripe. Returns the crop picked, if any.
 export function press(found) {
   const hit = choose(found);
@@ -224,6 +234,7 @@ export function press(found) {
   if (hit.id === CAT) { return { petted: percy.pet() }; }
   const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
   const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
+  if (plant.name === "bunny") bother(plant, hit.id);
   plant.shaken = seconds();
   if (pick || joy) {
     const which = joy ? 0 : slot(hit);

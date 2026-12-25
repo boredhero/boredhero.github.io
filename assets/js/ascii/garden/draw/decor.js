@@ -24,6 +24,12 @@ float starry(vec2 d, float r) { // five points
   float a = abs(fract(atan(d.x, d.y) / TAU * 5.0 + 0.5) - 0.5) * 2.0;
   return length(d) - r * mix(1.0, 0.42, a);
 }
+float heart(vec2 p) { // about 1.2 wide and 1.1 tall, its point at the origin
+  p.x = abs(p.x);
+  if (p.x + p.y > 1.0) return length(p - vec2(0.25, 0.75)) - 0.3536;
+  vec2 a = p - vec2(0.0, 1.0), b = p - 0.5 * max(p.x + p.y, 0.0);
+  return sqrt(min(dot(a, a), dot(b, b))) * sign(p.x - p.y);
+}
 vec3 festive(float n) {
   n = mod(n, 4.0);
   return n < 0.5 ? vec3(1.0, 0.3, 0.26) : n < 1.5 ? vec3(1.0, 0.8, 0.34) : n < 2.5 ? vec3(0.42, 0.66, 1.0) : vec3(0.98, 0.5, 0.86);
@@ -41,7 +47,9 @@ void jackOLantern(vec2 q, float h, float seed, float pad, inout Ink ink) {
   float body = length(k) - 1.0 - 0.035 * (rib - 0.5) - 0.05 * smoothstep(0.4, 0.0, abs(k.x - 0.0)) * -step(0.0, k.y);
   if (body > 0.0) return;
   float groove = mix(0.75, smoothstep(0.0, 0.5, rib), detail(0.05 * (1.0 - abs(k.x)), pad));
-  put(body * r.y, 0.03, mix(vec3(0.86, 0.27, 0.07), vec3(1.0, 0.44, 0.1), groove), 0.5 + 0.4 * groove, SKIN, 0.5, ink);
+  float dark = 1.0 - uDirectSun.w;
+  put(body * r.y, 0.03, mix(vec3(0.86, 0.27, 0.07), vec3(1.0, 0.44, 0.1), groove), (0.5 + 0.4 * groove) * mix(1.0, 0.72, dark), SKIN, 0.5, ink);
+  if (dark > 0.5) { ink.c.y = LIGHT; ink.c.x *= 0.9; ink.rgb = mix(ink.rgb, vec3(0.96, 0.36, 0.08), 0.5); } // lit from inside, so it stays orange
   // The face, in units of the pumpkin's half height
   vec2 p = k * vec2(1.12, 1.0);
   float x = abs(p.x), least = pad / r.y, cut;
@@ -65,11 +73,11 @@ void jackOLantern(vec2 q, float h, float seed, float pad, inout Ink ink) {
   }
   cut = min(cut, mouth);
   float flame = 0.9 + 0.06 * sin(uTime * 2.1 + seed * 40.0) + 0.04 * sin(uTime * 3.7 + seed * 90.0);
-  if (cut < max(0.0, least * 0.55 - 0.05)) shines(-1.0, mix(vec3(1.0, 0.95, 0.62), vec3(1.0, 0.86, 0.4), smoothstep(-0.5, 0.5, p.y)), flame, 0.3 * flame, ink);
+  if (cut < max(0.0, least * 0.55 - 0.05)) shines(-1.0, mix(vec3(1.0, 0.93, 0.5), vec3(1.0, 0.76, 0.2), smoothstep(-0.5, 0.5, p.y)), flame * 1.05, 0.3 * flame, ink);
   else { // the flesh round the cuts is lit from within
     float near = smoothstep(0.34, 0.0, cut) * flame;
-    ink.rgb = mix(ink.rgb, vec3(1.0, 0.5, 0.12), 0.5 * near);
-    ink.c.x += 0.12 * near; ink.c.z = 0.2 * near;
+    ink.rgb = mix(ink.rgb, vec3(1.0, 0.6, 0.14), 0.7 * near);
+    ink.c.x += (0.12 + 0.2 * dark) * near; ink.c.z = 0.15 * near;
   }
 }
 void ghost(vec2 q, float seed, float pad, inout Ink ink) {
@@ -119,6 +127,8 @@ void fir(vec2 q, float h, float seed, float pad, inout Ink ink) {
     float snow = smoothstep(0.0, 0.12, heap - s);
     if (snow > 0.3) { ink.c = vec4(0.62 + 0.4 * snow, SNOW, 0.0, 0.5); ink.rgb = SNOWY; }
   }
+  float swag = (q.y + 0.1 * cos(q.x * 9.0 + 1.0) - q.x * 0.16 - from) / tall * 4.2 - 0.25, rope = fract(swag) - 0.5; // a gold garland, wound round and round
+  if (up > 0.03 && up < 0.94 && x < wide - 0.02 && abs(rope) * tall / 4.2 < max(0.016, pad * 0.6)) { ink.c = vec4(0.95 + 0.25 * sin(q.x * 120.0) * detail(0.026, pad), SKIN, 0.1, 0.0); ink.rgb = GOLD; }
   // Lights and baubles, strung in rows that sag with the boughs
   float row = floor(tier * 1.5), ry = (row + 0.5) / 1.5, rn = floor(ry), gap = 0.15;
   float reach = 0.8 * (1.0 - rn / 6.4) * (1.0 - 0.52 * (ry - rn)) - 0.035;
@@ -273,19 +283,36 @@ void basket(vec2 q, float seed, float pad, inout Ink ink) {
   put(limb(b, vec2(0.01, 0.0), vec2(0.045, -0.09), 0.013), 0.01, vec3(1.0, 0.56, 0.74), 1.0, SKIN, 0.4, ink);
   put(length(vec2(b.x - 0.05, b.y - 0.25 * b.x) / vec2(0.048, 0.032)) * 0.03 - 0.03, 0.015, vec3(1.0, 0.62, 0.78), 1.15, SKIN, 0.5, ink);
 }
-void rabbit(vec2 q, float seed, float pad, inout Ink ink) {
+void bone(vec2 q, vec2 a, vec2 b, float pad, inout Ink ink) {
+  vec2 side = normalize(vec2(a.y - b.y, b.x - a.x)) * 0.014; float thick = max(0.011, pad * 0.55), d = limb(q, a, b, thick);
+  d = min(d, min(min(length(q - a - side), length(q - a + side)), min(length(q - b - side), length(q - b + side))) - thick * 1.35);
+  put(d, 0.008, vec3(0.98, 0.94, 0.82), 0.95, SKIN, 0.0, ink);
+}
+void rabbit(vec2 q, float seed, float pad, vec2 until, inout Ink ink) { // until: when it stops being cross, and when it stops being a killer
+  float cross_ = smoothstep(0.0, 1.2, until.x - uNow), wild = smoothstep(0.0, 1.2, until.y - uNow);
+  if (wild > 0.5) { // what is left of the last ones
+    bone(q, vec2(-0.4, 0.03), vec2(-0.24, 0.07), pad, ink); bone(q, vec2(0.25, 0.025), vec2(0.42, 0.04), pad, ink); bone(q, vec2(0.3, 0.11), vec2(0.38, 0.0), pad, ink);
+    vec2 s = q - vec2(-0.33, 0.13); put(min(length(s) - 0.062, boxed(s, vec2(0.0, -0.06), vec2(0.034, 0.028))), 0.02, vec3(1.0, 0.96, 0.86), 1.0, SKIN, 0.0, ink);
+    if (length(vec2(abs(s.x) - 0.025, s.y + 0.004)) < max(0.016, pad * 0.7)) { ink.c = vec4(0.2, SOLID, 0.0, 0.0); ink.rgb = vec3(0.24, 0.16, 0.22); }
+  }
+  float leap = wild * sin(3.14159 * min(fract(uTime * 0.85 + seed) * 1.7, 1.0)); // straight for the throat
+  q.y -= 0.17 * leap; q = vec2(q.x, q.y - 0.3) / (1.0 + 0.32 * leap) + vec2(0.0, 0.3); pad /= 1.0 + 0.32 * leap;
+  q.x += 0.006 * cross_ * sin(uTime * 55.0);
+  q /= 1.4; pad /= 1.4;
   float pick = fract(seed * 11.3), t = uTime * 0.7 + seed * 30.0;
   vec3 coat = pick < 0.4 ? vec3(0.84, 0.62, 0.44) : pick < 0.7 ? vec3(0.72, 0.7, 0.76) : vec3(1.0, 0.95, 0.9), pale = vec3(1.0, 0.94, 0.88), pink = vec3(1.0, 0.64, 0.7);
+  coat = mix(coat, vec3(1.0, 0.98, 0.97), wild);
   float x = abs(q.x), s = q.x < 0.0 ? -1.0 : 1.0, twitch = pow(max(0.0, sin(t)), 12.0) * 0.02;
   q.y /= 1.0 + 0.008 * sin(uTime * 1.9 + seed * 9.0); // breathing
   // Ears: long, set close, one of them tipping over a little
-  vec2 root = vec2(0.036, 0.375), tip = s > 0.0 ? vec2(0.1 + twitch, 0.545) : vec2(0.058, 0.585);
+  vec2 root = vec2(0.04, 0.38), tip = s > 0.0 ? vec2(0.125 + twitch, 0.53) : vec2(0.06, 0.6);
   vec2 along = tip - root, e = vec2(x, q.y) - root;
   float f = clamp(dot(e, along) / dot(along, along), 0.0, 1.0), off = length(e - along * f), fat = 0.024 + 0.014 * sin(f * 3.14159);
   put(off - max(fat, pad * 0.8), 0.018, coat, 0.95, FUR, 0.5 - s * 0.08, ink);
   if (off < fat * 0.55 && f > 0.08) { ink.rgb = mix(ink.rgb, pink, detail(0.04, pad)); ink.c.x = 0.95; }
   float ruff = noise(q * 38.0) * detail(0.03, pad) * 0.16;
-  put(oval(q, vec2(0.0, 0.135), vec2(0.142, 0.15)), 0.035, coat, 0.82 + ruff, FUR, 0.5 - q.x * 1.6, ink);
+  put(length(q - vec2(-0.15, 0.09)) - 0.05, 0.02, pale, 1.05, FUR, 0.5, ink); // the tail
+  put(oval(q, vec2(0.0, 0.14), vec2(0.128, 0.165)), 0.035, coat, 0.82 + ruff, FUR, 0.5 - q.x * 1.6, ink);
   put(oval(vec2(x, q.y), vec2(0.105, 0.075), vec2(0.066, 0.078)), 0.026, coat, 0.92 + ruff, FUR, 0.4, ink); // haunches
   float belly = smoothstep(1.15, 0.55, length((q - vec2(0.0, 0.15)) / vec2(0.075, 0.1)));
   ink.rgb = mix(ink.rgb, pale, 0.85 * belly); ink.c.x += 0.12 * belly * step(0.5, ink.c.y);
@@ -299,9 +326,23 @@ void rabbit(vec2 q, float seed, float pad, inout Ink ink) {
   float cheek = smoothstep(1.0, 0.2, length(vec2(x - 0.07, q.y - 0.292) / vec2(0.026, 0.018)));
   ink.rgb = mix(ink.rgb, pink, 0.6 * cheek * detail(0.04, pad));
   vec2 eye_ = vec2(x - 0.05, q.y - 0.335);
-  if (length(eye_ / max(vec2(0.0165, 0.022), vec2(pad * 0.7, pad))) < 1.0) { ink.c = vec4(0.3, SOLID, 0.0, 0.0); ink.rgb = vec3(0.36, 0.22, 0.24); }
+  if (length(eye_ / max(vec2(0.02, 0.028), vec2(pad * 0.75, pad * 1.1))) < 1.0) { ink.c = vec4(0.3, SOLID, 0.0, 0.0); ink.rgb = vec3(0.36, 0.22, 0.24); }
   if (pad < 0.008 && length(eye_ - vec2(-0.004, 0.009)) < 0.0065) shines(-1.0, vec3(1.0), 0.9, 0.0, ink);
+  if (cross_ > 0.02) { // glowing red eyes, under a scowl
+    float ember = length(eye_ / max(vec2(0.026, 0.03), vec2(pad * 0.9, pad * 1.2)));
+    if (ember < 1.0) { ink.c = vec4(mix(0.3, 1.05, cross_), LIGHT, 0.7 * cross_, 0.0); ink.rgb = mix(vec3(0.36, 0.22, 0.24), mix(vec3(1.0, 0.5, 0.3), vec3(1.0, 0.04, 0.06), smoothstep(0.2, 0.7, ember)), cross_); }
+    else if (ember < 2.2) ink.rgb = mix(ink.rgb, vec3(1.0, 0.16, 0.14), 0.55 * cross_ * smoothstep(2.2, 1.0, ember));
+    put(limb(vec2(x, q.y), vec2(0.016, 0.352), vec2(0.085, 0.392), max(0.0085, pad * 0.55 * cross_)), 0.004, vec3(0.34, 0.2, 0.24), 0.4, SOLID, 0.0, ink);
+  }
   if (length((q - vec2(0.0, 0.303)) / max(vec2(0.017, 0.011), pad * 0.7)) < 1.0) { ink.c = vec4(1.0, SKIN, 0.05, 0.5); ink.rgb = vec3(1.0, 0.5, 0.58); }
+  if (wild > 0.5) { // nasty, big, pointy teeth
+    vec2 m = q - vec2(0.0, 0.262); float gape = 0.03 + 0.016 * leap;
+    float splash = length((q - vec2(0.0, 0.245)) / vec2(0.1, 0.085)) + 0.9 * (noise(q * 48.0 + seed * 9.0) - 0.5);
+    if (splash < 0.85) { ink.c = vec4(0.72, SKIN, 0.05, 0.5); ink.rgb = mix(vec3(0.92, 0.08, 0.1), vec3(0.62, 0.02, 0.08), smoothstep(0.3, 0.8, splash)); }
+    if (length(m / vec2(0.05, gape)) < 1.0) { ink.c = vec4(0.22, SOLID, 0.0, 0.0); ink.rgb = vec3(0.4, 0.05, 0.1); }
+    float down = (0.288 - q.y) / 0.056, up = (q.y - 0.232) / 0.03;
+    if (down > 0.0 && down < 1.0 && abs(x - 0.021) < max(0.0145 * (1.0 - down * 0.85), pad * 0.4) || up > 0.0 && up < 1.0 && abs(x - 0.034) < max(0.009 * (1.0 - up), pad * 0.3)) { ink.c = vec4(1.15, SKIN, 0.1, 0.0); ink.rgb = vec3(1.0, 0.99, 0.94); }
+  }
 }
 
 // ---- Fourth of July ----
@@ -313,7 +354,7 @@ void flag(vec2 q, float h, float seed, float pad, inout Ink ink) {
     float fold = cos(u * 7.0 - t) * u, fine = detail(tall / 13.0, pad);
     // Thirteen stripes up close, seven when they would be too thin to see
     float red = mix(striped(v * 3.5 - 0.0, tall / 7.0, pad), smoothstep(-0.35, 0.35, sin(v * 13.0 * 3.14159)), fine);
-    ink.c = vec4(1.0 + 0.2 * fold, SKIN, 0.1, 0.5);
+    ink.c = vec4(0.94 + 0.34 * fold, SKIN, 0.1, 0.5);
     ink.rgb = mix(FLAG_WHITE, FLAG_RED, red);
     if (u < 0.4 && v > 6.0 / 13.0) {
       ink.rgb = FLAG_BLUE; ink.c.x = 0.85 + 0.2 * fold;
@@ -354,15 +395,15 @@ void balloons(vec2 q, float h, float seed, float pad, vec3 tone, inout Ink ink) 
     float d = length(k);
     if (d < 1.0) {
       float g = mod(f + floor(seed * 7.0), 3.0);
-      vec3 rgb = g < 0.5 ? tone : g < 1.5 ? mix(tone, vec3(1.0, 0.42, 0.56), 0.55) : mix(tone, vec3(0.62, 0.66, 1.0), 0.6);
-      float shade = mix(1.0, 0.45, smoothstep(0.55, 1.0, d)) + 0.18 * smoothstep(0.5, 0.95, d) * smoothstep(0.2, -0.8, k.y - k.x);
+      vec3 rgb = uHoliday > 5.5 ? festive(f + floor(seed * 7.0)) : g < 0.5 ? vec3(1.0, 0.78, 0.26) : g < 1.5 ? vec3(0.9, 0.9, 1.0) : vec3(1.0, 0.56, 0.5); // gold, silver and rose, or party colours
+      float shade = mix(1.0, 0.5, smoothstep(0.62, 1.0, d)) + 0.24 * smoothstep(0.5, 0.95, d) * smoothstep(0.2, -0.8, k.y - k.x);
       ink.c = vec4(1.1 * shade, SKIN, 0.12, 0.5);
       ink.rgb = mix(rgb * vec3(0.8, 0.62, 0.74), rgb, smoothstep(1.0, 0.5, d));
-      glint(k, vec2(-0.36, 0.42), 0.32, pad / 0.2, ink);
+      glint(k, vec2(-0.38, 0.44), 0.36, pad / 0.2, ink);
     } else if (ink.c.y < 0.5) {
       put(length(vec2((q.x - knot.x) * 1.0, q.y - knot.y)) - 0.022, 0.02, tone, 0.9, SKIN, 0.5, ink);
       float v = (q.y - 0.1) / (knot.y - 0.1); // ribbon down to the weight
-      if (v > 0.0 && v < 1.0 && abs(q.x - knot.x * v * v - 0.014 * sin(v * 9.0 + t * 0.4) * (1.0 - v)) < pad * 0.6) { ink.c = vec4(0.62, STROKE, 0.05, 0.5 - knot.x * v * 0.3 + 1.0); ink.rgb = vec3(1.0, 0.9, 0.76); }
+      if (v > 0.0 && v < 1.0 && abs(q.x - knot.x * v * v - 0.014 * sin(v * 9.0 + t * 0.4) * (1.0 - v)) < max(0.006, pad * 0.75)) { ink.c = vec4(0.95, STROKE, 0.1, 0.5 - knot.x * v * 0.3 + 1.0); ink.rgb = vec3(1.0, 0.95, 0.86); }
     }
   }
   put(starry(q - vec2(0.0, 0.085), max(0.1, pad * 1.6)), 0.03, GOLD, 1.1, SKIN, 0.5, ink);
@@ -372,17 +413,17 @@ void sparkler(vec2 q, float h, float seed, float pad, inout Ink ink) {
   vec2 lit = vec2(0.02, h - 0.12), d = q - lit;
   put(limb(q, vec2(0.0), lit, max(0.009, pad * 0.5)), 0.006, vec3(0.82, 0.76, 0.8), 0.8, STROKE, 0.5, ink);
   float r = length(d);
-  if (r > 0.265) return;
-  float s = (atan(d.y, d.x) / TAU + 0.5) * 17.0, n = floor(s), own_ = fract(sin(n * 12.99 + 3.0) * 437.58);
-  float reach = 0.15 + 0.1 * (0.5 + 0.5 * sin(t * (1.1 + own_) + own_ * 40.0)); // rays grow and shrink
-  float wide = max(0.0075, pad * 0.5), off = abs(fract(s) - 0.5) / 17.0 * TAU * r;
-  vec3 hot = vec3(1.0, 0.96, 0.8), warm = vec3(1.0, 0.7, 0.3);
-  float k = r / reach;
-  if (k < 1.0 && off < wide) shines(-1.0, mix(hot, warm, k), 0.95 - 0.7 * k, 0.24 * (1.0 - k), ink);
-  // Sparks drifting outwards, fading in and out
-  float go = fract(t * 0.32 + own_ * 7.0), fade = smoothstep(0.0, 0.25, go) * smoothstep(1.0, 0.6, go);
-  if (length(vec2(off, r - 0.09 - 0.17 * go)) < max(0.011, pad * 0.6) && fade > 0.05) shines(-1.0, mix(hot, warm, go), 0.9 * fade, 0.2 * fade, ink);
-  shines(r - max(0.036, pad * 0.9), hot, 0.95, 0.3, ink);
+  if (r > 0.4) return;
+  vec3 hot = vec3(1.0, 0.98, 0.86), warm = vec3(1.0, 0.68, 0.24);
+  for (int i = 0; i < 2; i++) { // two bursts of needles, each forking into stars
+    float f = float(i), many = 15.0 + 8.0 * f, s = (atan(d.y, d.x) / TAU + 0.5) * many + f * 0.37 + 0.15 * sin(t * 0.7 + f), n = floor(s), own_ = fract(sin(n * 12.99 + f * 31.0 + 3.0) * 437.58);
+    float beat = fract(t * (0.5 + 0.3 * own_) + own_ * 9.0), reach = (0.17 + 0.2 * own_) * smoothstep(0.0, 0.35, beat), fade = smoothstep(1.0, 0.55, beat);
+    float off = abs(fract(s) - 0.5) / many * TAU * r, k = r / max(reach, 0.01);
+    if (k < 1.0 && k > beat * 0.6 && off < max(0.006, pad * 0.5)) shines(-1.0, mix(hot, warm, k), (1.0 - 0.45 * k) * fade, 0.5 * fade, ink);
+    vec2 tip = vec2(off, r - reach); // a little star where it ends
+    if (min(abs(tip.x), abs(tip.y)) < max(0.004, pad * 0.4) && abs(tip.x) + abs(tip.y) < max(0.026, pad * 1.5) && fade > 0.15) shines(-1.0, mix(hot, vec3(1.0, 0.84, 0.4), own_), fade, 0.5 * fade, ink);
+  }
+  shines(r - max(0.042, pad * 1.1), hot, 1.1, 0.9, ink);
 }
 // The middle line of a numeral in a box about 0.5 wide and 0.84 tall
 float numeral(vec2 p, int n) {
@@ -420,31 +461,35 @@ void yearSign(vec2 q, float h, float seed, float pad, inout Ink ink) {
 const int HAPPY[35] = int[35](17, 17, 17, 31, 17, 17, 17, 14, 17, 17, 31, 17, 17, 17, 15, 17, 17, 15, 1, 1, 1, 15, 17, 17, 15, 1, 1, 1, 17, 17, 10, 4, 4, 4, 4);
 const int BIRTHDAY[56] = int[56](15, 17, 17, 15, 17, 17, 15, 31, 4, 4, 4, 4, 4, 31, 15, 17, 17, 15, 5, 9, 17, 31, 4, 4, 4, 4, 4, 4, 17, 17, 17, 31, 17, 17, 17, 15, 17, 17, 17, 17, 17, 15, 14, 17, 17, 31, 17, 17, 17, 17, 17, 10, 4, 4, 4, 4);
 void banner(vec2 q, float h, float pad, inout Ink ink) {
-  float d = boxed(q, vec2(0.0, h * 0.5), vec2(1.72, h * 0.5));
-  if (d > 0.0) return;
-  ink.c = vec4(d > -max(0.03, pad) ? 0.8 : 0.16, WOOD, 0.0, 0.0);
-  ink.rgb = d > -max(0.03, pad) ? vec3(1.0, 0.8, 0.44) : vec3(0.42, 0.28, 0.5);
+  float wave = 0.05 * abs(sin(q.x * 4.13)), edge = max(abs(q.x) - 2.28, max(-q.y + 0.045 - wave, q.y - h)); // scalloped below
+  if (edge > 0.0) return;
+  bool rim = edge > -max(0.035, pad);
+  ink.c = vec4(rim ? 0.8 : 0.2, LIGHT, 0.0, 0.0);
+  ink.rgb = rim ? vec3(1.0, 0.8, 0.4) : vec3(0.36, 0.22, 0.52);
   bool upper = q.y > h * 0.5;
-  float letters = upper ? 5.0 : 8.0, dotted = 0.066;
-  vec2 at = vec2(q.x / dotted + letters * 3.0 - 0.5, (upper ? h - 0.08 - q.y : h * 0.5 - 0.02 - q.y) / dotted);
-  int n = int(floor(at.x / 6.0)), col = int(floor(at.x)) - n * 6, line = int(floor(at.y));
-  if (at.x < 0.0 || n >= int(letters) || col > 4 || at.y < 0.0 || line > 6) return;
-  if ((((upper ? HAPPY[n * 7 + line] : BIRTHDAY[n * 7 + line]) >> col) & 1) == 0) return;
-  if (length(fract(at) - 0.5) > max(0.5, pad / dotted * 1.2)) return;
-  ink.c = vec4(0.92 + 0.08 * sin(uTime * 1.4 + float(n) * 0.9), LIGHT, 0.2, 0.0);
-  ink.rgb = festive(float(n) + (upper ? 0.0 : 2.0));
+  float letters = upper ? 5.0 : 8.0, dotted = 0.093;
+  vec2 at = vec2(q.x / dotted + letters * 3.0 - 0.5, (upper ? h - 0.08 - q.y : h * 0.5 - 0.005 - q.y) / dotted);
+  int n = int(floor(at.x / 6.0)), col = int(floor(at.x)) - n * 6;
+  if (at.x < 0.0 || n >= int(letters) || col > 4) return;
+  float reach = clamp(pad / dotted - 0.3, 0.0, 0.5); // from further off a stroke must not fall between two rows of characters
+  bool lit = false;
+  for (int i = -1; i < 2; i++) { int line = int(floor(at.y + float(i) * reach)); if (line >= 0 && line < 7 && (((upper ? HAPPY[n * 7 + line] : BIRTHDAY[n * 7 + line]) >> col) & 1) == 1) lit = true; }
+  if (!lit || length(max(abs(fract(at) - 0.5) - 0.34, 0.0)) > max(0.16, pad / dotted)) return;
+  ink.c = vec4(0.92 + 0.08 * sin(uTime * 1.4 + float(n) * 0.9), LIGHT, 0.35, 0.0);
+  ink.rgb = mix(festive(float(n) + (upper ? 0.0 : 2.0)), vec3(1.0, 0.97, 0.9), 0.35 * smoothstep(0.4, 0.0, length(fract(at) - 0.5)));
 }
 // A birthday cake on a little table: two tiers, dripping icing and candles
 void cake(vec2 q, float pad, inout Ink ink) {
   put(min(boxed(vec2(abs(q.x), q.y), vec2(0.26, 0.14), vec2(0.022, 0.14)), 9.0), 0.02, vec3(0.8, 0.56, 0.42), 0.6, WOOD, 0.0, ink);
-  float hem = 0.21 + 0.025 * cos(q.x * 42.0);
-  put(max(abs(q.x) - 0.37, max(hem - q.y, q.y - 0.31)), 0.02, vec3(1.0, 0.95, 0.98), 0.8, SKIN, 0.0, ink); // cloth
+  float hem = 0.19 + 0.025 * cos(q.x * 42.0), check = mod(floor(q.x / 0.045) + floor(q.y / 0.045), 2.0);
+  put(max(abs(q.x) - 0.39, max(hem - q.y, q.y - 0.31)), 0.02, mix(vec3(0.5, 0.36, 0.92), vec3(0.86, 0.78, 1.0), mix(0.5, check, detail(0.045, pad))), 0.85, SKIN, 0.0, ink); // a checked cloth
+  put(oval(q, vec2(0.0, 0.312), vec2(0.33, max(0.02, pad * 0.8))), 0.01, vec3(1.0, 0.94, 0.8), 1.1, SKIN, 0.0, ink); // the plate
   for (int tier = 0; tier < 2; tier++) {
     float t = float(tier), base = 0.31 + 0.2 * t, half_ = 0.27 - 0.1 * t, top_ = base + 0.2, x = q.x / half_;
     float d = max(abs(q.x) - half_, max(base - q.y, q.y - top_));
-    put(d, 0.03, tier == 0 ? vec3(1.0, 0.66, 0.78) : vec3(0.72, 0.84, 1.0), 0.8 - 0.25 * x * x, SKIN, 0.0, ink);
-    float drip = top_ - 0.045 - 0.03 * (0.5 + 0.5 * cos(x * 13.0 + t * 2.0)) - 0.012 * cos(x * 29.0);
-    if (d < 0.0 && q.y > drip) { ink.c = vec4(0.98 - 0.2 * x * x, SKIN, 0.0, 0.0); ink.rgb = vec3(1.0, 0.98, 0.94); }
+    put(d, 0.03, tier == 0 ? vec3(0.66, 0.38, 0.28) : vec3(1.0, 0.46, 0.66), 0.86 - 0.3 * x * x, SKIN, 0.0, ink);
+    float drip = top_ - 0.05 - 0.034 * (0.5 + 0.5 * cos(x * 13.0 + t * 2.0)) - 0.012 * cos(x * 29.0);
+    if (d < 0.0 && q.y > drip) { ink.c = vec4(0.98 - 0.2 * x * x, SKIN, 0.0, 0.0); ink.rgb = tier == 0 ? vec3(1.0, 0.62, 0.78) : vec3(1.0, 0.97, 0.9); }
     vec2 bead = vec2((fract(x * 3.5) - 0.5) / 3.5 * half_, q.y - base - 0.035);
     if (d < 0.0 && length(bead) < max(0.017, pad * 0.7)) { ink.c = vec4(1.0, SKIN, 0.0, 0.0); ink.rgb = festive(floor(x * 3.5) + 4.0 + t); }
   }
@@ -453,6 +498,227 @@ void cake(vec2 q, float pad, inout Ink ink) {
     put(boxed(q, vec2(x, 0.765), vec2(max(0.009, pad * 0.6), 0.055)), 0.004, mix(vec3(1.0), festive(f), striped(q.y * 34.0, 0.015, pad)), 0.95, SKIN, 0.0, ink);
     vec2 fl = (q - vec2(x + sway, 0.853)) / vec2(max(0.013, pad * 0.7), 0.032 + 0.003 * sin(uTime * 3.0 + f * 2.3));
     shines(length(vec2(fl.x * (1.0 + 0.6 * max(fl.y, 0.0)), fl.y)) - 1.0, mix(vec3(1.0, 0.95, 0.7), vec3(1.0, 0.62, 0.22), smoothstep(0.2, 1.0, length(fl))), 1.0, 0.3, ink);
+  }
+}
+// ---- Valentine's Day ----
+void valentine(vec2 q, float h, float seed, float pad, vec3 tone, inout Ink ink) { // a heart on a stick, tied with a bow
+  float lean = (fract(seed * 6.1) - 0.5) * 0.3; q.x -= lean * q.y * 0.4;
+  float r = 0.24 + 0.04 * fract(seed * 3.7), beat = 1.0 + 0.03 * pow(max(sin(uTime * 1.5 + seed * 20.0), 0.0), 6.0);
+  vec2 at = vec2(0.0, h - r * 1.08), k = (q - at) / (r * beat); k = vec2(k.x * cos(lean) + k.y * sin(lean), k.y * cos(lean) - k.x * sin(lean));
+  put(limb(q, vec2(0.0), at + vec2(0.0, 0.05), max(0.011, pad * 0.6)), 0.008, vec3(0.94, 0.78, 0.64), 0.9, WOOD, 0.5, ink);
+  float d = heart(k);
+  if (d < 0.09) { ink.c = vec4(1.02 - 0.2 * step(0.055, d), SKIN, 0.08, 0.5); ink.rgb = vec3(1.0, 0.94, 0.95); } // a lace edge
+  if (d < 0.0) {
+    float deep = smoothstep(0.0, -0.3, d), inner = abs(d + 0.13), wide = max(0.018, pad / r * 0.4);
+    ink.c = vec4(0.62 + 0.4 * deep + 0.12 * k.y, SKIN, 0.12, 0.5); ink.rgb = mix(tone * vec3(0.8, 0.5, 0.62), tone, deep);
+    if (inner < wide && fract(atan(k.y - 0.55, k.x) * 5.0) > 0.4 && detail(0.03, pad) > 0.3) { ink.rgb = vec3(1.0, 0.9, 0.92); ink.c.x = 1.1; } // stitched
+    glint(k, vec2(-0.28, 0.82), 0.17, pad / r, ink);
+  }
+  vec2 b = vec2(abs(q.x), q.y - at.y + 0.02);
+  put(length(vec2(b.x - 0.05, b.y - 0.3 * b.x) / vec2(0.05, 0.034)) * 0.03 - 0.03, 0.015, vec3(1.0, 0.9, 0.92), 1.1, SKIN, 0.5, ink);
+  put(length(b) - max(0.018, pad * 0.6), 0.01, tone, 1.1, SKIN, 0.5, ink);
+}
+void rose(vec2 q, vec2 at, float r, float n, float pad, inout Ink ink) {
+  vec2 d = (q - at) / r;
+  float l = length(d), a = atan(d.y, d.x + 1e-5) / TAU;
+  if (l > 1.1) return;
+  float edge = 0.96 + 0.09 * cos(a * TAU * 5.0 + n * 4.0);
+  if (l > edge) return;
+  float turns = l * 3.1 - a - n, petal = fract(turns), fine = detail(r * 0.3, pad); // petals wound round and round
+  vec3 red = n < 0.34 ? vec3(1.0, 0.2, 0.28) : n < 0.67 ? vec3(1.0, 0.5, 0.64) : vec3(0.86, 0.1, 0.24);
+  ink.c = vec4(mix(0.8, 0.42 + 0.62 * petal, fine) * (1.0 - 0.3 * smoothstep(0.7, 1.0, l / edge)) + 0.08 * d.y, SKIN, 0.06, 0.5);
+  ink.rgb = mix(red * vec3(0.62, 0.4, 0.5), mix(red, vec3(1.0, 0.84, 0.86), 0.25 * petal), mix(0.8, petal, fine));
+}
+void roses(vec2 q, float seed, float pad, inout Ink ink) { // a small bush in full flower
+  vec2 e = (q - vec2(0.0, 0.3)) / vec2(0.3, 0.27);
+  for (int i = 0; i < 5; i++) { float f = float(i) - 2.0; put(limb(q, vec2(f * 0.02, 0.0), vec2(f * 0.1, 0.34), max(0.008, pad * 0.5)), 0.006, vec3(0.5, 0.62, 0.36), 0.7, STROKE, 0.5 - f * 0.06, ink); }
+  float shag = noise(q * 26.0 + seed * 40.0);
+  if (length(e) < 0.82 + 0.4 * shag) {
+    vec2 g = q / 0.062 + seed * 7.0, id = floor(g), f = fract(g) - 0.5; float s = hash(id), a = s * TAU;
+    vec2 k = vec2(f.x * cos(a) + f.y * sin(a), f.y * cos(a) - f.x * sin(a));
+    float leaf_ = length(k * vec2(1.0, 1.9)) / 0.56;
+    ink.c = vec4(mix(0.3, 0.52 + 0.3 * s - 0.25 * smoothstep(0.08, 0.0, abs(k.y)), step(leaf_, 1.0)) * (0.75 + 0.35 * e.y), STROKE, 0.0, a / 3.14159); ink.rgb = mix(vec3(0.26, 0.5, 0.32), vec3(0.46, 0.78, 0.42), s);
+  }
+  for (int i = 0; i < 8; i++) {
+    float f = float(i), n = fract(seed * 5.3 + f * 0.618), a = f * 2.4 + seed * 9.0, o = sqrt((f + 0.3) / 8.0);
+    rose(q, vec2(cos(a) * o * 0.26, 0.33 + sin(a) * o * 0.21), 0.066 + 0.018 * fract(n * 7.0), n, pad, ink);
+  }
+}
+
+// ---- St Patrick's Day ----
+void cloverLeaf(vec2 q, vec2 at, float r, float turn_, float many, vec3 rgb, float near, float pad, inout Ink ink) {
+  vec2 d = (q - at) / r;
+  if (dot(d, d) > 1.3) return;
+  float a = atan(d.x, d.y + 1e-5) + turn_, step_ = TAU / many, b = mod(a + step_ * 0.5, step_) - step_ * 0.5, l = length(d);
+  float k = heart(vec2(sin(b), cos(b)) * l * 1.05);
+  if (k > 0.0) return;
+  float rib = smoothstep(0.05, 0.0, abs(sin(b)) * l - 0.008) * detail(r * 0.12, pad), mark = smoothstep(0.08, 0.02, abs(l - 0.58 + 0.12 * cos(b * 2.0))) * detail(r * 0.2, pad);
+  ink.c = vec4((0.52 + 0.28 * near + 0.18 * l + 0.2 * mark) * mix(0.2, 1.0, smoothstep(0.0, max(0.13, pad / r * 1.1), -k)) + 0.16 * rib, LEAFY, 0.0, 0.5 - (a - turn_) / 3.14159 + 2.0);
+  ink.rgb = mix(rgb, vec3(0.8, 1.0, 0.72), 0.45 * mark + 0.3 * rib);
+}
+void shamrocks(vec2 q, float seed, float pad, inout Ink ink) {
+  for (int i = 0; i < 4; i++) {
+    float f = float(i), n = fract(seed * 7.7 + f * 0.618), near = f / 3.0;
+    vec2 at = i == 0 ? vec2(0.02, 0.4) : i == 1 ? vec2(-0.21, 0.27) : i == 2 ? vec2(0.22, 0.25) : vec2(-0.01, 0.145);
+    put(limb(q, vec2(at.x * 0.3, 0.0), at, max(0.007, pad * 0.5)), 0.005, vec3(0.6, 0.84, 0.5), 0.7, STROKE, 0.5 - at.x, ink);
+    cloverLeaf(q, at, 0.14 + 0.015 * n, (n - 0.5) * 0.7, i == 3 && fract(seed * 3.1) > 0.6 ? 4.0 : 3.0, mix(vec3(0.16, 0.6, 0.32), vec3(0.42, 0.94, 0.44), near), near, pad, ink); // now and then a lucky one
+  }
+}
+void potOfGold(vec2 q, float seed, float pad, inout Ink ink) {
+  float x = abs(q.x);
+  put(limb(vec2(x, q.y), vec2(0.15, 0.0), vec2(0.13, 0.08), 0.022), 0.015, vec3(0.42, 0.4, 0.52), 0.7, SOLID, 0.5, ink);
+  for (int i = 0; i < 22; i++) { // coins, heaped and spilling
+    float f = float(i), n = fract(seed * 3.3 + f * 0.618), row = floor(f / 6.0), a = mod(f, 6.0) - 2.5 + 0.5 * mod(row, 2.0);
+    vec2 at = i > 18 ? vec2((n - 0.5) * 0.2 + (i == 20 ? -0.3 : 0.29), 0.02) : vec2(a * 0.068 * (1.0 - 0.16 * row), 0.37 + 0.045 * row + 0.01 * n);
+    if (i < 19 && row > 2.5 && abs(a) > 1.6) continue;
+    vec2 d = (q - at) / vec2(0.05, 0.034 + 0.016 * n); float l = length(d);
+    if (l < 1.0) { ink.c = vec4(0.72 + 0.4 * smoothstep(0.35, -0.5, dot(d, vec2(0.5, -0.8))) - 0.3 * smoothstep(0.75, 1.0, l), SKIN, 0.14, 0.0); ink.rgb = mix(vec3(1.0, 0.66, 0.18), vec3(1.0, 0.9, 0.46), smoothstep(0.7, 0.4, l)); }
+  }
+  vec2 k = (q - vec2(0.0, 0.2)) / vec2(0.235, 0.19);
+  float d = length(k);
+  if (d < 1.0 && q.y < 0.36) {
+    float lit = smoothstep(0.7, -0.6, k.x + 0.4 * k.y);
+    ink.c = vec4(0.34 + 0.4 * lit - 0.2 * smoothstep(0.75, 1.0, d), SKIN, 0.0, 0.5); ink.rgb = mix(vec3(0.3, 0.28, 0.42), vec3(0.56, 0.56, 0.74), lit);
+    glint(k, vec2(-0.5, 0.3), 0.2, pad / 0.2, ink);
+    float leaf_ = 9.0; vec2 c = vec2(k.x * 1.22, k.y + 0.12) / 0.5; // a shamrock on its side
+    for (int i = 0; i < 3; i++) { float a = float(i) * TAU / 3.0; leaf_ = min(leaf_, heart(vec2(c.x * cos(a) - c.y * sin(a), c.x * sin(a) + c.y * cos(a)) * 1.1)); }
+    if (leaf_ < 0.0) { ink.rgb = vec3(0.4, 0.9, 0.46); ink.c.x = 0.95; }
+  }
+  put(limb(q, vec2(-0.2, 0.355), vec2(0.2, 0.355), max(0.024, pad * 0.7)), 0.016, vec3(0.52, 0.5, 0.68), 0.9, SKIN, 0.0, ink);
+  float wink = pow(max(sin(uTime * 1.3 + seed * 30.0), 0.0), 8.0); vec2 g = abs(q - vec2(0.06, 0.5));
+  if (wink > 0.05 && min(g.x, g.y) < max(0.005, pad * 0.45) && g.x + g.y < 0.07 * wink) shines(-1.0, vec3(1.0, 0.98, 0.8), 1.1, 0.5, ink);
+}
+void rainbow(vec2 q, float h, float pad, inout Ink ink) { // over the greenhouse door, a cloud at each end
+  float l = length(q * vec2(1.0, 1.55)), band = (1.72 - l) / 0.56;
+  if (band > 0.0 && band < 1.0 && q.y > 0.0) {
+    float s = band * 6.0; vec3 rgb = 0.6 + 0.4 * cos(TAU * (band * 0.84 + vec3(0.0, 0.67, 0.36)));
+    ink.c = vec4(0.72 + 0.14 * sin(s * TAU) * detail(0.09, pad), LIGHT, 0.12, 0.0); ink.rgb = rgb;
+  }
+  for (int i = 0; i < 10; i++) {
+    float f = float(i), s = i < 5 ? -1.0 : 1.0, m = mod(f, 5.0);
+    vec2 d = q - vec2(s * 1.44 + (m - 2.0) * 0.15, 0.13 + 0.09 * (1.0 - abs(m - 2.0) * 0.6)); float r = 0.15 - 0.02 * abs(m - 2.0), k = length(d) / r;
+    if (k < 1.0) { ink.c = vec4(0.74 + 0.3 * d.y / r, SNOW, 0.05, 0.5); ink.rgb = mix(vec3(0.72, 0.78, 1.0), vec3(1.0), 0.5 + 0.5 * d.y / r); }
+  }
+}
+
+// ---- Earth Day ----
+void globe(vec2 q, float seed, float pad, inout Ink ink) {
+  const float R = 0.27; vec2 k = (q - vec2(0.0, 0.31)) / R; float l = length(k);
+  put(oval(q, vec2(0.0, 0.03), vec2(0.17, 0.035)), 0.015, vec3(0.78, 0.56, 0.4), 0.85, WOOD, 0.0, ink);
+  float arm = abs(length(q - vec2(0.0, 0.31)) - 0.305); // the stand's arm, round one side
+  if (q.x > -0.12 && q.y < 0.56 && q.x + 0.35 * (0.31 - q.y) > 0.0) put(arm - max(0.013, pad * 0.55), 0.01, GOLD, 1.0, SKIN, 0.0, ink);
+  if (l > 1.0) return;
+  k = vec2(k.x * 0.92 + k.y * 0.39, k.y * 0.92 - k.x * 0.39); // tipped over, like the real one
+  float z = sqrt(max(1.0 - l * l, 0.0)), lat = asin(clamp(k.y, -1.0, 1.0)) * 57.3, lon = mod(atan(k.x, z) * 57.3 + uTime * 5.0 + seed * 90.0, 360.0) - 180.0, land = 0.0;
+  // middle longitude and latitude, half width and height: the Americas, Greenland, Africa, Europe, Asia, India, Australia
+  const vec4 LANDS[14] = vec4[14](vec4(-108.0, 58.0, 38.0, 13.0), vec4(-98.0, 40.0, 24.0, 13.0), vec4(-101.0, 22.0, 9.0, 10.0), vec4(-61.0, -8.0, 19.0, 17.0), vec4(-66.0, -34.0, 8.0, 20.0), vec4(-41.0, 73.0, 17.0, 10.0), vec4(8.0, 16.0, 25.0, 18.0), vec4(24.0, -14.0, 14.0, 21.0),
+    vec4(20.0, 51.0, 27.0, 13.0), vec4(92.0, 60.0, 56.0, 14.0), vec4(96.0, 38.0, 33.0, 15.0), vec4(78.0, 20.0, 9.0, 13.0), vec4(134.0, -25.0, 20.0, 12.0), vec4(112.0, 4.0, 16.0, 8.0));
+  float rough = 0.3 * (noise(vec2(lon, lat) * 0.16) - 0.5);
+  for (int i = 0; i < 14; i++) { vec4 at = LANDS[i]; float away = abs(lon - at.x); away = min(away, 360.0 - away); land = max(land, 1.0 - length(vec2(away, lat - at.y) / at.zw) + rough); }
+  land = smoothstep(0.0, 0.06, land);
+  float ice = smoothstep(68.0, 74.0, abs(lat) + 6.0 * rough), cloud = smoothstep(0.68, 0.8, noise(vec2(lon * 0.05 - uTime * 0.05, lat * 0.14))), lit = 0.5 + 0.5 * dot(vec2(k.x, k.y), vec2(-0.55, 0.6));
+  vec3 rgb = mix(mix(vec3(0.16, 0.42, 0.95), vec3(0.3, 0.64, 1.0), lit), mix(vec3(0.34, 0.86, 0.34), vec3(0.98, 0.84, 0.44), smoothstep(12.0, 24.0, abs(lat)) * smoothstep(38.0, 26.0, abs(lat)) * 0.7), land);
+  ink.rgb = mix(rgb, vec3(0.96, 0.98, 1.0), max(ice, 0.75 * cloud)); ink.c = vec4((0.62 + 0.42 * lit + 0.1 * land) * mix(1.0, 0.5, smoothstep(0.8, 1.0, l)), SKIN, 0.1, 0.0);
+  glint(k, vec2(-0.4, 0.45), 0.2, pad / R, ink);
+}
+void sapling(vec2 q, float h, float seed, float pad, inout Ink ink) { // just planted: a ring of soil, a stake, and new leaves
+  put(oval(q, vec2(0.0, 0.015), vec2(0.21, 0.05)), 0.02, vec3(0.6, 0.42, 0.34), 0.6 + 0.4 * noise(q * 60.0), SOIL, 0.0, ink);
+  put(limb(q, vec2(0.075, 0.0), vec2(0.075, h * 0.62), max(0.012, pad * 0.6)), 0.01, vec3(0.94, 0.78, 0.56), 0.9, WOOD, 0.5, ink);
+  float bend = 0.02 * sin(q.y * 7.0 + seed * 9.0);
+  put(limb(vec2(q.x - bend, q.y), vec2(0.0), vec2(0.0, h * 0.86), max(0.013, pad * 0.6)), 0.01, vec3(0.72, 0.52, 0.4), 0.85, WOOD, 0.5, ink);
+  put(limb(q, vec2(-0.02, h * 0.45), vec2(0.09, h * 0.47), max(0.012, pad * 0.5)), 0.008, vec3(0.44, 0.72, 1.0), 1.1, SKIN, 0.0, ink); // a soft tie
+  for (int i = 0; i < 13; i++) {
+    float f = float(i), n = fract(seed * 3.9 + f * 0.618), s = mod(f, 2.0) < 0.5 ? -1.0 : 1.0, y = h * (0.34 + 0.054 * f), len = 0.135 * (1.1 - 0.03 * f), rise = 0.1 + 0.7 * n + (i == 12 ? 2.0 : 0.0);
+    vec2 from = vec2(0.02 * sin(y * 7.0 + seed * 9.0), y), way = normalize(vec2(s, rise)), d = q - from - way * (0.03 + 0.075 * fract(n * 7.0) * (1.0 - f / 13.0));
+    float a = dot(d, way) / len, v = (d.y * way.x - d.x * way.y) / len, w = 0.36 * sqrt(max(a * (1.0 - a) * 4.0, 0.0)) * (1.1 - 0.4 * a);
+    if (a < 0.0 || a > 1.0 || abs(v) > max(w, pad * 0.4 / len)) continue;
+    float rib = smoothstep(0.05, 0.0, abs(v)) * detail(len * 0.14, pad);
+    ink.c = vec4(0.62 + 0.16 * n + 0.16 * sign(v * s) + 0.2 * rib - 0.6 * smoothstep(0.45, 1.0, abs(v) / max(w, 0.01)), LEAFY, 0.0, atan(way.y, way.x) / 3.14159 + 1.0); ink.rgb = mix(vec3(0.36, 0.78, 0.36), vec3(0.72, 0.98, 0.46), n);
+  }
+}
+
+// ---- Thanksgiving ----
+void turkey(vec2 q, float seed, float pad, inout Ink ink) {
+  vec2 d = q - vec2(0.0, 0.27); float l = length(d), a = atan(d.x, d.y + 1e-5), t = uTime * 0.6 + seed * 20.0, strut = 0.012 * sin(t);
+  if (abs(a) < 1.78 && l < 0.47) { // the fan, banded like the real one
+    float s = (a / 1.78 * 0.5 + 0.5) * 17.0, across = abs(fract(s) - 0.5) * 2.0, tip = 0.435 + strut - 0.035 * across * across;
+    if (l < tip) {
+      float b = l / tip; vec3 rgb = b > 0.93 ? vec3(1.0, 0.86, 0.62) : b > 0.8 ? vec3(0.42, 0.26, 0.26) : b > 0.72 ? vec3(0.94, 0.54, 0.24) : mix(vec3(0.56, 0.32, 0.24), vec3(0.8, 0.46, 0.28), 0.5 + 0.5 * sin(l * 95.0));
+      ink.c = vec4((0.86 - 0.34 * smoothstep(0.7, 1.0, across) * detail(0.05, pad)) * (0.7 + 0.35 * b), SKIN, 0.0, 0.5 - a / 3.14159 + 1.0); ink.rgb = rgb;
+    }
+  }
+  for (int i = 0; i < 2; i++) { float s = i == 0 ? -1.0 : 1.0; put(limb(q, vec2(s * 0.055, 0.0), vec2(s * 0.05, 0.12), max(0.012, pad * 0.6)), 0.008, vec3(1.0, 0.66, 0.34), 0.9, SKIN, 0.5, ink); put(limb(vec2(q.x * s, q.y), vec2(0.03, 0.008), vec2(0.1, 0.008), max(0.011, pad * 0.6)), 0.008, vec3(1.0, 0.66, 0.34), 0.95, SKIN, 0.0, ink); }
+  float scale = 0.5 + 0.5 * sin(q.y * 85.0 + 2.6 * cos(q.x * 60.0)), body = oval(q, vec2(0.0, 0.235), vec2(0.185, 0.17));
+  put(body, 0.05, mix(vec3(0.3, 0.2, 0.26), vec3(0.62, 0.38, 0.32), scale * detail(0.03, pad)), 0.5 + 0.2 * scale, FUR, 0.5, ink);
+  for (int i = 0; i < 2; i++) { // wings, trailing at his sides
+    float s = i == 0 ? -1.0 : 1.0; vec2 w = vec2(q.x * s, q.y); float wing = oval(vec2(w.x + 0.25 * (w.y - 0.22), w.y), vec2(0.17, 0.21), vec2(0.062, 0.13));
+    put(wing, 0.02, mix(vec3(0.78, 0.56, 0.42), vec3(0.34, 0.24, 0.28), step(0.5, fract(w.y * 17.0 + w.x * 9.0))), 0.7, FUR, 0.4, ink);
+  }
+  vec2 n = q - vec2(0.012 * sin(t * 1.7), 0.0);
+  put(limb(n, vec2(0.0, 0.28), vec2(0.0, 0.43), 0.036), 0.02, vec3(0.66, 0.74, 0.94), 0.9, SKIN, 0.5, ink);
+  put(length(n - vec2(0.0, 0.46)) - 0.062, 0.025, vec3(0.72, 0.8, 1.0), 0.98, SKIN, 0.5, ink);
+  put(limb(n, vec2(0.012, 0.425), vec2(0.024, 0.335 + 0.008 * sin(t * 2.0)), max(0.022, pad * 0.8)), 0.012, vec3(1.0, 0.2, 0.22), 1.1, SKIN, 0.5, ink); // his wattle
+  vec2 beak = n - vec2(0.0, 0.443); put(max(abs(beak.x) - 0.021 + 0.5 * max(-beak.y, 0.0), abs(beak.y + 0.008) - 0.024), 0.008, vec3(1.0, 0.78, 0.34), 1.15, SKIN, 0.5, ink);
+  if (length(vec2(abs(n.x) - 0.026, n.y - 0.474) / max(vec2(0.013, 0.017), vec2(pad * 0.6, pad * 0.9))) < 1.0) { ink.c = vec4(0.22, SOLID, 0.0, 0.0); ink.rgb = vec3(0.2, 0.14, 0.2); }
+}
+void cornucopia(vec2 q, float seed, float pad, inout Ink ink) {
+  q /= 1.18; pad /= 1.18;
+  float best = 9.0, along = 0.0, fat = 0.1;
+  vec2 a = vec2(0.06, 0.17), b = vec2(-0.26, 0.12), c = vec2(-0.33, 0.44);
+  for (int i = 0; i < 14; i++) { float k = float(i) / 13.0, r = mix(0.185, 0.03, pow(k, 0.95)); vec2 m = mix(mix(a, b, k), mix(b, c, k), k); float d = length(q - m) - r; if (d < best) { best = d; along = k; fat = r; } }
+  if (best < 0.0) { // a horn of wicker, wound to its tip
+    float coil = fract(along * 11.0 + 2.2 * (q.y - q.x) ), weave = sin(atan(q.y - 0.2, q.x + 0.2) * 40.0 + floor(along * 11.0) * 3.14159);
+    ink.c = vec4((0.52 + 0.36 * sin(coil * 3.14159) + 0.1 * weave * detail(0.03, pad)) * mix(0.55, 1.0, smoothstep(0.0, 0.035, -best)), WOOD, 0.03, 0.0); ink.rgb = mix(vec3(0.72, 0.46, 0.28), vec3(1.0, 0.8, 0.48), sin(coil * 3.14159));
+  }
+  put(abs(oval(q, vec2(0.1, 0.18), vec2(0.075, 0.175))) - max(0.02, pad * 0.6), 0.015, vec3(1.0, 0.78, 0.48), 1.0, WOOD, 0.3, ink);
+  // What spills out of it
+  for (int i = 0; i < 7; i++) { float f = float(i); vec2 d = q - vec2(0.13 + 0.028 * f, 0.29 - 0.018 * f + 0.02 * sin(f * 2.0)); put(limb(q, vec2(0.1, 0.2), vec2(0.18 + 0.03 * f, 0.36 - 0.02 * f), max(0.006, pad * 0.45)), 0.004, vec3(1.0, 0.82, 0.42), 0.95, STROKE, 0.35, ink); if (length(d) < 0.0) ink.c.x = 1.0; } // wheat
+  vec2 p = (q - vec2(0.2, 0.115)) / vec2(0.135, 0.108); float l = length(p); // a pumpkin
+  put(limb(q, vec2(0.2, 0.2), vec2(0.215, 0.25), max(0.014, pad * 0.6)), 0.01, vec3(0.6, 0.72, 0.4), 0.9, WOOD, 0.5, ink);
+  if (l < 1.0) { float rib = abs(sin(asin(clamp(p.x / sqrt(max(1.0 - p.y * p.y * 0.9, 0.1)), -1.0, 1.0)) * 3.0)); ink.c = vec4(0.56 + 0.42 * mix(0.7, rib, detail(0.05, pad)) - 0.3 * smoothstep(0.7, 1.0, l), SKIN, 0.0, 0.5); ink.rgb = mix(vec3(0.88, 0.32, 0.1), vec3(1.0, 0.54, 0.16), rib); }
+  for (int i = 0; i < 13; i++) { // grapes
+    float f = float(i), row = floor((sqrt(8.0 * f + 1.0) - 1.0) * 0.5), m = f - row * (row + 1.0) * 0.5; vec2 at = vec2(0.375 + (m - row * 0.5) * 0.047, 0.035 + row * 0.038);
+    float k = length(q - at) / 0.029; if (k < 1.0) { ink.c = vec4(1.0 - 0.5 * k * k, BERRY, 0.04, 0.5); ink.rgb = vec3(0.66, 0.4, 0.92); glint(q, at + vec2(-0.008, 0.01), 0.012, pad, ink); }
+  }
+  for (int i = 0; i < 2; i++) { vec2 at = i == 0 ? vec2(0.055, 0.05) : vec2(0.31, 0.215), e = (q - at) / vec2(0.058, 0.054); float k = length(e) + 0.12 * exp(-30.0 * e.x * e.x) * step(0.0, e.y); // apples
+    if (k < 1.0) { ink.c = vec4(1.0 - 0.45 * k * k, SKIN, 0.06, 0.5); ink.rgb = i == 0 ? vec3(1.0, 0.24, 0.24) : vec3(0.72, 0.92, 0.36); glint(e, vec2(-0.35, 0.35), 0.3, pad / 0.056, ink); } }
+}
+
+// ---- Lunar New Year ----
+void lantern(vec2 q, float h, float seed, float pad, inout Ink ink) { // a red lantern on a hook, swaying a little
+  float side = fract(seed * 5.3) < 0.5 ? -1.0 : 1.0; q.x *= side;
+  vec2 top = vec2(0.02, h - 0.02), hang = vec2(0.0, h - 0.16);
+  float pole = min(limb(q, vec2(-0.26, 0.0), vec2(-0.26, h - 0.14), 0.0), q.y > h - 0.14 ? abs(length(q - vec2(-0.13, h - 0.14)) - 0.13) : 9.0);
+  put(pole - max(0.013, pad * 0.6), 0.01, vec3(0.6, 0.44, 0.48), 0.8, WOOD, 0.5, ink);
+  float sway = 0.05 * sin(uTime * 0.7 + seed * 20.0); vec2 d = q - hang; d = vec2(d.x - sway * d.y, d.y);
+  put(limb(d, vec2(0.0), vec2(0.0, -0.1), max(0.006, pad * 0.5)), 0.004, GOLD, 0.95, STROKE, 0.5, ink);
+  vec2 k = (d + vec2(0.0, 0.33)) / vec2(0.235, 0.19);
+  float l = length(k), dark = 1.0 - uDirectSun.w;
+  for (int i = 0; i < 9; i++) { float f = float(i) - 4.0, y = -0.56 - 0.19 * (0.9 + 0.1 * cos(f)); put(limb(d, vec2(f * 0.009, -0.55), vec2(f * 0.013 + 0.012 * sin(uTime * 1.1 + seed * 9.0 + 0.4 * f), y), max(0.005, pad * 0.45)), 0.004, vec3(1.0, 0.8, 0.3), 0.75 + 0.3 * mod(f + 8.0, 2.0), STROKE, 0.5, ink); } // the tassel
+  if (l < 1.0) {
+    float lon = asin(clamp(k.x / sqrt(max(1.0 - k.y * k.y, 0.05)), -1.0, 1.0)), rib = abs(cos(lon * 5.0)), core = exp(-1.6 * dot(k, k));
+    ink.c = vec4((0.62 + 0.24 * mix(0.6, rib, detail(0.05, pad)) + (0.12 + 0.22 * dark) * core) * mix(1.0, 0.62, smoothstep(0.75, 1.0, l)), LIGHT, 0.12 + 0.5 * dark * core, 0.0);
+    ink.rgb = mix(vec3(0.94, 0.13, 0.12), vec3(1.0, 0.5, 0.2), (0.25 + 0.5 * dark) * core);
+    vec2 c = abs(vec2(k.x * 1.2, k.y)); float knot = min(abs(c.x + c.y - 0.42), min(max(abs(c.x - 0.14), c.y - 0.28), max(abs(c.y - 0.14), c.x - 0.28))); // a lucky knot in gold
+    if (knot < max(0.035, pad / 0.2 * 0.4) && c.x + c.y < 0.5) { ink.rgb = vec3(1.0, 0.86, 0.36); ink.c.x = 1.05; }
+  }
+  for (int i = 0; i < 2; i++) put(boxed(d, vec2(0.0, i == 0 ? -0.135 : -0.525), vec2(0.088, max(0.021, pad * 0.7))), 0.01, vec3(1.0, 0.8, 0.32), 1.0, SKIN, 0.0, ink);
+}
+void lucky(vec2 q, float h, float pad, inout Ink ink) { // a string of small lanterns and gold coins across the door
+  float line_ = h - 0.05 - 0.26 * (1.0 - q.x * q.x / 2.6);
+  if (abs(q.x) > 1.6) return;
+  if (abs(q.y - line_) < max(0.008, pad * 0.55)) { ink.c = vec4(0.9, STROKE, 0.0, 0.0); ink.rgb = GOLD; }
+  float s = q.x / 0.32 + 5.0, n = floor(s), x = (fract(s) - 0.5) * 0.32, mid = (n + 0.5 - 5.0) * 0.32, y = q.y - (h - 0.05 - 0.26 * (1.0 - mid * mid / 2.6));
+  if (n < 0.0 || n > 9.0) return;
+  x -= 0.03 * sin(uTime * 0.8 + n) * y;
+  if (mod(n, 2.0) < 0.5) {
+    vec2 k = vec2(x, y + 0.17) / vec2(0.125, 0.105); float l = length(k);
+    put(limb(vec2(x, y), vec2(0.0, -0.27), vec2(0.0, -0.4), max(0.014, pad * 0.6)), 0.006, vec3(1.0, 0.8, 0.3), 0.95, STROKE, 0.5, ink);
+    if (l < 1.0) { ink.c = vec4(0.78 + 0.2 * abs(cos(k.x * 5.0)) - 0.25 * smoothstep(0.7, 1.0, l), LIGHT, 0.3, 0.0); ink.rgb = mix(vec3(1.0, 0.36, 0.16), vec3(0.95, 0.12, 0.12), l); }
+    put(boxed(vec2(x, abs(y + 0.17)), vec2(0.0, 0.105), vec2(0.05, max(0.014, pad * 0.6))), 0.006, GOLD, 1.05, SKIN, 0.0, ink);
+  } else {
+    put(limb(vec2(x, y), vec2(0.0), vec2(0.0, -0.1), max(0.005, pad * 0.45)), 0.004, GOLD, 0.8, STROKE, 0.5, ink);
+    vec2 c = vec2(x, y + 0.17); float l = length(c); if (l < 0.072 && boxed(c, vec2(0.0), vec2(0.022)) > 0.0) { ink.c = vec4(1.0 - 0.3 * smoothstep(0.05, 0.072, l), SKIN, 0.1, 0.0); ink.rgb = vec3(1.0, 0.8, 0.3); } // an old coin, square in the middle
   }
 }
 void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout Ink ink) {
@@ -464,7 +730,7 @@ void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout In
   else if (kind == 105) wreath(q, pad, ink);
   else if (kind == 106) egg(q, h, seed, pad, tone, ink);
   else if (kind == 107) basket(q, seed, pad, ink);
-  else if (kind == 108) rabbit(q, seed, pad, ink);
+  else if (kind == 108) rabbit(q, seed, pad, tone.gb, ink);
   else if (kind == 109) flag(q, h, seed, pad, ink);
   else if (kind == 110) pinwheel(q, h, seed, pad, ink);
   else if (kind == 111) balloons(q, h, seed, pad, tone, ink);
@@ -472,6 +738,17 @@ void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout In
   else if (kind == 113) yearSign(q, h, seed, pad, ink);
   else if (kind == 114) cake(q, pad, ink);
   else if (kind == 115) banner(q, h, pad, ink);
+  else if (kind == 116) valentine(q, h, seed, pad, tone, ink);
+  else if (kind == 117) roses(q, seed, pad, ink);
+  else if (kind == 118) shamrocks(q, seed, pad, ink);
+  else if (kind == 119) potOfGold(q, seed, pad, ink);
+  else if (kind == 120) rainbow(q, h, pad, ink);
+  else if (kind == 121) sapling(q, h, seed, pad, ink);
+  else if (kind == 122) globe(q, seed, pad, ink);
+  else if (kind == 123) cornucopia(q, seed, pad, ink);
+  else if (kind == 124) turkey(q, seed, pad, ink);
+  else if (kind == 125) lantern(q, h, seed, pad, ink);
+  else if (kind == 126) lucky(q, h, pad, ink);
 }`;
 
 export const hats = `
@@ -520,6 +797,29 @@ void hat(vec2 q, int day, bool front, float pad, inout Cat cat) {
       cat.rgb = mix(cat.rgb, vec3(1.0), star); cat.lum += 0.4 * star;
     }
     sew(oval(q, vec2(0.0, 0.088 + 0.5 * q.x * q.x), vec2(0.142, max(0.0175, pad * 0.9))), 0.01, FLAG_BLUE, 1.0, SKIN, cat);
+  } else if (day == 7) { // two hearts on springs
+    float bob = 0.012 * sin(uTime * 2.3 + sign(q.x)); vec2 at = vec2(0.082 + 0.3 * bob, 0.235 + bob);
+    sew(limb(vec2(x, q.y), vec2(0.05, 0.085), at, max(0.007, pad * 0.6)), 0.004, vec3(1.0, 0.8, 0.86), 0.9, SKIN, cat);
+    sew(heart((vec2(x, q.y) - at) / 0.075) * 0.075, 0.014, vec3(1.0, 0.26, 0.42), 1.1, SKIN, cat);
+    sew(max(abs(length(q / vec2(0.116, 0.1)) - 1.0) * 0.1 - max(0.0125, pad * 0.7), 0.062 - q.y), 0.008, vec3(1.0, 0.4, 0.56), 1.05, SKIN, cat);
+  } else if (day == 8) { // a green topper
+    float half_ = 0.076 + 0.06 * max(0.0, q.y - 0.1), crown = max(x - half_, max(0.08 - q.y, q.y - 0.25));
+    sew(crown, 0.014, vec3(0.24, 0.72, 0.36), 0.95, SKIN, cat);
+    if (crown < 0.0 && q.y < 0.142) { cat.rgb = vec3(0.12, 0.34, 0.22); cat.lum = 0.6; }
+    float buckle = max(x, abs(q.y - 0.12)) - 0.026; if (front && buckle < 0.0) { bool hole = buckle < -0.012 && pad < 0.01; cat.rgb = hole ? vec3(0.12, 0.34, 0.22) : vec3(1.0, 0.84, 0.36); cat.lum = hole ? 0.6 : 1.2; }
+    sew(oval(q, vec2(0.0, 0.086 + 0.4 * q.x * q.x), vec2(0.142, max(0.0175, pad * 0.9))), 0.01, vec3(0.3, 0.8, 0.42), 1.0, SKIN, cat);
+  } else if (day == 9 || day == 10) { // a crown of daisies, or of autumn leaves
+    for (int i = 0; i < 7; i++) {
+      float f = float(i) - 3.0, a = f * 0.4; vec2 d = q - vec2(sin(a) * 0.118, 0.062 + cos(a) * 0.05); float l = length(d), w = atan(d.y, d.x + 1e-5);
+      if (day == 9) { sew(l - max(0.034 * (0.8 + 0.2 * cos(w * 7.0)), pad), 0.01, vec3(1.0, 0.98, 0.96), 1.1, SKIN, cat); sew(l - max(0.0125, pad * 0.6), 0.004, vec3(1.0, 0.8, 0.26), 1.1, SKIN, cat); }
+      else sew(l - max(0.04 * (0.62 + 0.38 * abs(cos((w - 1.571 + a) * 2.5))), pad), 0.01, mod(f + 6.0, 3.0) < 0.5 ? vec3(1.0, 0.4, 0.16) : mod(f + 6.0, 3.0) < 1.5 ? vec3(1.0, 0.72, 0.24) : vec3(0.84, 0.24, 0.2), 1.0, SKIN, cat);
+    }
+  } else if (day == 11) { // a round red cap, gold at the brim, with a knot on top
+    float cap = max(length((q - vec2(0.0, 0.082)) / vec2(0.105, 0.115)) - 1.0, (0.078 - q.y) * 9.0) * 0.1;
+    sew(cap, 0.02, vec3(0.94, 0.16, 0.16), 0.95, SKIN, cat);
+    if (cap < 0.0 && front && length(q - vec2(0.0, 0.15)) < max(0.02, pad)) { cat.rgb = vec3(1.0, 0.82, 0.34); cat.lum = 1.15; }
+    sew(limb(vec2(x, q.y), vec2(0.0, 0.092), vec2(0.1, 0.08), max(0.016, pad * 0.8)), 0.01, vec3(1.0, 0.8, 0.32), 1.05, SKIN, cat);
+    sew(length(q - vec2(0.0, 0.205)) - max(0.018, pad), 0.01, vec3(1.0, 0.8, 0.32), 1.15, SKIN, cat);
   } else { // a party hat
     vec2 p = vec2(q.x + 0.12 * (q.y - 0.08), q.y);
     float s = (q.y - 0.078) / 0.215, cone = max(abs(p.x) - 0.083 * (1.0 - s), max(0.078 - q.y + 1.4 * p.x * p.x - 0.008, q.y - 0.3));

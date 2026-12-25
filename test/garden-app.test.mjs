@@ -30,7 +30,7 @@ function startWorker(code, network) {
   };
   const self = { location: new URL(`${ORIGIN}/garden/sw.js`), skipWaiting: async () => {}, addEventListener: (type, run) => { handlers[type] = run; } };
   const fetch = async (request, options = {}) => { asked.push([request.url ?? request, options]); return network(request.url ?? request, options); };
-  vm.runInNewContext(code, { self, caches, fetch, URL, setTimeout: (run) => setTimeout(run, 20) });
+  vm.runInNewContext(code, { self, caches, fetch, URL, setTimeout });
   const send = async (type, event = {}) => {
     let result;
     handlers[type]({ ...event, waitUntil: (work) => { result = work; }, respondWith: (work) => { result = work; } });
@@ -128,21 +128,51 @@ test("install can reuse fresh HTTP entries and retries only the checksum mismatc
   assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
 });
 
-test("online shows the newest page, offline and slow show the saved one", async () => {
+test("a fast update wins and an offline or failed request falls back immediately", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   let network = reply;
   const app = await make(), worker = startWorker(app.worker, (...request) => network(...request));
   await worker.send("install");
   assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
   const page = `${ORIGIN}/garden/`, saved = worker.stores.get(`percys-garden-${app.release}`).get(page);
   const newest = { ok: true, status: 200 };
-  network = () => newest;
-  assert.equal(await worker.visit("/garden/?hour=19"), newest);
+  const fast = Promise.withResolvers();
+  network = () => fast.promise;
+  const visit = worker.visit("/garden/?hour=19");
+  t.mock.timers.tick(249);
+  await new Promise(setImmediate);
+  fast.resolve(newest);
+  assert.equal(await visit, newest);
   assert.equal(worker.asked.at(-1)[1].cache, "no-cache");
-  for (const bad of [() => { throw new Error("offline"); }, () => ({ ok: false, status: 503 }), () => new Promise(() => {})]) {
+  for (const bad of [() => { throw new Error("offline"); }, () => ({ ok: false, status: 503 })]) {
     network = bad;
     assert.equal(await worker.visit("/garden/"), saved);
   }
   assert.ok(await worker.visit("/assets/js/background.js", "cors"));
+});
+
+test("after 250 ms the saved page wins even if the network later fails", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const app = await make(), late = Promise.withResolvers();
+  const worker = startWorker(app.worker, (url, options) => options.integrity ? reply(url) : late.promise);
+  await worker.send("install");
+  const saved = worker.stores.get(`percys-garden-${app.release}`).get(`${ORIGIN}/garden/`);
+  const visit = worker.visit("/garden/");
+  t.mock.timers.tick(250);
+  // Let the cache read settle without advancing the clock or resolving the network.
+  assert.equal(await Promise.race([visit, new Promise(setImmediate)]), saved);
+  late.reject(new Error("connection lost"));
+});
+
+test("without a saved page a slow connection can still finish", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const late = Promise.withResolvers(), newest = reply(`${ORIGIN}/garden/`);
+  const worker = startWorker((await make()).worker, () => late.promise);
+  const visit = worker.visit("/garden/");
+  t.mock.timers.tick(250);
+  await new Promise(setImmediate);
+  late.resolve(newest);
+  assert.equal(await visit, newest);
 });
 
 test("a half-finished deploy is refused, and a finished one removes only the old garden", async () => {

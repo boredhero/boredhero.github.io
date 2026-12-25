@@ -85,8 +85,10 @@ When saving a release, the worker can reuse fresh files from the browser's HTTP 
 It checks each file against the release checksum and retries a mismatch once from the
 network. If the update fails, the previous offline copy stays available.
 
-The page comes from the network when it answers within three seconds, and from the saved
-copy otherwise. The worker lives in `/garden/` and cannot control the portfolio.
+When you reopen the garden, the worker gives the network 250 ms to respond before
+trying the saved page. On a slow connection you may see the previous release while
+the app updates. Without a saved page, the worker keeps waiting for the network.
+The worker lives in `/garden/` and cannot control the portfolio.
 
 Both pages name the app's manifest, so Chrome and other Android browsers can install it
 straight from the settings, on either page. The row appears once the browser allows it,

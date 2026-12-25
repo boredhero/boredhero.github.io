@@ -6,6 +6,9 @@ import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShad
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
 const STARTUP_LIMIT = 2;
+// Card artwork is fixed for the life of the scene. A month changes which
+// families are present, so check this key before assembling their GLSL.
+const cardKey = (scene, family) => `card:${scene.id}:${family}`;
 const pause = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const mixColor = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
@@ -42,8 +45,8 @@ export class Renderer {
 
   // Compiling can take seconds the first time. compile() only starts it, and the driver carries on
   // in the background; program() needs the result, so it waits if it is not done.
-  compile(fragment, vertex = VERTEX) {
-    const gl = this.gl, key = vertex + fragment;
+  compile(fragment, vertex = VERTEX, key = vertex + fragment) {
+    const gl = this.gl;
     if (!this.built.has(key)) {
       const p = gl.createProgram();
       const shaders = [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]].map(([type, source]) => {
@@ -58,8 +61,8 @@ export class Renderer {
     }
     return this.built.get(key);
   }
-  program(fragment, vertex) {
-    const gl = this.gl, made = this.compile(fragment, vertex), { p, shaders } = made;
+  program(fragment, vertex, key) {
+    const gl = this.gl, made = this.compile(fragment, vertex, key), { p, shaders } = made;
     if (made.at) return made;
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       throw new Error([gl.getProgramInfoLog(p), ...shaders.map((s) => gl.getShaderInfoLog(s))].join("\n"));
@@ -106,9 +109,15 @@ export class Renderer {
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
-    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...families.map((f) => cardShaders(scene, f))];
-    if (scene.cards?.contacts) sources.push(scene.cards.contacts.shaders);
-    const fresh = sources.filter(([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at);
+    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s])];
+    const needed = ([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at;
+    const fresh = sources.filter(needed);
+    for (const family of families) {
+      const key = cardKey(scene, family);
+      if (!this.built.get(key)?.at) fresh.push([...cardShaders(scene, family), key]);
+    }
+    const contacts = scene.cards?.contacts?.shaders;
+    if (contacts && needed(contacts)) fresh.push(contacts);
     if (!fresh.length) return;
     const built = this.built;
     await this.compilePrograms(fresh);
@@ -127,6 +136,12 @@ export class Renderer {
     gl.flush();
     while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await pause(interval);
     gl.deleteSync(sync);
+  }
+
+  cardProgram(scene, family) {
+    const key = cardKey(scene, family);
+    const program = this.built.get(key);
+    return program?.at ? program : this.program(...cardShaders(scene, family), key);
   }
 
   sceneProgram(scene) {

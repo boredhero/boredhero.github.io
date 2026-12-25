@@ -86,8 +86,9 @@ at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any d
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
 Auto starts each scene at Ultra where available and High elsewhere. It steps
 down one level after two consecutive one-second samples below 30 fps. Select Auto
-again to retry the highest quality. On desktop, Auto shows the active preset and
-measured frame rate once a second. For example, `Auto Ultra 55` means Ultra at 55 fps.
+again to retry the highest quality. The setting shows the active preset, whether you
+or Auto chose it. On desktop it adds the measured frame rate once a second, such as
+`Ultra 55 fps`.
 
 On mobile, enable **Show FPS** in scene settings to see the preset and frame
 rate in the upper-left square of the walking pad. This setting is off by default.

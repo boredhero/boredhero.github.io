@@ -296,6 +296,31 @@ h3 {
   background: var(--base) url("../images/site/garden-still.webp") 62% 50% / cover fixed no-repeat;
 }
 
+/* The garden as an app of its own: no page around it */
+.garden-app {
+  --bar: env(safe-area-inset-top, 0px);
+}
+
+.garden-app #meadow,
+.garden-app #loading {
+  inset: 0;
+}
+
+.garden-app body {
+  min-height: 100vh; /* the still picture shown without WebGL covers the body */
+}
+
+.garden-failed {
+  display: none;
+  max-width: 30rem;
+  margin: calc(var(--bar) + 2rem) auto 0;
+  padding: var(--s3);
+}
+
+.garden-app.no-ascii .garden-failed {
+  display: block;
+}
+
 /* Windows */
 .window {
   background: var(--window);
@@ -1028,6 +1053,68 @@ footer p {
   outline-offset: -3px;
 }
 
+/* Installing the garden as an app */
+.install-menu {
+  position: fixed;
+  inset: auto 1rem 5rem auto;
+  width: 22rem;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  color: var(--cream);
+  background: #1b101d;
+  border: 1px solid var(--line);
+  font: 600 0.875rem/1.5 var(--mono);
+}
+
+.install-menu:focus {
+  outline: none; /* it takes the focus only so a screen reader starts there */
+}
+
+.install-menu > p {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  margin: 0;
+  padding: 0 var(--s2);
+  color: var(--accent);
+  background: #2d1c2f;
+  border-bottom: 1px solid var(--line);
+}
+
+.install-menu #install-note {
+  margin: 0;
+  padding: var(--s2);
+}
+
+.install-menu ol {
+  margin: 0;
+  padding: var(--s2) var(--s2) var(--s2) 2.5rem;
+}
+
+.install-menu li + li {
+  margin-top: var(--s1);
+}
+
+.install-menu li::marker {
+  color: var(--accent);
+}
+
+.scene-controls #install-now {
+  width: 100%;
+  color: #1b101d;
+  background: var(--accent);
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.scene-controls #install-now:disabled {
+  color: var(--violet);
+  background: transparent;
+  cursor: default;
+}
+
 /* One-tap choices under the slider and the calendar */
 .menu-stops {
   display: grid;
@@ -1461,8 +1548,10 @@ footer {
   position: fixed;
   inset: auto var(--edge) calc(max(var(--edge), env(safe-area-inset-bottom)) + 3.375rem) auto;
   width: min(20rem, calc(100vw - 2 * var(--edge)));
+  max-height: calc(100dvh - max(var(--edge), env(safe-area-inset-bottom)) - 3.375rem - var(--edge));
   margin: 0;
   padding: 0;
+  overflow-y: auto;
 }
 
 .bare .scene-sheet {
@@ -1510,6 +1599,23 @@ footer {
 .scene-controls .scene-sheet label {
   gap: var(--s2);
   padding-right: 0;
+}
+
+/* The portfolio links to the app's page. There, a button opens the menu */
+.scene-sheet .scene-install,
+.scene-sheet .scene-support {
+  text-align: left;
+  text-decoration: none;
+}
+
+.scene-sheet .scene-install:hover,
+.scene-sheet .scene-support:hover {
+  background: var(--plum);
+}
+
+.scene-sheet .scene-install span,
+.scene-sheet .scene-support span {
+  color: var(--accent);
 }
 
 .scene-controls .scene-sheet .scene-clock {
@@ -1587,6 +1693,7 @@ footer {
 }
 
 @media (max-width: 600px), (pointer: coarse) and (max-height: 500px) {
+  .install-menu,
   .scene-calendar {
     width: min(20rem, calc(100vw - 2 * var(--edge)));
     max-width: none;

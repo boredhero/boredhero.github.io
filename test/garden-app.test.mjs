@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+import { fillPage, makeApp } from "../build/garden-app.mjs";
+
+const ORIGIN = "https://garden.example";
+const text = (path) => readFileSync(path, "utf8");
+execFileSync(process.execPath, ["build.mjs"]);
+const template = text("garden/index.html"), index = text("index.html");
+const source = {
+  page: fillPage(template, index), css: text("dist/assets/css/site.css"),
+  manifest: text("dist/garden/manifest.webmanifest"), worker: text("garden/sw.js"),
+};
+const make = (changes = {}, read = (path) => path) => makeApp({ ...source, ...changes, read });
+
+// Runs the real worker with a pretend network and cache.
+function startWorker(code, network) {
+  const handlers = {}, stores = new Map(), asked = [];
+  const caches = {
+    open: async (name) => {
+      if (!stores.has(name)) stores.set(name, new Map());
+      const store = stores.get(name);
+      return { put: async (url, response) => { store.set(url, response); }, match: async (url) => store.get(url) };
+    },
+    keys: async () => [...stores.keys()],
+    delete: async (name) => stores.delete(name),
+  };
+  const self = { location: new URL(`${ORIGIN}/garden/sw.js`), skipWaiting: async () => {}, addEventListener: (type, run) => { handlers[type] = run; } };
+  const fetch = async (request, options = {}) => { asked.push([request.url ?? request, options]); return network(request.url ?? request, options); };
+  vm.runInNewContext(code, { self, caches, fetch, URL, setTimeout: (run) => setTimeout(run, 20) });
+  const send = async (type, event = {}) => {
+    let result;
+    handlers[type]({ ...event, waitUntil: (work) => { result = work; }, respondWith: (work) => { result = work; } });
+    return result;
+  };
+  const visit = (path, mode = "navigate") => send("fetch", { request: { url: ORIGIN + path, method: "GET", mode } });
+  return { send, visit, stores, asked };
+}
+const reply = (url) => ({ ok: true, status: 200, url });
+
+test("the manifest can be installed, under the garden's own name and address", () => {
+  const manifest = JSON.parse(text("dist/garden/manifest.webmanifest"));
+  assert.equal(manifest.name, "Percy's Garden");
+  assert.equal(manifest.short_name, "Percy's Garden");
+  for (const key of ["id", "start_url", "scope"]) assert.equal(manifest[key], "/garden/");
+  assert.ok(["fullscreen", "standalone"].includes(manifest.display));
+  assert.equal(manifest.orientation, undefined);
+  for (const size of [192, 512]) assert.ok(manifest.icons.some((icon) => icon.sizes === `${size}x${size}` && icon.purpose === "any"));
+  assert.ok(manifest.icons.some((icon) => icon.purpose === "maskable"));
+  for (const { src, sizes } of manifest.icons) {
+    const png = readFileSync(`dist${src}`);
+    assert.equal(`${png.readUInt32BE(16)}x${png.readUInt32BE(20)}`, sizes);
+  }
+});
+
+test("everything saved for offline is in the build, with the right checksum", async () => {
+  const code = text("dist/garden/sw.js");
+  const files = vm.runInNewContext(`${code.split("// Keeps")[0]}; FILES`);
+  for (const [path, integrity] of Object.entries(files)) {
+    const file = new URL(path, `${ORIGIN}/garden/`).pathname.replace(/\/$/, "/index.html");
+    assert.equal(integrity, `sha256-${createHash("sha256").update(readFileSync(`dist${file}`)).digest("base64")}`, path);
+  }
+  // The list has to match the addresses the browser will ask for, versions included.
+  const saved = new Set(Object.keys(files).map((path) => new URL(path, `${ORIGIN}/garden/`).href));
+  for (const file of ["css/site.css", "js/background.js", "js/foliage-worker.js", "fonts/ibm-plex-mono-600.woff2", "fonts/ibm-plex-mono-600-marks.woff2"]) {
+    assert.ok([...saved].some((url) => url.startsWith(`${ORIGIN}/assets/${file}?v=`)), file);
+  }
+  const page = text("dist/garden/index.html"), css = text("dist/assets/css/site.css");
+  for (const [, path] of page.matchAll(/(?:src|href|data-foliage)="(?!https:)([^"#]+)"/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
+  for (const [, path] of css.matchAll(/url\("?(\.\.[^")]+)"?\)/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/assets/css/`).href), path);
+});
+
+test("the page has the game and no way to the portfolio", () => {
+  const page = text("dist/garden/index.html");
+  for (const id of ["ascii", "meadow", "harvest", "pad", "scene-pause", "scene-date", "scene-time", "scene-quality", "show-fps", "install-menu"]) {
+    assert.equal(page.split(`id="${id}"`).length, 2, id);
+  }
+  const support = /<a id="scene-support"[^>]*href="https:\/\/ko-fi\.com\/[^>]*>/; // the one link out
+  assert.match(page, support);
+  const rest = page.replace(support, "");
+  for (const gone of ["scene-switch", "scene-clear", "Noah", "noahmartino", "<main", "{{", "href=\"/\"", "href=\"../\""]) assert.ok(!rest.includes(gone), gone);
+  assert.match(page, /name="robots" content="noindex"/);
+  assert.throws(() => fillPage(template, index.replace('id="scene-clear"', 'id="renamed"')), /scene-clear/);
+});
+
+test("the release changes with any file, and only then", async () => {
+  const { release } = await make();
+  assert.equal((await make()).release, release);
+  const paths = Object.keys((await make()).files).filter((path) => path !== "./");
+  assert.ok(paths.length > 8);
+  for (const changed of paths) assert.notEqual((await make({}, (path) => (path === changed ? "new" : path))).release, release, changed);
+  assert.notEqual((await make({ worker: `${source.worker}\n` })).release, release);
+  assert.notEqual((await make({ page: source.page.replace("WebGL 2", "WebGL") })).release, release);
+});
+
+test("the worker keeps out of the portfolio", async () => {
+  // A worker reaches no further than its own folder unless the server sends an extra header, which GitHub Pages cannot.
+  assert.ok(existsSync("dist/garden/sw.js"));
+  assert.ok(!existsSync("dist/sw.js"));
+  assert.match(text("assets/js/install.js"), /register\("\.\/sw\.js", \{ scope: "\.\/", updateViaCache: "none" \}\)/);
+  assert.match(text("assets/js/install.js"), /if \(app\) keep\(\)/);
+  const worker = startWorker((await make()).worker, reply);
+  for (const path of ["/", "/index.html", "/roman_dinner/"]) assert.equal(await worker.visit(path), undefined);
+  assert.equal(await worker.visit("/assets/css/site.css?v=18", "no-cors"), undefined);
+});
+
+test("online shows the newest page, offline and slow show the saved one", async () => {
+  let network = reply;
+  const app = await make(), worker = startWorker(app.worker, (...request) => network(...request));
+  await worker.send("install");
+  assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
+  assert.ok(worker.asked.every(([, { cache, integrity }]) => cache === "no-cache" && integrity.startsWith("sha256-")));
+  const page = `${ORIGIN}/garden/`, saved = worker.stores.get(`percys-garden-${app.release}`).get(page);
+  const newest = { ok: true, status: 200 };
+  network = () => newest;
+  assert.equal(await worker.visit("/garden/?hour=19"), newest);
+  for (const bad of [() => { throw new Error("offline"); }, () => ({ ok: false, status: 503 }), () => new Promise(() => {})]) {
+    network = bad;
+    assert.equal(await worker.visit("/garden/"), saved);
+  }
+  assert.ok(await worker.visit("/assets/js/background.js", "cors"));
+});
+
+test("a half-finished deploy is refused, and a finished one removes only the old garden", async () => {
+  const app = await make(), broken = startWorker(app.worker, (url) => { if (url.includes(".css")) throw new Error("wrong checksum"); return reply(url); });
+  await assert.rejects(broken.send("install"));
+  assert.equal(broken.stores.size, 0);
+  assert.ok(broken.asked.some(([url, { cache }]) => url.includes(".css") && cache === "reload"));
+  const worker = startWorker(app.worker, reply);
+  for (const name of ["percys-garden-old", "someone-else"]) worker.stores.set(name, new Map());
+  await worker.send("install");
+  await worker.send("activate");
+  assert.deepEqual([...worker.stores.keys()].sort(), ["someone-else", `percys-garden-${app.release}`].sort());
+});

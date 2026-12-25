@@ -4,6 +4,7 @@ import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
 import { Calendar } from "./calendar.js";
+import { app, arrive, installMenu, installRow } from "./install.js";
 import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
 
@@ -12,13 +13,14 @@ const root = document.documentElement;
 const canvas = document.querySelector("#ascii");
 const controls = document.querySelector("#scene-controls");
 const nameLabel = document.querySelector("#scene-name");
-const switchButton = document.querySelector("#scene-switch");
+const switchButton = document.querySelector("#scene-switch"); // the garden app has neither this nor the next one
 const nameButton = document.createElement("button"); // on wide windows the name itself switches the animation
 nameButton.type = "button";
 nameButton.className = "scene-next";
 nameButton.title = "Switch animation";
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
+const supportRow = document.querySelector("#scene-support"); // only while playing
 const qualitySelect = document.querySelector("#scene-quality");
 const qualityLabel = document.createElement("span"); // lies under the list, whose own text is see-through
 qualityLabel.className = "scene-value";
@@ -49,7 +51,7 @@ const state = {
 };
 let auto;
 let renderer;
-let current = scenes.findIndex((s) => s.id === params.get("scene"));
+let current = app ? -1 : scenes.findIndex((s) => s.id === params.get("scene"));
 if (current < 0) current = scenes.findIndex((s) => s.id === "garden");
 let playing = !reducedMotion.matches;
 let pointerGoal = [0, 0];
@@ -227,22 +229,25 @@ document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement !== root) gardenFullscreen = false;
 });
 
-const menuOpen = () => [sheet, calendarMenu, whenMenu].some((menu) => menu.matches(":popover-open"));
+const panels = [whenMenu, calendarMenu, installMenu].filter(Boolean); // each opens over its button
+const menuOpen = () => [sheet, ...panels].some((menu) => menu.matches(":popover-open"));
 function closeMenus() {
-  for (const menu of [whenMenu, calendarMenu, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
+  for (const menu of [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
 }
 
 // Hides the page's windows so the whole scene can be played with.
 function setBare(value, event) {
+  if (app && !value && renderer) return; // the app has no page to go back to
   closeMenus();
   root.classList.toggle("bare", value);
-  clearButton.setAttribute("aria-pressed", value);
-  clearButton.textContent = value ? "Show windows" : "Hide windows";
+  clearButton?.setAttribute("aria-pressed", value);
+  if (clearButton) clearButton.textContent = value ? "Show windows" : "Hide windows";
   const { play } = scenes[current];
   if (value && play?.startRoam && renderer) {
     state.roam = play.startRoam({ ...state, turn: 0 });
     state.roam.yaw += state.turn;
-    if (event?.pointerType === "touch" || matchMedia("(pointer: coarse)").matches) enterGardenFullscreen();
+    // Installed, the app already fills the screen. In a tab, the browser's menu has to stay in reach.
+    if (!app && (event?.pointerType === "touch" || matchMedia("(pointer: coarse)").matches)) enterGardenFullscreen();
   } else {
     state.roam = undefined;
     state.pitch = 0;
@@ -257,11 +262,13 @@ function setBare(value, event) {
 
 function label() {
   const { play } = scenes[current];
-  document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
+  if (!app) document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
   dateButton.hidden = calendarMenu.hidden = !play?.setDate;
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
+  supportRow.hidden = !state.roam;
+  if (installRow && !app) installRow.hidden = !play; // the app is only the garden
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
@@ -313,7 +320,7 @@ async function begin() {
   }
 }
 
-for (const button of [switchButton, nameButton]) button.addEventListener("click", (event) => {
+for (const button of [switchButton, nameButton]) button?.addEventListener("click", (event) => {
   current = (current + 1) % scenes.length;
   if (root.classList.contains("bare")) setBare(true, event);
   else { cancelLook(); label(); }
@@ -360,7 +367,7 @@ clockRange.addEventListener("input", () => setHour(Number(clockRange.value) % 24
 for (const stop of clockStops) stop.addEventListener("click", () => setHour(stop.dataset.hour === "" ? null : Number(stop.dataset.hour), true));
 // Menus open over their button and clear of the controls, which may have wrapped.
 // On small screens the calendar takes the place of the sheet it was opened from.
-for (const [menu, button] of [[calendarMenu, dateButton], [sheet, moreButton], [whenMenu, timeButton]]) menu.addEventListener("beforetoggle", (event) => {
+for (const [menu, button] of [[calendarMenu, dateButton], [sheet, moreButton], [whenMenu, timeButton], [installMenu, moreButton]]) menu?.addEventListener("beforetoggle", (event) => {
   if (event.newState !== "open") return;
   if (menu === sheet && compact.matches) { sheet.style.cssText = ""; return; } // the stylesheet places it on small screens
   const at = (compact.matches ? sheet : button).getBoundingClientRect(), right = root.clientWidth - at.right;
@@ -475,6 +482,7 @@ addEventListener("pointermove", (event) => {
 let dateRow;
 function arrange() {
   closeMenus();
+  const fill = (...rows) => sheet.replaceChildren(...rows.filter(Boolean)); // some pages have fewer
   const row = document.createElement("label");
   row.append("Quality", qualityLabel, qualitySelect);
   timeButton.hidden = compact.matches;
@@ -485,18 +493,18 @@ function arrange() {
     dateRow.append("Date", dateButton);
     calendarMenu.popover = "auto"; // too tall to share the sheet, so it opens over it
     controls.prepend(timeButton);
-    pauseButton.before(clearButton);
+    if (clearButton) pauseButton.before(clearButton);
     moreButton.before(calendarMenu);
-    sheet.replaceChildren(nameLabel, switchButton, clock, dateRow, row, fpsRow); // you can watch the sky while you drag
+    fill(nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow, supportRow); // you can watch the sky while you drag
   } else {
     dateRow = undefined;
-    for (const button of [dateButton, switchButton]) button.remove(); // the name and one button for both do their work here
+    for (const button of [dateButton, switchButton]) button?.remove(); // the name and one button for both do their work here
     calendarMenu.removeAttribute("popover");
     whenMenu.replaceChildren(calendarMenu, clock);
     nameButton.replaceChildren(nameLabel);
-    controls.prepend(nameButton);
+    controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
     moreButton.before(timeButton);
-    sheet.replaceChildren(clearButton, row);
+    fill(clearButton, row, installRow, supportRow);
   }
 }
 arrange();
@@ -506,9 +514,9 @@ let closing = false;
 addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true, passive: true });
 
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
-clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
+clearButton?.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !menuOpen() && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { for (const menu of [whenMenu, calendarMenu, ...(compact.matches ? [] : [sheet])]) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
+addEventListener("resize", () => { for (const menu of compact.matches ? panels : [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
@@ -530,10 +538,17 @@ async function boot() {
     paint();
     new ResizeObserver(() => { if (renderer && !playing) paint(); }).observe(canvas);
     controls.hidden = false;
-    switchButton.hidden = nameButton.disabled = scenes.length < 2;
+    nameButton.disabled = scenes.length < 2;
+    if (switchButton) switchButton.hidden = nameButton.disabled;
     canvas.classList.add("ready");
     const tap = document.querySelector("#meadow")?.takeTap?.();
-    if (tap && !document.hidden && scenes[current].play?.startRoam && onScene(tap.target)) {
+    if (app) {
+      setBare(true);
+      arrive(() => {
+        if (compact.matches) sheet.showPopover(); // the menu takes its place
+        installMenu.showPopover();
+      });
+    } else if (tap && !document.hidden && scenes[current].play?.startRoam && onScene(tap.target)) {
       setBare(true, tap);
     }
     // Let the canvas fade over the meadow. With reduced motion there is no transition.

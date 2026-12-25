@@ -10,7 +10,7 @@ test("the Pages build versions each delivered asset independently", async (t) =>
   const root = join(import.meta.dirname, "..");
   const dir = await mkdtemp(join(root, ".build-test-"));
   t.after(() => rm(dir, { recursive: true, force: true }));
-  for (const path of ["build.mjs", "build", "index.html", "assets", "CNAME", "LICENSE.txt", "roman_dinner"]) {
+  for (const path of ["build.mjs", "build", "index.html", "garden", "assets", "CNAME", "LICENSE.txt", "roman_dinner"]) {
     await cp(join(root, path), join(dir, path), { recursive: true });
   }
 

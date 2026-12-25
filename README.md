@@ -43,6 +43,22 @@ Leave these URLs unversioned in the source. The build calculates `?v=` from
 the final file bytes. A worker-only change updates its URL on the module
 script without invalidating the background bundle.
 
+## Percy's Garden, the app
+
+`/garden/` is the garden on its own, for installing on a phone. It has its own manifest,
+icons and service worker, and works offline after the first visit. The build makes the page
+from `garden/index.html` and the parts of `index.html` marked `garden app`, so it only
+exists in `dist/`. Every file that the page, its stylesheet and its manifest name is kept
+for offline use. A file that only a script loads has to be named in the page too, like the
+foliage worker in `data-foliage`.
+
+The build names each release after a hash of those files, so there is no version to raise.
+The page comes from the network when it answers within three seconds, and from the saved
+copy otherwise. The worker lives in `/garden/` and cannot control the portfolio.
+
+The settings link to `/garden/#install`. Android browsers with an install window open
+it from there. On iPhone and iPad the page shows the steps for Add to Home Screen.
+
 ## ASCII background
 
 The inline ASCII meadow and its “Loading” lettering appear while the first

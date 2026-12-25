@@ -2,6 +2,7 @@ import { hash } from "node:crypto";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import { build } from "esbuild";
 import { trimDrawings } from "./build/drawings.mjs";
+import { fillPage, finishApp } from "./build/garden-app.mjs";
 
 // Keep stable paths for the raw preview and the Pages artifact.
 await rm("dist", { recursive: true, force: true });
@@ -37,16 +38,21 @@ async function version(file) {
   return hash("sha256", await readFile(`dist/${file}`)).slice(0, 16);
 }
 
-let html = await readFile("index.html", "utf8");
+const index = await readFile("index.html", "utf8");
+const pages = { "index.html": index, "garden/index.html": fillPage(await readFile("garden/index.html", "utf8"), index) };
 let css = await readFile("dist/assets/css/site.css", "utf8");
 for (const font of new Set(css.match(/fonts\/[\w.-]+\.woff2/g))) {
   const url = `${font}?v=${await version("assets/" + font)}`;
   css = css.replaceAll(`../${font}`, `../${url}`);
-  html = html.replaceAll(`assets/${font}`, `assets/${url}`);
+  for (const page in pages) pages[page] = pages[page].replaceAll(`assets/${font}`, `assets/${url}`);
 }
 await writeFile("dist/assets/css/site.css", css);
 
-for (const file of new Set(html.match(/assets\/(?:css|js)\/[\w.-]+\.(?:css|js)/g))) {
-  html = html.replaceAll(file, `${file}?v=${await version(file)}`);
+await cp("garden/manifest.webmanifest", "dist/garden/manifest.webmanifest");
+for (const page in pages) {
+  for (const file of new Set(pages[page].match(/assets\/(?:css|js)\/[\w.-]+\.(?:css|js)/g))) {
+    pages[page] = pages[page].replaceAll(file, `${file}?v=${await version(file)}`);
+  }
+  await writeFile(`dist/${page}`, pages[page]);
 }
-await writeFile("dist/index.html", html);
+await finishApp("dist"); // last, since it takes a checksum of the files above

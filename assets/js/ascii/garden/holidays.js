@@ -79,7 +79,9 @@ for (const side of [-1, 1]) { // either side of the greenhouse door and the gate
 for (const [x, z] of [[1.38, 5.62], [-1.75, 1.05], [-1.7, 15.5], [1.38, 38.02]]) put("cake", x, z);
 put("banner", 0, GLASS.from - 0.1, 2.4);
 put("wreath", 0, FENCE.to + 0.95, 1.3);
-const next = new Date(Date.now() + 182 * 864e5).getFullYear(); // the New Year that the calendar reaches
+// The year being seen in: on New Year's Eve that's the next one
+export const yearSeenIn = (date) => new Date((date ?? new Date()).getTime() + 864e5).getFullYear();
+const next = yearSeenIn();
 put("year", 0, GLASS.from - 0.1, 2.45, next);
 put("year", 0, FENCE.to + 0.75, 2.15, next); // just in front of the gable
 // Eggs to hunt for: along the path, on the bed rims and out in the grass

@@ -26,10 +26,10 @@
   <!-- The canvas fits its own box, so it needs one even if the stylesheet is missing or out of date -->
   <style>#ascii { position: fixed; z-index: -1; inset: 0 0 auto; width: 100%; height: 100vh; }</style>
   <!-- Raise v with each release, so a browser never pairs new files with old saved ones -->
-  <link rel="stylesheet" href="assets/css/site.css?v=16">
+  <link rel="stylesheet" href="assets/css/site.css?v=17">
   <script src="assets/js/site.js?v=3" defer></script>
   <noscript><style>#loading { display: none; }</style></noscript>
-  <script src="assets/js/background.js?v=65" type="module"
+  <script src="assets/js/background.js?v=66" type="module"
           onerror="document.documentElement.classList.add('no-ascii'); document.getElementById('meadow')?.takeTap?.()"></script>
 
   <script type="application/ld+json">
@@ -439,9 +439,11 @@
     <button id="scene-date" class="scene-date" type="button" popovertarget="scene-calendar" aria-label="Date in the garden: today" hidden>Today</button>
     <div id="scene-calendar" class="scene-calendar" popover role="group" aria-label="Date in the garden">
       <div class="calendar-head">
+        <button type="button" class="years" data-turn="-12" aria-label="Previous year"></button>
         <button type="button" data-turn="-1" aria-label="Previous month"></button>
         <p id="calendar-title" aria-live="polite"></p>
         <button type="button" data-turn="1" aria-label="Next month"></button>
+        <button type="button" class="years" data-turn="12" aria-label="Next year"></button>
       </div>
       <table role="grid" aria-labelledby="calendar-title">
         <thead><tr></tr></thead>

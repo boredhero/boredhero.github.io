@@ -1,6 +1,6 @@
 // The garden's calendar: a month of days, the holidays marked, and a way straight to each season.
 // Keys follow the ARIA date picker pattern: arrows move by a day or a week, Home and End along the
-// week, Page Up and Page Down by a month. Enter picks.
+// week, Page Up and Page Down by a month, or by a year with Shift. Enter picks.
 import { dressing, feast } from "./ascii/garden/holidays.js";
 
 // A little picture for each holiday, one letter to a square
@@ -20,17 +20,20 @@ const picture = (name) => {
 
 const day = (date, by = 0) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + by);
 const key = (date) => date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate();
-// The year around today, so that every date of the year is there once
-export const yearAround = (today) => [day(today, -182), day(today, 182)];
 // Six weeks that take in the whole month. first: the day a week starts on, 0 for Sunday
 export function weeksOf(year, month, first = 0) {
   const lead = (new Date(year, month, 1).getDay() - first + 7) % 7;
   return Array.from({ length: 6 }, (_, w) => Array.from({ length: 7 }, (_, d) => new Date(year, month, 1 - lead + w * 7 + d)));
 }
-// The month and day, in whichever year puts it in the range
-export function within([from, to], month, date) {
-  const early = new Date(from.getFullYear(), month, date);
-  return early >= from ? early : new Date(to.getFullYear(), month, date);
+// A month and day, in whichever year brings it closest to another date
+export function closest(to, month, date) {
+  const far = (year) => Math.abs(new Date(year, month, date) - to), year = to.getFullYear();
+  return new Date([year, year + 1, year - 1].reduce((best, y) => (far(y) < far(best) ? y : best)), month, date);
+}
+// The same day some months away, or the last of a shorter month
+export function turned(date, by) {
+  const last = new Date(date.getFullYear(), date.getMonth() + by + 1, 0).getDate();
+  return new Date(date.getFullYear(), date.getMonth() + by, Math.min(date.getDate(), last));
 }
 function firstDay() {
   try {
@@ -47,7 +50,6 @@ export class Calendar {
     Object.assign(this, { root, pick, chosen: null, first: firstDay() });
     this.title = root.querySelector("#calendar-title");
     this.body = root.querySelector("tbody");
-    [this.back, this.next] = root.querySelectorAll("[data-turn]");
     this.stops = root.querySelectorAll("[data-season]");
     const names = new Intl.DateTimeFormat([], { weekday: "short" }), full = new Intl.DateTimeFormat([], { weekday: "long" });
     root.querySelector("thead tr").append(...weeksOf(2026, 0, this.first)[0].map((date) => {
@@ -57,30 +59,25 @@ export class Calendar {
       cell.textContent = names.format(date).slice(0, 2);
       return cell;
     }));
-    for (const button of [this.back, this.next]) button.addEventListener("click", () => this.turn(Number(button.dataset.turn)));
+    for (const button of root.querySelectorAll("[data-turn]")) button.addEventListener("click", () => this.turn(Number(button.dataset.turn)));
     for (const stop of this.stops) stop.addEventListener("click", () => this.choose(stop.dataset.season ? this.season(stop.dataset.season) : null));
     this.body.addEventListener("click", (event) => { const at = event.target.closest("button"); if (at) this.choose(this.days.get(at)); });
     this.body.addEventListener("keydown", (event) => this.press(event));
     this.open();
   }
-  season(name) { return within(this.range, ...SEASONS[name]); }
+  season(name) { return closest(this.at, ...SEASONS[name]); }
   // Shows the month with the chosen day in it
   open() {
     this.today = day(new Date());
-    this.range = yearAround(this.today);
     this.at = this.chosen ?? this.today;
     this.draw();
   }
   focus() { this.body.querySelector('[tabindex="0"]')?.focus(); }
   move(date) {
-    const [from, to] = this.range;
-    this.at = date < from ? from : date > to ? to : date;
+    this.at = date;
     this.draw();
   }
-  turn(by) { // a month on or back, on the same day where there is one
-    const { at } = this, last = new Date(at.getFullYear(), at.getMonth() + by + 1, 0).getDate();
-    this.move(new Date(at.getFullYear(), at.getMonth() + by, Math.min(at.getDate(), last)));
-  }
+  turn(by) { this.move(turned(this.at, by)); }
   choose(date) {
     this.chosen = date && key(date) !== key(this.today) ? date : null;
     this.at = date ?? this.today;
@@ -94,16 +91,14 @@ export class Calendar {
     const to = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -along, End: 6 - along }[event.key];
     if (to === undefined && !event.key.startsWith("Page")) return;
     event.preventDefault();
-    if (to === undefined) this.turn(event.key === "PageUp" ? -1 : 1);
+    if (to === undefined) this.turn((event.key === "PageUp" ? -1 : 1) * (event.shiftKey ? 12 : 1));
     else this.move(day(at, to));
     this.focus();
   }
   draw() {
-    const { at, today, range: [from, to] } = this, year = at.getFullYear(), month = at.getMonth(), chosen = key(this.chosen ?? today);
-    const title = new Intl.DateTimeFormat([], { month: "long", year: "numeric" }).format(at), name = new Intl.DateTimeFormat([], { weekday: "long", month: "long", day: "numeric" });
+    const { at, today } = this, year = at.getFullYear(), month = at.getMonth(), chosen = key(this.chosen ?? today);
+    const title = new Intl.DateTimeFormat([], { month: "long", year: "numeric" }).format(at), name = new Intl.DateTimeFormat([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     if (this.title.textContent !== title) this.title.textContent = title;
-    this.back.disabled = new Date(year, month, 0) < from;
-    this.next.disabled = new Date(year, month + 1, 1) > to;
     this.days = new Map();
     this.body.replaceChildren(...weeksOf(year, month, this.first).map((week) => {
       const row = document.createElement("tr");
@@ -112,7 +107,6 @@ export class Calendar {
         button.type = "button";
         button.textContent = date.getDate();
         button.tabIndex = id === key(at) ? 0 : -1;
-        button.disabled = date < from || date > to;
         button.setAttribute("aria-label", [name.format(date), holiday, id === key(today) && "today"].filter(Boolean).join(", "));
         if (id === chosen) cell.setAttribute("aria-selected", "true");
         if (id === key(today)) button.setAttribute("aria-current", "date");
@@ -132,7 +126,7 @@ export class Calendar {
     }));
     for (const stop of this.stops) {
       const { season } = stop.dataset;
-      stop.setAttribute("aria-pressed", season ? Boolean(this.chosen) && key(this.season(season)) === chosen : !this.chosen);
+      stop.setAttribute("aria-pressed", season ? Boolean(this.chosen) && chosen % 10000 === (SEASONS[season][0] + 1) * 100 + SEASONS[season][1] : !this.chosen);
     }
   }
 }

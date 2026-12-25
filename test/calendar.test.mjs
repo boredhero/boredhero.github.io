@@ -1,20 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 globalThis.location ??= { search: "" };
-const { weeksOf, within, yearAround } = await import("../assets/js/calendar.js");
-const { feast, holiday } = await import("../assets/js/ascii/garden/holidays.js");
+const { closest, turned, weeksOf } = await import("../assets/js/calendar.js");
+const { feast, holiday, yearSeenIn } = await import("../assets/js/ascii/garden/holidays.js");
 const key = (d) => `${d.getMonth() + 1}/${d.getDate()}`;
 
-test("the year around any day has every date in it, and just one New Year", () => {
-  for (const today of [new Date(2026, 11, 25), new Date(2027, 5, 15), new Date(2027, 6, 2), new Date(2028, 1, 29)]) {
-    const [from, to] = yearAround(today), seen = new Map();
-    for (let d = from; d <= to; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) seen.set(key(d), (seen.get(key(d)) || 0) + 1);
-    assert.ok(seen.size >= 365);
-    assert.ok([...seen.values()].every((n) => n === 1));
-    for (const [month, date] of [[0, 1], [4, 1], [6, 25], [9, 12], [11, 31]]) {
-      const found = within([from, to], month, date);
-      assert.ok(found >= from && found <= to, `${month}/${date}`);
-    }
+test("seasons land in the nearest year, and turning keeps to real days", () => {
+  assert.equal(closest(new Date(2026, 11, 25), 4, 1).getFullYear(), 2027);
+  assert.equal(closest(new Date(2028, 1, 29), 9, 12).getFullYear(), 2027);
+  assert.equal(closest(new Date(2028, 1, 29), 6, 25).getFullYear(), 2028);
+  assert.equal(turned(new Date(2027, 0, 31), 1).toDateString(), new Date(2027, 1, 28).toDateString());
+  assert.equal(turned(new Date(2028, 1, 29), 12).toDateString(), new Date(2029, 1, 28).toDateString());
+  assert.equal(turned(new Date(2026, 11, 25), 240).getFullYear(), 2046);
+});
+
+test("the New Year sign shows the year being seen in, whichever it is", () => {
+  for (const year of [2027, 2028, 2035]) {
+    assert.equal(yearSeenIn(new Date(year - 1, 11, 31)), year);
+    assert.equal(yearSeenIn(new Date(year, 0, 1)), year);
   }
 });
 

@@ -4,6 +4,7 @@ import { WIND } from "../shaders.js";
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import MEADOW from "../garden/draw/meadow.js";
+import COTTAGE from "../garden/cottage.js";
 import { HEAVENS, heavens, nightWeight } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
@@ -122,9 +123,10 @@ float pathMortar(vec2 k, vec2 span) {
 }
 
 // Frame and panes. haze gathers a faint shine from every pane the ray crosses.
+float glare = 0.0; // sky reflected in the glass
 void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float haze) {
   for (int i = 0; i < 6; i++) {
-    float t; vec3 q; bool frame = false, pane = false;
+    float t, beam = 0.0; vec3 q; bool frame = false, pane = false;
     if (i < 2) { // gable ends, with a doorway
       float z = i == 0 ? GLASS_FROM : GLASS_TO;
       t = (z - eye.z) / rd.z;
@@ -135,7 +137,8 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
       bool door = abs(q.x) < 0.95 && q.y < 2.25;
       pane = !door;
       frame = !door && (roof - q.y < max(0.07, pad) || GLASS_HALF - abs(q.x) < max(0.06, pad) || abs(abs(q.x) - 0.99) < max(0.05, pad * 0.6) && q.y < 2.32 || abs(q.y - 2.3) < max(0.05, pad * 0.8) && abs(q.x) < 1.02
-        || bar(q.x, 0.9, 0.022, pad) > 0.5 || abs(q.y - EAVES) < max(0.03, pad * 0.7) || q.y < 0.5);
+        || bar(q.x, 0.9, 0.022, pad) > 0.5 || abs(q.y - EAVES) < max(0.045, pad * 0.8) || abs(q.y - 1.3) < max(0.018, pad * 0.5) || q.y < 0.5);
+      beam = min(min(roof - q.y, GLASS_HALF - abs(q.x)), min(abs(abs(q.x) - 0.99), abs(q.y - EAVES)));
     } else if (i < 4) { // side walls
       float x = i == 2 ? -GLASS_HALF : GLASS_HALF;
       t = (x - eye.x) / rd.x;
@@ -144,7 +147,9 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
       float pad = cell * t;
       if (q.z < GLASS_FROM || q.z > GLASS_TO || q.y < 0.0 || q.y > EAVES) continue;
       pane = true;
-      frame = EAVES - q.y < max(0.06, pad) || bar(q.z - GLASS_FROM, 1.0, 0.03, pad) > 0.5 || abs(q.y - 1.3) < max(0.02, pad * 0.6) || q.y < 0.5;
+      float wide = min(cellSpan(rd, t, vec3(1, 0, 0)).z, 0.3), post = abs(fract((q.z - GLASS_FROM) / 4.0 + 0.5) - 0.5) * 4.0;
+      frame = EAVES - q.y < max(0.08, pad) || post < max(0.07, wide * 0.5) || bar(q.z - GLASS_FROM, 1.0, 0.024, wide) > 0.5 || abs(q.y - 1.3) < max(0.02, pad * 0.6) || q.y < 0.5;
+      beam = min(post, EAVES - q.y);
     } else { // roof slopes
       float s = i == 4 ? -1.0 : 1.0, fall = (RIDGE - EAVES) / GLASS_HALF;
       float den = rd.y + rd.x * s * fall;
@@ -155,7 +160,14 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
       float pad = cell * t;
       if (q.x * s < 0.0 || q.x * s > GLASS_HALF || q.z < GLASS_FROM || q.z > GLASS_TO) continue;
       pane = true;
-      frame = q.x * s < max(0.06, pad) || bar(q.z - GLASS_FROM, 1.0, 0.032, pad) > 0.5 || bar(q.x, 1.5, 0.02, pad) > 0.5;
+      vec3 wide = min(cellSpan(rd, t, normalize(vec3(s * fall, 1.0, 0.0))), vec3(0.3));
+      float rafter = abs(fract((q.z - GLASS_FROM) / 4.0 + 0.5) - 0.5) * 4.0;
+      vec2 vent = abs(vec2(q.x * s - 0.72, mod(q.z - GLASS_FROM, 4.0) - 2.5)) - vec2(0.5, 0.5); // a sash near the ridge, propped open in summer
+      bool seen = indoors(eye) && abs(GLASS_FROM + floor((q.z - GLASS_FROM) / 4.0) * 4.0 + 2.5 - eye.z) < 6.0; // further off they would only be a tangle
+      float sash = max(vent.x, vent.y), open = uSeason.y * step(q.x * s, 1.4);
+      frame = q.x * s < max(0.09, wide.x * 0.6) || rafter < max(0.07, wide.z * 0.5) || wide.z < 0.16 && bar(q.z - GLASS_FROM, 1.0, 0.024, wide.z) > 0.5 || wide.x < 0.2 && bar(q.x, 1.5, 0.02, wide.x) > 0.5 || seen && abs(sash) < max(0.03, max(wide.x, wide.z) * 0.45);
+      beam = min(q.x * s, rafter);
+      if (seen && sash < 0.0 && !frame) { pane = open < 0.5; if (!pane) continue; }
     }
     if (frame) {
       best = t;
@@ -167,11 +179,20 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
         c = vec4(mix(0.26 + 0.2 * hash(floor(k)), 0.1, joint), BRICK, 0.0, 0.0);
         paint(vec3(0.86, 0.54, 0.5), 0.9);
       } else {
-        c = vec4(0.6, WOOD, 0.3, 0.0);
-        paint(vec3(1.0, 0.9, 0.82), 0.7);
+        bool main_ = beam < max(0.09, cell * t); // the big timbers are brighter than the bars between the panes
+        c = vec4(main_ ? 0.78 - 0.16 * smoothstep(0.0, 0.08, beam) : 0.5, WOOD, 0.22, 0.0);
+        paint(main_ ? vec3(1.0, 0.95, 0.9) : vec3(0.86, 0.86, 0.86), 0.8);
       }
     }
-    else if (pane) haze += indoors(eye) ? 0.012 : smoothstep(0.4, 6.0, t) * (0.1 + 0.09 * smoothstep(3.6, 1.2, q.y) + 0.06 * step(0.72, noise(vec2(q.x + q.z, q.y * 0.6 + q.x) * 1.4)));
+    else if (pane) {
+      bool inside = indoors(eye);
+      float along = i < 2 ? q.x : q.z, shift = i < 2 ? eye.x : eye.z, slant = along + 0.55 * q.y - 0.45 * shift; // streaks slide as you walk
+      float bay = floor(along - (i < 2 ? 0.0 : GLASS_FROM)), streak = smoothstep(0.58, 0.78, noise(vec2(slant * 1.15, 3.0 + 0.4 * bay))) * (0.55 + 0.45 * smoothstep(0.35, 0.5, abs(fract(slant * 2.3) - 0.5) + 0.12));
+      float mist = max(uSeason.w, max(0.45 * uSeason.z, 0.35 * uSeason.x)) * smoothstep(1.25, 0.5, q.y - 0.35 * noise(vec2(along * 2.4, 5.0))) * (0.6 + 0.4 * noise(vec2(along, q.y) * 9.0));
+      haze += inside ? 0.012 : smoothstep(0.4, 6.0, t) * (0.07 + 0.06 * smoothstep(3.6, 1.2, q.y));
+      if (i < 4) haze += 0.16 * mist;
+      glare = max(glare, streak * (inside ? 0.3 : 0.85) * smoothstep(0.3, 2.5, t));
+    }
   }
 }
 
@@ -420,6 +441,23 @@ bool worm(vec2 at, float pad, float many, inout vec4 c) {
   paint(mix(vec3(0.98, 0.56, 0.58), vec3(1.0, 0.74, 0.66), band), 1.0);
   return true;
 }
+// Garden soil: soft and dark, damper in places, with straw laid over some of the beds
+void soilInk(vec2 at, float pad, float bed, float soil, inout vec4 c) {
+  float damp = smoothstep(0.3, 0.7, noise(at * 1.7 + bed)), wet = mix(1.08, 0.86, damp);
+  vec3 tone = mix(vec3(0.78, 0.54, 0.47), vec3(0.66, 0.45, 0.44), damp);
+  c = vec4((0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(at * 26.0)))) * wet, SOIL, 0.0, 0.0);
+  float straw = step(0.6, hash(vec2(bed, 77.0)));
+  if (straw > 0.5) for (int i = 0; i < 3; i++) {
+    float f = float(i), size = 0.16; vec2 k = at / size + vec2(0.37, 0.61) * f, g = floor(k), d = (fract(k) - 0.5) * size;
+    float a = hash(g + f * 5.0 + bed) * 3.14159, few = 0.35 + 0.5 * noise(at * 2.3 + 9.0);
+    vec2 way = vec2(cos(a), sin(a));
+    if (hash(g + 60.0 + f) > few || abs(dot(d, way)) > 0.068 || abs(d.y * way.x - d.x * way.y) > max(0.0055, pad * 0.55)) continue;
+    vec2 seen = vec2(dot(vec3(way.x, 0.0, way.y), cellRight), dot(vec3(way.x, 0.0, way.y), cellUp) + 1e-6) / vec2(length(cellRight), length(cellUp));
+    c = vec4((0.62 + 0.3 * hash(g + 8.0 + f)) * wet, STROKE, 0.0, atan(seen.y, seen.x) / 3.14159 + 1.0);
+    tone = mix(vec3(0.96, 0.82, 0.5), vec3(0.84, 0.68, 0.42), hash(g + 2.0));
+  }
+  paint(tone, 0.9);
+}
 ${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
@@ -452,6 +490,8 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
     dye.rgb = mix(dye.rgb, vec3(1.0, 0.9, 0.6), 0.6 * shaft);
   }
 }
+vec4 cottageInk;
+${COTTAGE}
 vec4 scene(vec2 p) {
   eye = uEye;
   skyDirection = normalize(uDirectSun.w > 0.0 ? uDirectSun.xyz : uMoonBeam.xyz);
@@ -463,7 +503,9 @@ vec4 scene(vec2 p) {
   cellUp = up * (uCell.y / uScale / reach);
   float cell = 0.5 * cellHeight() / FOCAL;
   float sky = 0.95 + 0.75 * uSky.y + 0.2 * uSky.z + 0.2 * uSky.x;
-  float best = 1e4, haze = 0.0, lamp = 0.0;
+  float best = 1e4, haze = 0.0, lamp = 0.0, halo = 0.0;
+  vec3 haloTone = WARM;
+  glare = 0.0;
   vec4 c = vec4(0);
   vec3 n;
   bool own = false, carded = false;
@@ -485,13 +527,19 @@ vec4 scene(vec2 p) {
       float deep = dot(v, f);
       if (deep < 0.4) continue;
       vec2 d = (p - vec2(dot(v, r), dot(v, up)) * FOCAL / deep) * deep / FOCAL;
-      float pad = cell * deep * 2.0, size = in_ ? 0.1 : 0.05;
-      float k = in_ ? max(abs(d.x) / 0.36, abs(d.y) / max(0.032, pad * 0.5)) : length(d) / max(size, pad * 0.6);
+      float pad = cell * deep * 2.0, size = 0.062;
+      float k = in_ ? max(abs(d.x) / 0.36, abs(d.y) / max(0.032, pad * 0.5)) : length(vec2(d.x, d.y > 0.0 ? d.y * 0.78 : d.y)) / max(size, pad * 0.6); // a pear, narrow at the top
+      if (!in_ && deep < best && k >= 1.0 && pad < 0.09 && abs(d.x) < max(0.026, pad * 0.35) && d.y > 0.0 && d.y < 0.15) { best = deep; c = vec4(0.4 + 0.25 * step(0.1, d.y), SOLID, 0.0, 0.0); paint(vec3(0.62, 0.5, 0.46), 0.9); own = true; } // its cap
       if (in_ && deep < best && abs(d.x) < 0.4 && d.y > 0.0 && d.y < 0.1 && k >= 1.0) { best = deep; c = vec4(0.5, SOLID, 0.2, 0.0); paint(vec3(0.8, 0.72, 0.76), 0.8); own = true; }
       if (k < 1.0 && deep < best) {
         vec3 bulb = bulbColor(z, j == 0 ? -1.0 : 1.0);
         float twinkle = uHoliday > 0.5 && !in_ ? 0.88 + 0.12 * sin(uTime * 1.3 + z * 5.0 + float(j) * 2.0) : 1.0;
-        best = deep; c = vec4((1.0 - 0.25 * k) * twinkle, LIGHT, uHoliday > 0.5 && !in_ ? 0.3 : 0.85, 0.0); paint(bulb, uHoliday > 0.5 && !in_ ? 0.95 : 0.5); own = true;
+        best = deep; c = vec4((in_ ? 1.0 - 0.25 * k : mix(1.0, 0.62, smoothstep(0.35, 1.0, k))) * twinkle, LIGHT, uHoliday > 0.5 && !in_ ? 0.3 : 0.85, 0.0); paint(in_ ? bulb : mix(vec3(1.0, 0.97, 0.86), bulb, smoothstep(0.2, 0.9, k)), uHoliday > 0.5 && !in_ ? 0.95 : 0.7); own = true;
+      }
+      if (!in_ && deep < best + 0.5) { // a soft round glow at night
+        float near_ = exp(-dot(d, d) * 26.0) * (1.0 - 0.85 * cottageDay()) / (1.0 + 0.05 * deep);
+        if (near_ > halo) haloTone = mix(bulbColor(z, j == 0 ? -1.0 : 1.0), WARM, 0.3);
+        halo = max(halo, near_);
       }
       lamp += 0.012 / (0.02 + dot(d, d) * 9.0) * (in_ ? 0.4 : 1.0) / (1.0 + deep * 0.1);
     }
@@ -504,7 +552,7 @@ vec4 scene(vec2 p) {
     if (q.z > GLASS_FROM - 0.2 && q.z < GLASS_TO + 0.2 || q.z < LAMPS_FROM || q.z > LAMPS_TO) continue;
     float pad = cell * t, wire = 2.36 - 0.16 * abs(sin(q.z * 1.366));
     bool post = abs(fract(q.z / 2.3) - 0.5) * 2.3 > 1.15 - max(0.02, pad * 0.5 * length(rd.xz) / max(abs(rd.x), 0.05)) && q.y < 2.36 && q.y > 0.0 && mod(floor(q.z / 2.3 + 0.5), 2.0) < 0.5;
-    if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.6 : 0.42, SOLID, 0.2, 0.0); paint(vec3(0.86, 0.72, 0.66), 0.8); own = true; }
+    if (post || abs(q.y - wire) < pad * 0.8) { best = t; c = vec4(post ? 0.62 : 0.56, post ? WOOD : SOLID, 0.1, 0.0); paint(post ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.64, 0.66), 0.85); own = true; }
   }
   bool strung = own;
   float before = best;
@@ -523,62 +571,49 @@ vec4 scene(vec2 p) {
     bedWall = n.y <= 0.5;
     bedRim = -1.0;
     bool sheltered = indoors(q);
-    float snow = sheltered ? 0.0 : uSeason.w;
+    float snow = sheltered ? 0.0 : uSeason.w, silver = 0.75 * hash(vec2(float(i), 12.0)); // some beds are older than others
     if (n.y > 0.5) {
       vec2 rim = BED_HALF.xz - abs(q.xz - b);
       bedRim = min(rim.x, rim.y);
       bool edge = bedRim < 0.06;
       float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
-      c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
-      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
+      if (edge) { // planks along the top, with a post showing at each corner
+        bool cap = max(rim.x, rim.y) < 0.12, side_ = rim.x < rim.y;
+        float along = side_ ? q.z : q.x, over = side_ ? q.x : q.z, grain = noise(vec2(along * 3.0, over * 70.0 + float(i)));
+        c = vec4((cap ? 0.62 + 0.2 * noise(q.xz * 60.0) : 0.66 + 0.26 * grain) + 0.15 * snow, WOOD, 0.0, 0.0);
+        paint(mix(mix(vec3(0.88, 0.7, 0.58), vec3(0.8, 0.78, 0.8), silver), vec3(0.94, 0.95, 1.0), snow * 0.85), 0.9);
+      } else soilInk(q.xz, pad, float(i), soil, c);
+      if (!edge && cover > 0.3) { c.x = mix(c.x, 0.5 + 0.3 * soil, cover); dye.rgb = mix(dye.rgb, vec3(0.94, 0.95, 1.0), cover); }
       if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
       if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
     } else {
-      float along = abs(n.x) > 0.5 ? q.z : q.x;
-      float seam = stripe(q.y / 0.15, cellSpan(rd, best, n).y / 0.15, 0.12);
-      float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
-      c = vec4(mix(0.46 + 0.42 * grain, 0.12, seam) * (abs(n.x) > 0.5 ? 1.0 : 0.8), WOOD, 0.0, 0.0);
-      paint(mix(vec3(0.84, 0.62, 0.52), vec3(0.74, 0.58, 0.62), hash(vec2(float(i), floor(q.y / 0.15)))), 0.85);
+      bool long_ = abs(n.x) > 0.5;
+      float along = long_ ? q.z - b.y : q.x - b.x, end = (long_ ? BED_HALF.z : BED_HALF.x) - abs(along), pad = cell * best;
+      float row = q.y / 0.17, board = floor(row), s = hash(vec2(float(i) + (long_ ? 0.0 : 40.0), board));
+      vec3 span = cellSpan(rd, best, n);
+      float seam = stripe(row, span.y / 0.17, 0.1), wide = max(0.05, 0.6 * (long_ ? span.z : span.x));
+      vec2 k = vec2(along / 0.8 + s * 7.0, 0.0); float cell_ = floor(k.x); // now and then a knot, with the grain flowing round it
+      vec2 knot = vec2((fract(k.x) - 0.5) * 0.8, (fract(row) - 0.35 - 0.3 * hash(vec2(cell_, s))) * 0.17);
+      float ring = length(knot * vec2(0.55, 1.0)), here = step(0.5, hash(vec2(cell_, s + 5.0))) * smoothstep(0.03, 0.012, pad);
+      float grain = 0.62 * noise(vec2(along * 1.6 + s * 30.0, q.y * 44.0 + 6.0 * here * exp(-ring * 30.0))) + 0.38 * noise(vec2(along * 8.0, q.y * 90.0));
+      float lum = 0.4 + 0.46 * grain + 0.1 * (s - 0.5);
+      lum = mix(lum, 0.2 + 0.25 * step(0.55, fract(ring * 70.0)), here * step(ring, 0.026));
+      vec3 tone = mix(mix(vec3(0.88, 0.64, 0.5), vec3(0.76, 0.56, 0.56), s), vec3(0.74, 0.74, 0.78), silver * (0.6 + 0.4 * s));
+      if (end < max(0.07, wide)) { lum = 0.6 + 0.28 * noise(vec2(along * 80.0, q.y * 5.0)); seam = 0.0; tone = mix(tone, vec3(0.96, 0.8, 0.66), 0.35); } // corner posts
+      else if (end < max(0.07, wide) + max(0.018, pad)) lum *= 0.45;
+      else if (pad < 0.016 && length(vec2(end - 0.115, (abs(fract(row) - 0.55) - 0.22) * 0.17)) < max(0.0085, pad * 0.7)) { lum = 0.16; tone = vec3(0.56, 0.5, 0.56); } // nails
+      float damp = smoothstep(0.075, 0.02, q.y - 0.05 * noise(vec2(along * 9.0, float(i)))); // moss and splashed soil at the foot
+      c = vec4(mix(lum, 0.12, seam) * (long_ ? 1.0 : 0.8), WOOD, 0.0, 0.0);
+      paint(mix(tone, sheltered ? vec3(0.5, 0.36, 0.32) : vec3(0.44, 0.58, 0.36), 0.75 * damp), 0.88);
     }
   }
 
   // The cottage at the end of the walk
-  if (box(rd, vec3(0.0, 1.35, 54.0), vec3(3.4, 1.35, 1.6), best, n)) {
-    vec3 q = eye + rd * best;
-    vec2 w = vec2(abs(abs(q.x) - 2.1), q.y - 1.45);
-    own = true;
-    if (w.x < 0.55 && abs(w.y) < 0.5) { bool sash = w.x < 0.05 || abs(w.y) < 0.05; c = vec4(sash ? 0.3 : 0.95, sash ? SOLID : LIGHT, 0.8, 0.0); paint(vec3(1.0, 0.82, 0.55), 0.6); }
-    else if (abs(q.x) < 0.55 && q.y < 2.1) { c = vec4(0.4 + 0.3 * step(0.12, abs(fract(q.x * 3.0) - 0.5)), WOOD, 0.2, 0.0); paint(vec3(0.9, 0.52, 0.5), 0.9); }
-    else {
-      float seam = stripe(q.y * 4.0, cellSpan(rd, best, n).y * 4.0, 0.2);
-      c = vec4(mix(0.46, 0.26, seam), WOOD, 0.1, 0.0);
-      paint(vec3(0.82, 0.68, 0.76), 0.8);
-    }
-  }
-  float gable = (52.3 - eye.z) / rd.z;
-  if (gable > 0.0 && gable < best + 2.0) {
-    vec3 q = eye + rd * gable;
-    float ridge = 4.7 - abs(q.x) * 0.56;
-    if (q.y > 2.6 && q.y < ridge && abs(q.x) < 3.8) { best = min(best, gable); c = vec4(0.3 + 0.24 * step(0.5, fract(q.y * 3.0 + 0.5 * mod(floor(q.x * 2.0), 2.0))), ROOF, 0.0, 0.0); own = true; paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.9, 0.9, 1.0), uSeason.w * 0.85), 0.9); }
-  }
-
-  // Its roof, sloping away on either side
-  for (int i = 0; i < 2; i++) {
-    float s = i == 0 ? -1.0 : 1.0, den = rd.y + rd.x * s * 0.56;
-    if (abs(den) < 1e-4) continue;
-    float t = (4.7 - eye.y - eye.x * s * 0.56) / den;
-    vec3 q = eye + rd * t;
-    if (t < 0.05 || t > best || q.x * s < 0.0 || q.x * s > 3.8 || q.z < 52.3 || q.z > 55.9) continue;
-    best = t; own = true;
-    float course = q.x * s * 3.4, tile = q.z * 2.2 + 0.5 * mod(floor(course), 2.0), pad = cell * t;
-    float seam = max(smoothstep(0.2, 0.06, fract(course)), smoothstep(0.42, 0.47, abs(fract(tile) - 0.5))) * smoothstep(0.2, 0.08, pad);
-    float snow = uSeason.w * smoothstep(0.24, 0.4, noise(q.xz * vec2(1.4, 1.1) + 7.0));
-    c = vec4(mix(0.34 + 0.18 * hash(vec2(floor(tile), floor(course))) - 0.2 * seam, 0.62 + 0.2 * noise(q.xz * 2.0), snow), snow > 0.5 ? SNOW : ROOF, 0.0, 0.0);
-    paint(mix(vec3(0.76, 0.5, 0.56), vec3(0.88, 0.9, 1.0), snow), 0.9);
-  }
+  if (cottage(rd, cell, best)) { c = cottageInk; own = true; }
 
   // Keep the view through partly covered cells between pickets.
   float fenceAt = 1e5, fenceCover = 0.0, wood = 0.0, snowCap = 0.0;
+  vec3 fenceTone = vec3(0.9, 0.82, 0.88);
   for (int i = 0; i < 4; i++) {
     bool ends = i < 2;
     float wall = i == 0 ? FENCE_FROM : i == 1 ? FENCE_TO : i == 2 ? -FENCE_HALF : FENCE_HALF;
@@ -587,17 +622,25 @@ vec4 scene(vec2 p) {
     vec3 q = eye + rd * t;
     if (q.y < 0.0 || q.y > 1.05 || ends && abs(q.x) > FENCE_HALF || i == 1 && abs(q.x) < GATE || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
     vec3 span = cellSpan(rd, t, ends ? vec3(0, 0, 1) : vec3(1, 0, 0));
-    float run = (ends ? q.x : q.z) / 0.24, across = (ends ? span.x : span.z) / 0.24;
+    float run = (ends ? q.x : q.z) / 0.24, picket = floor(run), odd = hash(vec2(picket, 3.0 + float(i))), odd2 = hash(vec2(picket, 9.0 + float(i)));
+    run = picket + clamp(fract(run) + 0.1 * (odd2 - 0.5) * q.y * smoothstep(0.3, 0.12, (ends ? cellSpan(rd, t, vec3(0, 0, 1)).x : cellSpan(rd, t, vec3(1, 0, 0)).z) / 0.24), 0.0, 0.9999); // no two stand quite alike
+    float across = (ends ? span.x : span.z) / 0.24;
     // A slat narrows to a point. The two rails are centred at 0.3 and 0.75.
-    float width = 2.0 * clamp((1.0 - q.y) / 1.3, 0.0, 0.065) / 0.24;
+    float width = 2.0 * clamp((0.95 + 0.09 * odd - q.y) / 1.3, 0.0, 0.065) / 0.24;
     float slat = stripe(run - 0.5 + width * 0.5, across, width);
     float rail = stripe((q.y - 0.3 + 0.035) / 0.45, span.y / 0.45, 0.07 / 0.45);
     float fill = mix(slat, 1.0, rail);
     if (fill < 0.001) continue;
     fenceAt = t;
     fenceCover = fill > 0.999 ? 1.0 : fill;
-    float grain = mix(hash(vec2(floor(run), 3.0)), 0.5, smoothstep(0.5, 1.0, across));
-    wood = mix(0.34, 0.62, slat / fenceCover) + 0.12 * grain;
+    float close = smoothstep(0.2, 0.09, across), off = (fract(run) - 0.5) * 0.24, front_ = slat / fenceCover;
+    float grain = mix(0.5, 0.6 * noise(vec2(run * 26.0, q.y * 3.0 + picket * 7.0)) + 0.4 * noise(vec2(run * 60.0, q.y * 9.0)), close);
+    float worn = close * front_ * smoothstep(0.68, 0.78, noise(vec2(run * 9.0 + 40.0, q.y * 4.5 + picket)) + 0.16 * (odd - 0.5) + 0.12 * smoothstep(0.25, 0.0, q.y)); // paint flaked away
+    float shade = 1.0 - 0.3 * close * smoothstep(0.035, 0.062, off) - 0.25 * close * (1.0 - front_) * smoothstep(0.07, 0.1, abs(off)); // a lit side, a dark side
+    wood = (mix(0.27, 0.66, front_) + 0.2 * (grain - 0.5) + 0.1 * (odd - 0.5) - 0.2 * worn) * shade;
+    if (close > 0.5 && front_ > 0.5 && min(abs(q.y - 0.3), abs(q.y - 0.75)) < max(0.011, cell * t) && abs(off) < max(0.009, cell * t * 0.6)) wood = 0.2; // nail heads
+    fenceTone = mix(mix(vec3(0.9, 0.82, 0.88), vec3(0.98, 0.93, 0.92), odd), vec3(0.72, 0.58, 0.54), worn);
+    fenceTone = mix(fenceTone, vec3(0.6, 0.68, 0.5), 0.5 * smoothstep(0.16, 0.0, q.y) * close);
     float tip = 1.0 - abs(fract(run) - 0.5) * 0.24 * 1.3;
     snowCap = uSeason.w * step(tip - 0.09, q.y);
   }
@@ -642,10 +685,24 @@ vec4 scene(vec2 p) {
         c = vec4(mix(face, grout, joint), snow * joint > 0.5 ? SNOW : BRICK, 0.0, 0.0);
         if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
       } else {
-        float blade = noise(q.xz * vec2(9.0, 5.0));
-        float pad = cell * t / max(-rd.y, 0.1);
-        c = vec4(0.2 + 0.4 * blade, STROKE, 0.0, 0.5 + 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5));
-        paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)), 0.88);
+        float pad = cell * t / max(-rd.y, 0.1), clump = noise(q.xz * 1.5 + 0.35 * noise(q.xz * 5.0)), tuft = noise(q.xz * vec2(11.0, 7.0)), near_ = smoothstep(0.06, 0.02, pad);
+        float foot_ = 9.0; // metres to the nearest thing the mower can't reach
+        for (int i = 0; i < BEDS; i++) { vec2 d = abs(q.xz - BED[i]) - BED_HALF.xz; foot_ = min(foot_, length(max(d, 0.0))); }
+        foot_ = min(foot_, FENCE_HALF - abs(q.x));
+        float tall = smoothstep(0.24, 0.03, foot_ + 0.1 * (tuft - 0.5)), worn = smoothstep(0.34, 0.0, abs(q.x) - edge - 0.16 * noise(q.xz * 3.1)) * smoothstep(0.42, 0.6, noise(q.xz * 1.3 + 4.0) + 0.12);
+        float sway = 0.25 * (noise(q.xz * 3.0 + uTime * 0.2) - 0.5);
+        c = vec4((0.2 + 0.4 * tuft) * mix(0.8, 1.22, clump) + 0.16 * tall * tuft, STROKE, 0.0, 0.5 + sway + mix(0.5, 0.28, tall) * (hash(floor(q.xz * vec2(16.0, 9.0))) - 0.5));
+        paint(seasonal(vec3(0.64, 0.82, 0.5), vec3(0.52, 0.7, 0.44), vec3(0.78, 0.66, 0.42), vec3(0.84, 0.85, 0.98)) * mix(vec3(0.82, 0.94, 1.0), vec3(1.14, 1.06, 0.84), smoothstep(0.3, 0.7, clump)), 0.9);
+        if (worn > 0.4 && uSeason.w < 0.5) { c = vec4(0.2 + 0.34 * tuft, SOIL, 0.0, 0.0); paint(vec3(0.76, 0.58, 0.46), 0.85); }
+        else if (uSeason.w < 0.5 && near_ > 0.1) { // clover, three round leaflets to a stalk, each with a pale mark
+          float patch_ = smoothstep(0.56, 0.66, noise(q.xz * 0.9 + 21.0));
+          vec2 k = q.xz / 0.115, id = floor(k), d = fract(k) - 0.5 - 0.24 * (vec2(hash(id + 3.0), hash(id + 6.0)) - 0.5);
+          float turn_ = hash(id + 13.0) * 2.1, a = atan(d.y, d.x + 1e-5) + turn_, l = length(d), leaf_ = 0.42 * pow(abs(cos(a * 1.5)), 0.4);
+          if (hash(id + 71.0) < patch_ * 0.85 && l < leaf_) {
+            float mark = smoothstep(0.06, 0.02, abs(l - 0.24)) * near_;
+            c = vec4(0.4 + 0.3 * l / leaf_ + 0.24 * mark, LEAFY, 0.0, a / 3.14159); paint(mix(vec3(0.38, 0.66, 0.42), vec3(0.76, 0.92, 0.7), 0.6 * mark) * mix(vec3(1.0), vec3(1.2, 0.9, 0.7), uSeason.z), 0.95);
+          }
+        }
         if (snow > 0.5) {
           if (pawprint(q.xz, pad)) { c = vec4(0.34, SNOW, 0.0, 0.0); paint(vec3(0.42, 0.46, 0.8), 0.95); }
           else c = snowfield(q.xz, pad);
@@ -659,6 +716,12 @@ vec4 scene(vec2 p) {
           c = vec4(0.95, uSeason.z > 0.5 ? STROKE : SPARK, 0.0, s * 9.0);
           paint(mix(bloom, vec3(1.0, 0.58, 0.32), uSeason.z * 0.8), 1.0);
         }
+        vec2 h = q.xz / 0.3, hid = floor(h), e = (fract(h) - 0.5 - 0.55 * (vec2(hash(hid + 2.0), hash(hid + 7.0)) - 0.5)) * 0.3; // daisies, in drifts
+        float el = length(e), petals = 0.042 * (0.82 + 0.18 * cos(atan(e.y, e.x + 1e-5) * 9.0));
+        if (pad < 0.035 && uSeason.w < 0.5 && uSeason.z < 0.6 && el < max(petals, pad) && hash(hid + 90.0) < 0.5 * smoothstep(0.45, 0.62, noise(q.xz * 0.7 + 50.0))) {
+          bool eye_ = el < max(0.016, pad * 0.6);
+          c = vec4(eye_ ? 0.86 : 0.98 - 3.0 * el, PETAL, 0.0, 0.0); paint(eye_ ? vec3(1.0, 0.8, 0.26) : vec3(1.0, 0.98, 0.98), 1.0);
+        }
       }
     }
   }
@@ -669,7 +732,7 @@ vec4 scene(vec2 p) {
   if (fence) {
     best = fenceAt; own = false; carded = false; ground = false;
     c = vec4(wood, WOOD, 0.0, 0.0);
-    paint(mix(vec3(0.88, 0.78, 0.84), vec3(0.94, 0.94, 1.0), snowCap), 0.85);
+    paint(mix(fenceTone, vec3(0.94, 0.94, 1.0), snowCap), 0.88);
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
@@ -692,10 +755,25 @@ vec4 scene(vec2 p) {
       if (fenceCover < 0.5) c.yw = behind.yw;
     }
   }
+  float dusk = 1.0 - cottageDay();
+  if (dusk > 0.05 && !own && best < 60.0) {
+    vec3 q = eye + rd * best;
+    if (q.z > 45.0 && q.z < 52.5 && c.y != LIGHT) {
+      float out_ = 52.4 - q.z, wide = 0.45 + 0.42 * out_;
+      float spill = (exp(-pow((abs(q.x) - 2.1) / wide, 2.0)) + 0.8 * exp(-pow(q.x / (0.3 + 0.35 * out_), 2.0))) * exp(-0.3 * out_) * dusk;
+      c.x += 0.6 * spill * (0.3 + c.x); dye.rgb = mix(dye.rgb, vec3(1.0, 0.76, 0.46), min(0.7 * spill, 0.7));
+    }
+  }
   if (c.y > 0.5 && c.y != EYE) sunbeams(rd, best, c);
   float shine = min(haze + lamp * 0.35, 0.4);
   if (c.y < 0.5) { if (shine > 0.05) { c = vec4(shine * 0.75, haze > 0.05 ? GLASS : SOLID, 0.7, 0.0); paint(WARM, 0.6); } }
   else if (haze > 0.03 && !own) { c.x += haze * 0.5; c.z = max(c.z, haze * 1.1); }
+  if (glare > 0.02 && c.y != LIGHT && (!own || best > 45.0)) { // sky on the glass
+    float day = cottageDay();
+    c.x = mix(c.x, max(c.x, 0.86), 0.7 * glare * mix(0.35, 1.0, day));
+    dye.rgb = mix(dye.rgb, mix(vec3(0.6, 0.66, 1.0), vec3(0.84, 0.94, 1.0), day), 0.68 * glare);
+  }
+  if (halo > 0.01 && c.y != LIGHT) { c.x += 0.42 * halo; dye.rgb = mix(dye.rgb, haloTone, min(0.8 * halo, 0.75)); }
   // Ease bright surfaces toward the top of the character ramp instead of
   // clipping them all to the same value. Eyes encode specific glyphs.
   if (!own && best < 1e3 && c.y != EYE && c.y != LIGHT && c.y != SPARK && c.x > 0.74) {

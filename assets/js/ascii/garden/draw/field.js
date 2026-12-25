@@ -1,4 +1,4 @@
-// Corn, squashes, peas, cucumbers, sunflowers and cut flowers: how each plant and its produce is drawn.
+// Corn, squashes, cucumbers, sunflowers and cut flowers: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js. See crops.js for sizes, colours and where fruit hangs.
 export default `
 // Which way a loose stroke lies, from a direction on screen.
@@ -238,34 +238,6 @@ bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       else fieldPalm(q, at, 0.145 + 0.045 * r, vec2(cos(d), sin(d)), 0.74, near, 0.93, 1.6, 0.6, pad, rgb, ink);
     }
     if (dry < 0.4) fieldStar(q, vec2(0.42 * cos(row * 3.0), h * 0.55), 0.062, 0.97, pad, ink);
-  } else if (kind == 11) { // peas, gripping twine
-    if (abs(abs(q.x) - 0.13) < max(0.005, pad * 0.4) && q.y < h * 1.06) { ink.c = vec4(0.42, SOLID, 0.1, 0.0); ink.rgb = vec3(0.82, 0.72, 0.64); ink.front = -0.95; }
-    stem(q, 0.07 * sin(q.y * 7.0 + row), 0.007, h, pad, rgb, 0.1 * cos(q.y * 7.0 + row), ink);
-    for (int i = 0; i < 13; i++) {
-      float f = float(i), y = h * (0.05 + 0.075 * f), r = hash(vec2(f, row)), e = row + f * 3.14159 + (r - 0.5) * 1.6 - turn, near = -sin(e);
-      if (abs(q.y - y - 0.04) > 0.17) continue;
-      float x = cos(e); x = (x < 0.0 ? -1.0 : 1.0) * max(abs(x), 0.4);
-      vec2 node = vec2(0.07 * sin(y * 7.0 + row), y), way = normalize(vec2(x, 0.42)), d = q - node;
-      vec2 l = vec2(dot(d, way), d.y * way.x - d.x * way.y);
-      float side = l.y < 0.0 ? -1.0 : 1.0, len = 0.17 * abs(x) + 0.03;
-      // two pairs of leaflets along the stalk
-      float pair_ = l.x < len * 0.62 ? 0.42 : 0.84;
-      vec2 c = vec2(l.x - len * pair_, abs(l.y) - 0.002), ax = vec2(0.5, 0.866);
-      float u = clamp(dot(c, ax) / 0.068, 0.0, 1.0), blade = max(0.105 * sqrt(u) * (1.0 - u), pad * 0.3);
-      float v = (c.y * ax.x - c.x * ax.y) / blade, in_ = u <= 0.0 || u >= 1.0 ? 2.0 : abs(v);
-      // the big stipules that clasp the stem
-      vec2 g = vec2(abs(d.x) - 0.024, d.y - 0.012 - 0.35 * abs(d.x)) / vec2(0.032, 0.036);
-      float clasp = length(g);
-      if (near + 0.1 > ink.front && in_ < 1.0) { ink.front = near + 0.1; ink.c = vec4((0.62 + 0.14 * near + 0.14 * smoothstep(-0.4, 0.4, v * side * way.x)) * (1.0 - 0.4 * smoothstep(0.5, 1.0, in_)) + 0.2 * smoothstep(0.35, 0.0, in_) * detail(0.012, pad), 0.03 > pad * 2.6 ? LEAFY : STROKE, 0.0, fieldLie(way * ax.x + vec2(-way.y, way.x) * ax.y * side)); ink.rgb = rgb * (0.88 + 0.24 * r); }
-      else if (near > ink.front && l.x > 0.0 && l.x < len && abs(l.y) < pad * 0.6) { ink.front = near; ink.c = vec4(0.5, STROKE, 0.0, fieldLie(way)); ink.rgb = rgb; }
-      if (clasp < 1.0 && ink.front < 0.5) { ink.front = 0.5; ink.c = vec4(0.74 - 0.3 * smoothstep(0.5, 1.0, clasp), 0.03 > pad * 2.6 ? LEAFY : STROKE, 0.0, 0.5 - 0.2 * sign(d.x)); ink.rgb = rgb * vec3(1.02, 1.06, 0.96); }
-      fieldCurl(q, node + way * len, normalize(vec2(way.x, 0.9)), 0.12, 2.2, 0.014, 0.6, pad, mix(rgb, vec3(0.9, 1.0, 0.7), 0.4), ink);
-      if (dry < 0.3 && mod(f, 3.0) == 1.0 && f > 6.0) { // white flowers: a broad standard over a small keel
-        vec2 b = q - node - vec2(-0.075 * sign(x), 0.045);
-        float hood = length(b / vec2(0.03, 0.026)), keel = length((b + vec2(0.0, 0.012)) / vec2(0.013, 0.016));
-        if (hood < 1.0) { ink.front = 0.9; ink.c = vec4(0.95 - 0.3 * smoothstep(0.5, 1.0, hood) - 0.25 * smoothstep(1.2, 0.8, keel) * detail(0.012, pad), PETAL, 0.0, 0.0); ink.rgb = mix(vec3(1.0, 0.98, 0.94), vec3(0.86, 0.95, 0.7), smoothstep(1.2, 0.8, keel) * 0.6); }
-      }
-    }
   } else if (kind == 12) { // cucumber, climbing twine
     if (abs(abs(q.x) - 0.13) < max(0.005, pad * 0.4) && q.y < h * 1.06) { ink.c = vec4(0.42, SOLID, 0.1, 0.0); ink.rgb = vec3(0.82, 0.72, 0.64); ink.front = -0.95; }
     float sway = 0.08 * sin(q.y * 5.0 + row);
@@ -339,17 +311,7 @@ bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
 
 // k: position in units of the fruit's size. inside < 1 is part of the fruit. thin: one character, in the same units.
 bool fieldFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
-  if (kind == 6) { // pea pod, split enough to show the peas
-    vec2 e = vec2(k.x + 0.13 * k.y * k.y - 0.2, k.y);
-    float y = e.y / 1.75, half_ = 0.43 * sqrt(max(1.0 - y * y * y * y, 0.0)) * (y < 0.0 ? 1.0 + 0.45 * y : 1.0) + 0.02;
-    inside = max(abs(e.x) / half_, abs(y));
-    float bead = cos(e.y * 6.2832 / 0.5), pea = smoothstep(1.0, 0.45, length(vec2(e.x / 0.27, (fract(e.y / 0.5 + 0.5) - 0.5) / 0.52))) * smoothstep(0.86, 0.74, abs(y));
-    float show = detail(0.3, thin);
-    lum = 0.52 + 0.14 * bead * show + 0.42 * pea * show;
-    rgb = mix(rgb * vec3(0.74, 0.86, 0.66), mix(rgb, vec3(0.84, 1.0, 0.56), 0.5), pea * show);
-    if (k.y > 1.5) { rgb = green; lum = 0.7; }
-    if (k.y > 1.7 && k.y < 2.3 && abs(e.x) < max(0.09, thin * 0.6)) { inside = 0.5; rgb = green; lum = 0.6; }
-  } else if (kind == 7) { // zucchini
+  if (kind == 7) { // zucchini
     vec4 out_ = fieldOut(k);
     vec2 e = vec2(-dot(k, out_.xy), k.y * out_.x - k.x * out_.y); // the stalk end is towards the crown, the flower end away
     if (out_.x < 0.0) e.y = -e.y;

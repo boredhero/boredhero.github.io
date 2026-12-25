@@ -945,6 +945,11 @@ footer p {
 .scene-calendar [data-holiday="easter"] { --a: #ff9cc8; --b: #ffe07c; --c: #8cd8f0; }
 .scene-calendar [data-holiday="fourth"] { --a: #ff5c62; --b: #fff6e4; --c: #79b4ff; }
 .scene-calendar [data-holiday="newyear"] { --a: #ffd75e; --b: #fff6e4; --c: #ffd75e; }
+.scene-calendar [data-holiday="valentine"] { --a: #ff4a68; --b: #ffd0dc; --c: #ff4a68; }
+.scene-calendar [data-holiday="patrick"] { --a: #4fce6a; --b: #ffd75e; --c: #4fce6a; }
+.scene-calendar [data-holiday="earth"] { --a: #5aa8ff; --b: #63d46c; --c: #5aa8ff; }
+.scene-calendar [data-holiday="thanks"] { --a: #ff9440; --b: #ffd75e; --c: #d0603c; }
+.scene-calendar [data-holiday="lunar"] { --a: #ff3c36; --b: #ffd75e; --c: #ff3c36; }
 .scene-calendar [data-holiday="birthday"] { --a: #ff9cc8; --b: #ffd75e; --c: #79b4ff; }
 
 .scene-controls .scene-calendar [data-holiday] {

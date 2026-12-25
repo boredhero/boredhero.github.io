@@ -64,6 +64,8 @@ bool lowCrop(int shape) {
   return (shape >= 40 && shape <= 43) || shape == 60 || shape == 83 || shape == 84 // zucchini, squash, pumpkins, marigolds and melons
       || shape == 56 || shape == 57 || shape == 80 || shape == 81 // cabbage, romaine, broccoli and kohlrabi
       || shape == 10 || shape == 62 // strawberries and radishes
+      || shape == 100 || (shape >= 106 && shape <= 108) || shape == 114 // pumpkin lanterns, eggs, baskets, rabbits and cakes
+      || (shape >= 116 && shape <= 119) || (shape >= 121 && shape <= 124) // hearts, roses, shamrocks, gold, saplings, globes, horns and turkeys
       || shape == 3 || (shape >= 70 && shape <= 75); // basil and low herbs from thyme through chives
 }
 

@@ -27,6 +27,11 @@ vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
   if (day == 2) return n == 0 ? vec3(1.0, 0.3, 0.28) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.95, 0.45) : vec3(0.42, 0.62, 1.0);
   if (day == 3) return n == 0 ? vec3(1.0, 0.66, 0.8) : n == 1 ? vec3(0.66, 0.95, 0.76) : n == 2 ? vec3(1.0, 0.92, 0.6) : vec3(0.76, 0.7, 1.0);
   if (day == 4) return n == 0 ? vec3(1.0, 0.32, 0.32) : n == 2 ? vec3(0.4, 0.55, 1.0) : vec3(1.0, 0.97, 0.94);
+  if (day == 7) return n % 2 == 0 ? vec3(1.0, 0.36, 0.5) : vec3(1.0, 0.8, 0.86);
+  if (day == 8) return n % 2 == 0 ? vec3(0.36, 0.95, 0.46) : vec3(1.0, 0.84, 0.4);
+  if (day == 9) return n == 0 ? vec3(0.4, 0.7, 1.0) : n == 2 ? vec3(0.95, 1.0, 0.9) : vec3(0.46, 0.95, 0.5);
+  if (day == 10) return n % 2 == 0 ? vec3(1.0, 0.6, 0.24) : vec3(1.0, 0.82, 0.46);
+  if (day == 11) return n == 3 ? vec3(1.0, 0.8, 0.34) : vec3(1.0, 0.26, 0.2);
   if (day == 6) return n == 0 ? vec3(1.0, 0.45, 0.7) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.8, 1.0) : vec3(0.7, 0.5, 1.0);
   return n % 2 == 0 ? vec3(1.0, 0.8, 0.36) : vec3(1.0, 0.96, 0.9);
 }`;

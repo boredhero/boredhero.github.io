@@ -249,7 +249,7 @@ and open doorways let it pass freely.
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
-drumming on the greenhouse when you are in it, birds by day, crickets on summer nights,
+drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,
 picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with
 Web Audio. It makes nothing and fetches nothing until play starts with the volume up, and
 fetches each recording when it is first needed. The portfolio itself stays silent.

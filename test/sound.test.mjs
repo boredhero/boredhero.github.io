@@ -6,7 +6,7 @@ globalThis.document ??= { querySelector: () => null, baseURI: "https://garden.ex
 const { levels, loudness, onBricks, Sound, under } = await import("../assets/js/sound.js");
 const { bars } = await import("../assets/js/sound-menu.js");
 
-const FILES = ["rain", "glass", "wind", "crickets", "birds", "thunder", "steps", "pluck"];
+const FILES = ["rain", "glass", "wind", "crickets", "cicadas", "minmin", "birds", "thunder", "steps", "pluck"];
 const SUMMER = [0, 1, 0, 0], WINTER = [0, 0, 0, 1];
 const calmAir = { rain: 0, storm: 0, wind: 0.1, snow: 0, fog: 0, cover: 0, flash: 0, breeze: [-0.3, 0] };
 const sky = (changes = {}) => ({ ...calmAir, ...changes });
@@ -81,7 +81,7 @@ test("rain, wind and the greenhouse set the levels", () => {
 
 test("birds sing by day and crickets by night, in their seasons and in fair weather", () => {
   const at = (hour, seasons = SUMMER, changes = {}) => levels(sky(changes), hour, seasons, false);
-  for (const hour of [6, 9, 13, 18]) assert.ok(at(hour).birds > 0.4 && at(hour).crickets === 0, hour);
+  for (const hour of [6, 9, 13, 18]) assert.ok(at(hour).birds > 0.25 && at(hour).crickets === 0, hour);
   for (const hour of [0, 3, 22]) assert.ok(at(hour).birds === 0 && at(hour).crickets > 0.2, hour);
   assert.ok(at(8, WINTER).birds < 0.1 && at(8, WINTER).birds < at(8, [0, 0, 1, 0]).birds && at(8, [0, 0, 1, 0]).birds < at(8, [1, 0, 0, 0]).birds);
   assert.equal(at(23, WINTER).crickets, 0);
@@ -111,6 +111,7 @@ test("nothing is made or fetched before play, without a gesture, or with the vol
 
 test("each file is fetched once, when it is needed, and drumming starts under the glass", async (t) => {
   const g = garden(t);
+  g.state.hour = 8; // too early for cicadas, whose drone never settles
   g.play.weather.air = sky({ rain: 0.8 });
   g.sound.play(true);
   await g.run(1);
@@ -240,4 +241,22 @@ test("the recordings are small, all credited, and named in both pages", () => {
   }
   for (const name of FILES) assert.ok(notes.includes(`\`${name}.mp3\``), name);
   assert.ok(!/rel="preload"[^>]*\.mp3/.test(readFileSync("index.html", "utf8")));
+});
+
+test("cicadas drone on hot dry days only, and one calls a few times before it rests", async (t) => {
+  const at = (hour, season = SUMMER, air = {}) => levels(sky(air), hour, season, false).cicadas;
+  for (const hour of [11, 14, 17]) assert.ok(at(hour) > 0.15, hour);
+  for (const hour of [0, 6, 21]) assert.equal(at(hour), 0, hour);
+  for (const season of [WINTER, [1, 0, 0, 0], [0, 0, 1, 0]]) assert.equal(at(14, season), 0);
+  assert.equal(at(14, SUMMER, { rain: 0.5 }), 0);
+  assert.ok(at(14, SUMMER, { cover: 1 }) < 0.4 * at(14));
+  const g = garden(t);
+  g.state.hour = 15;
+  g.sound.play(true);
+  await g.run(60);
+  assert.equal(g.playing("cicadas").length, 2);
+  const calls = g.context.nodes.filter((node) => node.kind === "source" && node.started && node.buffer.data.includes("/minmin.mp3")).map((node) => node.started[0]);
+  assert.ok(calls.length >= 4);
+  assert.ok(calls.slice(1, 4).every((time, i) => time - calls[i] > 7 && time - calls[i] < 8));
+  assert.ok(calls.length === 4 || calls[4] - calls[3] > 13);
 });

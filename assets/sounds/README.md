@@ -11,6 +11,8 @@ Each was trimmed, filtered, evened out and saved as a mono MP3, which every curr
 | `thunder.mp3` | Three claps, the last far away (Sunrise Site, 7 June 2016) | National Park Service | Public domain | [Ambient soundscapes](https://www.nps.gov/romo/learn/photosmultimedia/sounds-ambient-soundscapes.htm) |
 | `birds.mp3` | Two songs each of an American robin, a song sparrow and a house wren | National Park Service | Public domain | [Robin](https://www.nps.gov/romo/learn/photosmultimedia/sounds-americanrobin.htm), [sparrow](https://www.nps.gov/romo/learn/photosmultimedia/sounds-songsparrow.htm), [wren](https://www.nps.gov/romo/learn/photosmultimedia/sounds-housewren.htm) |
 | `crickets.mp3` | Crickets, a 9.22 s loop | Wolfgang_ (page also names Ted Kerr) | CC0 | [Crickets Ambient Noise](https://opengameart.org/content/crickets-ambient-noise-loopable) |
+| `cicadas.mp3` | Distant cicadas in Korea, a 10 s loop | 金旻秀 (kim.min.su) | CC0 | [HyalessaFuscata KR](https://commons.wikimedia.org/wiki/File:HyalessaFuscata_KR.flac) |
+| `minmin.mp3` | Three calls of a min-min cicada (*Hyalessa fuscata*) | 金旻秀 (kim.min.su) | CC0 | [HyalessaFuscata KR](https://commons.wikimedia.org/wiki/File:HyalessaFuscata_KR.flac) |
 | `steps.mp3` | Four footsteps on stone | Fantozzi, submitted by qubodup | CC0 | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) |
 | `pluck.mp3` | Three plucks, cut from the grass and stone steps | Fantozzi, submitted by qubodup | CC0 | [Fantozzi's Footsteps](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) |
 

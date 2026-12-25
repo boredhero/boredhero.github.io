@@ -71,7 +71,7 @@ test("everything saved for offline is in the build, with the right checksum", as
   const page = text("dist/garden/index.html"), css = text("dist/assets/css/site.css");
   for (const [, path] of page.matchAll(/(?:src|href|data-foliage)="(?!https:)([^"#]+)"/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
   const sounds = page.match(/data-sounds="([^"]+)"/)[1].split(" ");
-  assert.equal(sounds.length, 8);
+  assert.equal(sounds.length, 10);
   for (const path of sounds) assert.ok(/\.mp3\?v=\w{16}$/.test(path) && saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
   assert.ok(!existsSync("dist/assets/sounds/README.md"));
   for (const [, path] of css.matchAll(/url\("?(\.\.[^")]+)"?\)/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/assets/css/`).href), path);

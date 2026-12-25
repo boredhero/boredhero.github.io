@@ -3,15 +3,16 @@
 import { FENCE, GLASS } from "./ascii/garden/plan.js";
 
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
-const NAMES = ["rain", "glass", "wind", "crickets", "birds", "thunder", "steps", "pluck"];
+const NAMES = ["rain", "glass", "wind", "crickets", "cicadas", "minmin", "birds", "thunder", "steps", "pluck"];
 // Seconds in a loop. Each file has a little of its other end before and after, so a loop may start anywhere
 // inside that spare part and still join up, however much silence a browser leaves at the start of an MP3.
-const LOOPS = { rain: 12, glass: 9.6, wind: 14, crickets: 9.22 };
+const LOOPS = { rain: 12, glass: 9.6, wind: 14, crickets: 9.22, cicadas: 10 };
 const SPARE = 0.1;
 // Where each sound is in a file that holds several, with silence between: [start, length] in seconds
 const CLIPS = {
   thunder: [[0.15, 9.5], [9.8, 9.5], [19.45, 9.5]], // the last is the farthest away
   birds: [[0.15, 2.7], [3, 2.3], [5.45, 2.55], [8.15, 2.7], [11, 3.4], [14.55, 3.6]], // two robins, two song sparrows, two house wrens
+  minmin: [[0.15, 7.7], [8, 7.7], [15.85, 7.7]], // one cicada close by: min, min, min, miiin
   steps: [[0.1, 0.2], [0.4, 0.2], [0.7, 0.2], [1, 0.2]],
   pluck: [[0.1, 0.17], [0.37, 0.17], [0.64, 0.17]],
 };
@@ -38,8 +39,12 @@ export function levels(air, hour, [spring, summer, autumn, winter], inside, to =
   to.outsideUpTo = inside ? 750 : 2500 + 15500 * dull ** 2;
   const day = clamp((hour - 5) / 0.8) * clamp((20.3 - hour) / 0.8), dawn = clamp(1 - Math.abs(hour - 6.5) / 2.5);
   to.birds = day * (0.7 + 0.5 * dawn) * (spring + 0.85 * summer + 0.35 * autumn + 0.05 * winter) * dry * still * (1 - storm) * (1 - 0.7 * snow) * (1 - 0.5 * fog);
+  // Cicadas want a hot, dry day with some sun, and are loudest late in the afternoon
+  const heat = clamp((hour - 9) / 2) * clamp((19.8 - hour) / 0.9) * (0.7 + 0.3 * clamp(1 - Math.abs(hour - 16.5) / 3));
+  to.cicadas = 0.55 * heat * summer ** 2 * dry * (0.4 + 0.6 * still) * (1 - storm) * (1 - 0.7 * air.cover);
+  to.birds *= 1 - 0.8 * to.cicadas; // they rest in the heat
   const night = Math.max(clamp((hour - 19.4) / 1.4), clamp((5.8 - hour) / 0.8));
-  to.crickets = 0.42 * night * Math.sqrt(summer) * dry * (0.3 + 0.7 * still) * (1 - storm); // into early autumn, while some summer is left
+  to.crickets = 0.62 * night * Math.sqrt(summer) * dry * (0.3 + 0.7 * still) * (1 - storm); // into early autumn, while some summer is left
   return to;
 }
 
@@ -63,7 +68,7 @@ export class Sound {
     this.shots = new Set();
     this.last = {}; // the clip played last, by file
     this.eased = new Map(); // the value each setting is on its way to
-    this.due = this.season = this.nextBird = this.nextStrike = 0;
+    this.due = this.season = this.nextBird = this.nextCall = this.nextStrike = 0;
     this.lit = false;
     this.foot = undefined;
     try {
@@ -122,7 +127,7 @@ export class Sound {
       this.rainUpTo = this.filter("lowpass", 9000, this.wall);
       this.rainFrom = this.filter("highpass", 400, this.rainUpTo);
       this.windUpTo = this.filter("lowpass", 900, this.wall);
-      this.into = { rain: this.rainFrom, glass: this.mix, wind: this.windUpTo, crickets: this.wall };
+      this.into = { rain: this.rainFrom, glass: this.mix, wind: this.windUpTo, crickets: this.wall, cicadas: this.wall };
       return true;
     } catch (error) {
       this.broken = true;
@@ -135,7 +140,7 @@ export class Sound {
   sleep() {
     this.rest = undefined;
     for (const shot of [...this.shots]) shot.stop();
-    this.nextBird = this.nextStrike = 0;
+    this.nextBird = this.nextCall = this.nextStrike = 0;
     this.lit = false;
     this.context.suspend()?.catch(() => {});
   }
@@ -270,6 +275,7 @@ export class Sound {
     this.loop("glass", to.glass);
     this.loop("wind", to.wind);
     this.loop("crickets", to.crickets);
+    this.loop("cicadas", to.cicadas * (0.72 + 0.28 * Math.sin(time * 0.21))); // the drone swells and sinks
     this.get("pluck"); // the first pick should be heard
 
     if (air.storm > 0.1) this.get("thunder");
@@ -280,11 +286,20 @@ export class Sound {
       this.nextStrike ||= time + this.between(5, 20 - 8 * air.storm);
     }
 
+    if (to.cicadas < 0.06) this.nextCall = 0;
+    else if (!this.nextCall) { this.get("minmin"); this.nextCall = time + this.between(3, 9); this.calls = 0; }
+    else if (time >= this.nextCall) { // the same one calls a few times from its tree, then rests
+      if (!this.calls) { this.calls = Math.round(this.between(3, 5)); this.tree = { side: this.between(-0.8, 0.8), rate: this.between(0.96, 1.04), level: this.between(0.6, 1.3), upTo: this.between(6000, 12000) }; }
+      const { side, rate, level, upTo } = this.tree;
+      this.shot("minmin", { level: level * to.cicadas, side, rate, upTo, to: this.wall });
+      this.nextCall = time + (--this.calls ? 7.3 / rate : this.between(14, 40));
+    }
+
     if (to.birds < 0.02) this.nextBird = 0;
     else if (!this.nextBird) { this.get("birds"); this.nextBird = time + this.between(0.5, 3) / to.birds; }
     else if (time >= this.nextBird) {
       const near = this.random() ** 2;
-      this.shot("birds", { level: 0.14 + 0.32 * near, upTo: 5000 + 9000 * near, to: this.wall, rate: this.between(0.94, 1.06), side: this.between(-0.85, 0.85) });
+      this.shot("birds", { level: 0.24 + 0.5 * near, upTo: 5000 + 9000 * near, to: this.wall, rate: this.between(0.94, 1.06), side: this.between(-0.85, 0.85) });
       this.nextBird = time + this.between(3, 10) / to.birds;
     }
   }

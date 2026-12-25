@@ -71,7 +71,7 @@ void vineStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
   if (!climbs && !bush && kind != 41 && kind != 42 && kind != 60 && kind != 83 && kind != 84) return;
   float size = max(vHow.x, 0.05), thick = kind == 42 ? 0.016 : bush ? 0.015 : kind == 83 || kind == 41 ? 0.011 : climbs ? 0.0065 : 0.009;
   vec3 tone = mix(mix(rgb, vec3(0.7, 0.88, 0.42), 0.6), vec3(0.8, 0.68, 0.46), 0.8 * dry), vine = mix(rgb, vec3(0.86, 0.95, 0.66), 0.35);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < 4 + uLoopZero; i++) {
     vec4 fr = vFruit[i];
     if (fr.z <= pad * size) continue;
     vec2 mid = fr.xy / size, from, to;

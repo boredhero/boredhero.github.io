@@ -154,6 +154,12 @@ file, export the helper and add it to both families in the table. With
 `glslangValidator` on the path, `node --test` also checks that all ten
 shader pairs link, including those for plants out of season.
 
+The market, bean and Percy fragment shaders add `uLoopZero` to loop
+bounds. This discourages the compiler from expanding the loops during
+startup. WebGL [initializes the uniform to zero when the program links](https://developer.mozilla.org/en-US/docs/Web/API/WebGLRenderingContext/uniform).
+Leave it out of scene updates so each loop runs the same number of times.
+Other families keep constant bounds, even in shared drawing helpers.
+
 When the month changes, the renderer looks up programs by scene and card
 family, assembling shader source only for new families. It uploads the
 updated plant table in one call. Individual picks still update only the

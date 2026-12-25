@@ -14,15 +14,21 @@ import percy, { outlines } from "./percy.js";
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
 const FILES = { 3: 4, 4: 0, 5: 4, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
 
+// Keep loops in the market, bean and Percy drawings from expanding at compile
+// time. uLoopZero stays at its link-time default. The other families use the
+// original constant bounds in the two shared snippets, vines and draw.
+const fixedLoops = (source) => source.replaceAll(" + uLoopZero", "");
+const fixedVines = fixedLoops(vines);
+
 // Each fragment gets only its own artwork and the helpers it borrows,
 // in declaration order. The first eight names also select the Plant/Fruit pair.
 const drawings = [
   ["leafy", leaves, leafy],
   ["fruiting", line, blade, tomato, bloom, fruiting],
-  ["field", line, vines, field],
+  ["field", line, fixedVines, field],
   ["market", line, blade, tomato, bloom, vines, podShapes, market],
   ["herbs", herbs],
-  ["greens", line, leaves, vines, podShapes, greens],
+  ["greens", line, leaves, fixedVines, podShapes, greens],
   ["beans", line, podShapes, beans],
   ["peppers", line, blade, bloom, peppers],
   ["decor", outlines, holiday, decor],
@@ -238,7 +244,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   }
 #else
   Ink ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y);
-  for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
+  for (int j = 0; j < ${SLOTS} + uLoopZero && float(j) < it.z; j++) {
     vec4 fr = vFruit[j];
     if (fr.z <= pad * 0.5) continue; // too far away to make out
     if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
@@ -273,6 +279,8 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
 #endif
 }`;
 
+const fixedDraw = fixedLoops(draw);
+
 export default function art(cards) {
   const common = shared + paint(cards);
   return {
@@ -280,7 +288,9 @@ export default function art(cards) {
     fragment(family) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return common + parts.join("\n") + plant + draw;
+      const runtime = name === "market" || name === "beans" || name === "percy";
+      const header = runtime ? "uniform highp int uLoopZero;\n" : "";
+      return header + common + parts.join("\n") + plant + (runtime ? draw : fixedDraw);
     },
   };
 }

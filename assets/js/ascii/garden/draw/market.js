@@ -39,7 +39,7 @@ float marketIs(vec3 tone) { vec3 d = marketTone - tone; return 1.0 - smoothstep(
 int marketSlot(vec2 k) {
   int slot = 0;
   float best = 1e3;
-  for (int i = 0; i < 10; i++) {
+  for (int i = 0; i < 10 + uLoopZero; i++) {
     vec2 d = marketAt - vFruit[i].xy - k * max(vFruit[i].z, marketPad * 1.1);
     float off = vFruit[i].z <= marketPad * 0.5 ? 1e3 : dot(d, d);
     if (off < best) { best = off; slot = i; }
@@ -149,7 +149,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     if (abs(q.x + 0.07) < max(0.017, pad * 0.6) && q.y < h * 1.05) { ink.c = vec4(0.5, WOOD, 0.1, 0.0); ink.rgb = vec3(0.82, 0.68, 0.58); }
     float sway = 0.04 * sin(q.y * 4.0 + row), smoothLeaf = max(marketIs(vec3(0.933, 0.392, 0.502)), marketIs(vec3(0.973, 0.925, 0.769)));
     if (abs(q.x - sway) < 0.06) stem(q, sway, 0.016, h * 0.96, pad, rgb * vec3(1.05, 1.02, 0.86), 0.0, ink);
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 12 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 11.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d);
       float y = h * (0.12 + 0.84 * k), len = 0.54 * (1.0 - 0.42 * k * k) * (0.86 + 0.24 * r);
       if (abs(q.y - y) > len * 1.1 || abs(q.x) > len * 1.2) continue;
@@ -161,7 +161,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   } else if (kind == 53) { // sweet potato: runners over the soil, leaves held up on their own stalks
     vec3 vine = mix(rgb, vec3(0.74, 0.44, 0.6), 0.55);
     float lobed = smoothstep(0.55, 0.7, fract(row * 1.7)) * 0.85, blush = fract(row * 2.9);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 + uLoopZero; i++) {
       float e = row + float(i) * 1.571 - turn, c = cos(e) * 0.66;
       frLine(q, vec2(0.0, 0.11), vec2(c, 0.05 + 0.08 * sin(e)), 0.025, 0.007, pad, 0.55, vine, -0.9, ink);
       // Old and woody where they leave the crown
@@ -169,7 +169,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
     vec2 knot = (q - vec2(0.0, 0.124)) / vec2(0.028, 0.024);
     if (dot(knot, knot) < 1.0 + 0.3 * sin(knot.x * 6.0 + row) && ink.front < 0.5) { ink.front = 0.5; ink.c = vec4(0.62 + 0.16 * knot.y - 0.2 * smoothstep(0.3, 1.0, abs(sin(knot.x * 5.0 + knot.y * 2.0))) * detail(0.008, pad), VEIN, 0.0, 0.5); ink.rgb = vec3(0.66, 0.45, 0.32); }
-    for (int i = 0; i < 14; i++) {
+    for (int i = 0; i < 14 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), e = row + mod(f, 4.0) * 1.571 + (r - 0.5) * 0.9 - turn, s = (floor(f / 4.0) + 0.8) / 4.2, near = -sin(e) * s;
       vec2 foot = vec2(cos(e) * s * 0.66, 0.05 - 0.09 * near), at = foot + vec2(0.05 * (r - 0.5), h * (0.32 + 0.42 * fract(r * 5.0) + 0.15 * (1.0 - s)) - 0.05 * near);
       frLine(q, foot, at, 0.01, 0.0055, pad, 0.66, mix(vec3(0.7, 0.88, 0.44), vine, 0.25 + 0.6 * blush), near - 0.1, ink);
@@ -183,7 +183,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
   } else if (kind == 54) { // onion: hollow leaves that fan out and fold over
     float side0 = fract(row * 1.3) > 0.5 ? 1.0 : -1.0;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 8 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), lean = (f - 3.5) / 3.5 * side0 + 0.25 * (r - 0.5), near = 0.4 * sin(f * 2.4 + row), limp = smoothstep(0.3, 0.75, r);
       float up = h * (0.95 - 0.3 * abs(lean) - 0.16 * r) * mix(1.0, 0.82, limp);
       vec2 a = vec2(0.007 * lean, 0.115), a2 = vec2(0.02 * lean, 0.215 - 0.055 * abs(lean) + 0.02 * r), b = vec2(lean * 0.17, up), way = normalize(vec2(lean * 0.5 + 0.12 * side0, mix(0.7, -0.75, limp))), c = b + way * h * (0.2 + 0.14 * limp);
@@ -202,7 +202,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       marketTube(q, b, c, 0.0115, 0.002, near + 0.01, pad, mix(tint, vec3(0.93, 0.85, 0.55), 0.5 * limp), ink);
     }
   } else if (kind == 55) { // potato: leafy upright stems, starry flowers on top
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 + uLoopZero; i++) {
       float f = float(i), x = 0.13 * cos(row + f * 1.9 - turn);
       float low = smoothstep(0.3, 0.05, q.y);
       vec3 stalk = mix(mix(rgb, vec3(0.72, 0.88, 0.42), 0.6), mix(vec3(0.95, 0.92, 0.7), own, own.b > 0.5 ? 0.35 : 0.0), low); // thick and juicy, pale at the soil
@@ -215,18 +215,18 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       ink.front = 0.2; ink.c = vec4(0.24 + 0.26 * clod + 0.14 * crumb * detail(0.007, pad) + 0.22 * smoothstep(0.03, 0.0, heap - q.y), SOIL, 0.0, 0.0);
       ink.rgb = mix(vec3(0.62, 0.4, 0.36), vec3(0.78, 0.54, 0.46), clod);
     }
-    for (int i = 0; i < 13; i++) {
+    for (int i = 0; i < 13 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 12.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d);
       vec2 at = vec2(side * 0.07, h * (0.2 + 0.62 * k)), way = vec2(side, 0.42 + 0.4 * k - 0.7 * max(near, 0.0));
       float flat_ = length(way), len = 0.31 * (0.88 + 0.24 * r) * (1.0 - 0.25 * k);
       if (abs(q.x - at.x) > 0.38 || abs(q.y - at.y) > 0.36) continue;
       marketPinnate(q, at, way / flat_, len * clamp(flat_, 0.65, 1.0), 0.4 + 0.25 * r, 0.27, near, r, pad, rgb, ink);
     }
-    if (dry < 0.2 && uSeason.z < 0.6) for (int i = 0; i < 2; i++) {
+    if (dry < 0.2 && uSeason.z < 0.6) for (int i = 0; i < 2 + uLoopZero; i++) {
       float f = float(i);
       vec2 top = vec2(0.15 * cos(row * 1.7 + f * 2.6), h * (1.06 - 0.1 * f));
       frLine(q, vec2(top.x * 0.6, h * 0.75), top, 0.0, 0.005, pad, 0.55, rgb, 1.0, ink);
-      for (int j = 0; j < 4; j++) {
+      for (int j = 0; j < 4 + uLoopZero; j++) {
         vec2 at = top + vec2(cos(float(j) * 1.9 + row) * 0.036, sin(float(j) * 1.9 + row) * 0.024);
         frBloom(q, at, 0.027, 1.1 + 0.05 * float(j), pad, vec3(1.0, 0.78, 0.25), ink);
       }
@@ -236,7 +236,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     float red = smoothstep(0.55, 0.7, marketTone.r) * smoothstep(0.75, 0.6, marketTone.g);
     vec3 waxy = mix(rgb, vec3(0.5, 0.4, 0.66), red), pale = mix(vec3(0.86, 0.95, 0.76), vec3(0.88, 0.54, 0.78), red);
     float hem = 0.008 + 0.62 * q.x * q.x + 0.022 * abs(sin(q.x * 13.0 + row)); // the front leaves lie in a ring on the soil, so the near edge is round
-    if (q.y > hem) for (int i = 0; i < 15; i++) {
+    if (q.y > hem) for (int i = 0; i < 15 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), seed = row + f * 2.3;
       bool outer = i < 9;
       float e = row + f * (outer ? 0.698 : 1.047) + 0.3 * r - turn, side = cos(e), near = -sin(e), toward = max(near, 0.0);
@@ -254,7 +254,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     marketCrisp = true;
     float heart = pulled() ? 1.0 : smoothstep(0.4, 0.97, ripeness(0));
     vec3 pale = red ? vec3(0.96, 0.8, 0.8) : vec3(0.86, 0.97, 0.64), young = red ? vec3(0.86, 0.5, 0.56) : vec3(0.66, 1.0, 0.4);
-    for (int i = 0; i < 18; i++) {
+    for (int i = 0; i < 18 + uLoopZero; i++) {
       float f = float(i), r = fract(f * 0.618 + row * 0.37), way_ = 0.16 * sin(row * 3.0 + f * 2.0 + turn), k, len, wide, near, bend = 0.28;
       vec2 at = vec2(0.0, 0.02);
       vec3 tone;
@@ -272,7 +272,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
   } else if (kind == 59) { // leek: a stout white shank that greens as it rises, and broad folded straps in one flat fan
     float c = cos(fract(row * 0.71) * 3.14159 - turn), broad = (c < 0.0 ? -1.0 : 1.0) * (0.55 + 0.45 * abs(c));
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 10 + uLoopZero; i++) {
       float f = float(i), k = f / 9.0, r = fract(f * 0.618 + row * 0.37), s_ = mod(f, 2.0) < 0.5 ? broad : -broad, near = 0.5 - 0.6 * k;
       float e = s_ * (0.42 - 0.25 * k + 0.05 * r), s = (q.x + s_ * 0.012) / e;
       if (s <= 0.0 || s >= 1.0 || near < ink.front) continue;
@@ -297,12 +297,12 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     } else if (pulled() && y < 0.004 && y > -0.055 && abs(q.x) < 0.028 - 0.2 * y && abs(fract((q.x / (0.03 - 0.3 * y)) * 4.5 + 0.2 * sin(y * 120.0)) - 0.5) < 0.2) { ink.c = vec4(0.7, STROKE, 0.0, 0.5); ink.rgb = vec3(0.92, 0.86, 0.74); ink.front = 0.6; } // a beard of roots
   } else if (kind == 60) { // mini white pumpkin: a neat vine with small soft-lobed leaves
     vec3 vine = mix(rgb, vec3(0.86, 0.95, 0.66), 0.35);
-    for (int i = 0; i < 3; i++) {
+    for (int i = 0; i < 3 + uLoopZero; i++) {
       float e = row + float(i) * 2.0944 - turn, c = cos(e) * 0.64;
       frLine(q, vec2(0.0, 0.05), vec2(c, 0.05 + 0.08 * sin(e)), 0.02, 0.007, pad, 0.52, vine, -0.9, ink);
       fieldCurl(q, vec2(c * 0.7, 0.1 + 0.06 * sin(e)), normalize(vec2(c < 0.0 ? -1.0 : 1.0, 0.9)), 0.2, 3.0, 0.018, 0.96, pad, vine, ink);
     }
-    for (int i = 0; i < 12; i++) {
+    for (int i = 0; i < 12 + uLoopZero; i++) {
       float f = float(i), s = (floor(f / 3.0) + 0.7) / 4.0, r = fract(f * 0.618 + row * 0.37), e = row + mod(f, 3.0) * 2.0944 - turn + (r > 0.5 ? 0.4 : -0.4) * (1.2 - s), near = -sin(e) * s;
       vec2 foot = vec2(cos(e) * s * 0.64, 0.05 - 0.09 * near), at = foot + vec2(0.04 * (r - 0.5), h * (0.4 + 0.4 * fract(r * 7.0)) - 0.07 * near);
       fieldLine(q, foot, at, 0.006, near - 0.12, 0.46, pad, vine, ink);
@@ -313,7 +313,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
   } else if (kind == 61) { // grape vine, trained along two wires that run the length of the bed
     float c = cos(1.5708 - turn), n = -sin(1.5708 - turn), span = 0.58 * (abs(c) < 0.12 ? (c < 0.0 ? -0.12 : 0.12) : c);
     float along = q.x / span, y1 = h * 0.5, y2 = h * 0.84; // along: -1 to 1 from post to post
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 2 + uLoopZero; i++) {
       float y = i == 0 ? y1 : y2;
       if (abs(along) < 1.0 && abs(q.y - y - 0.02) < max(0.004, pad * 0.5)) { ink.c = vec4(0.4, STROKE, 0.05, 0.0); ink.rgb = vec3(0.8, 0.78, 0.84); ink.front = -1.5; }
     }
@@ -323,7 +323,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     float w = max(mix(0.066, 0.034, clamp(q.y / y2, 0.0, 1.0)) * (1.0 + 0.2 * sin(q.y * 15.0 + row) + 0.12 * sin(q.y * 29.0 + row * 3.0) + 0.5 * exp(-q.y * 22.0)), pad * 0.8), v = (q.x - x) / w, lie = 0.5 - 0.08 * cos(q.y * 4.2 + row);
     bool wood = abs(v) < 1.0 && q.y > -0.02 && q.y < y2;
     vec2 grain = vec2(v * 2.6 + q.y * 7.0, q.y * 8.0 + row); // the grain winds round it
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 2 + uLoopZero; i++) {
       float y = (i == 0 ? y1 : y2) - 0.06 * exp(-abs(along) * 8.0) + 0.016 * sin(along * 8.0 + row + float(i)), wa = max(0.025 * (1.15 - 0.62 * abs(along)) * (1.0 + 0.22 * sin(along * 19.0 + row)), pad * 0.75), o = (q.y - y) / wa;
       if (abs(along) < 0.95 && abs(o) < 1.0 && !wood) { wood = true; v = -o; lie = 0.02; grain = vec2(o * 2.2 + along * 3.0, along * 7.0 + row); }
     }
@@ -335,7 +335,7 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
     }
     // shoots, leaves and tendrils; the leaves turn gold and drop as dry goes from 0 to 1
     vec3 shoot = mix(vec3(0.74, 0.8, 0.5), vec3(0.8, 0.58, 0.46), smoothstep(0.1, 0.6, dry)), gold = mix(rgb, vec3(0.98, 0.76, 0.32), smoothstep(0.0, 0.35, dry));
-    for (int i = 0; i < 20; i++) { // the last six droop in front of the bunches
+    for (int i = 0; i < 20 + uLoopZero; i++) { // the last six droop in front of the bunches
       bool low = i > 13;
       float f = float(i), r = fract(f * 0.618 + row * 0.37), r2 = fract(f * 0.755 + row * 0.61), z = (mod(f, 7.0) + 0.5 + 0.6 * (r - 0.5)) / 3.5 - 1.0, away = i % 2 == 0 ? 1.0 : -1.0;
       if (low) z = (float((i - 14) % 3) + 0.5 + 0.5 * (r - 0.5)) / 1.5 - 1.0;
@@ -461,7 +461,7 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     lum = (0.76 + 0.16 * k.y - 0.06 * k.x) * (1.0 - 0.45 * smoothstep(0.62, 1.0, inside)) + 0.12 * gleam;
     float russet = smoothstep(0.5, 0.9, noise(e * 6.0 + seed)) * detail(0.12, thin);
     rgb = mix(rgb, rgb * vec3(0.86, 0.7, 0.56), 0.35 * russet); lum -= 0.03 * russet;
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 4 + uLoopZero; i++) {
       float f = float(i), g = seed + f * 2.4, r = 0.28 + 0.13 * f;
       vec2 d = e - vec2(cos(g), sin(g)) * r;
       float pit = marketBump(d.x, 0.0, 0.15) * marketBump(d.y, 0.0, 0.07), brow = marketBump(d.x, 0.0, 0.17) * marketBump(d.y - 0.5 * d.x * d.x, 0.13, 0.05), seen = detail(0.16, thin);
@@ -515,9 +515,9 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     float seed = marketRow + 1.7 * float(slot), ready = vFruit[slot].w, show = detail(0.26, thin), best = -1.0, own_ = 0.0, layer = 0.0;
     vec2 at_ = vec2(0.0), step_ = vec2(0.33, 0.275);
     bool blue = marketTone.b > marketTone.r + 0.1, white_ = !blue && marketTone.g > marketTone.r;
-    for (int i = 0; i < 2 && best < 0.0; i++) { // the grapes in front, then those seen between them
+    for (int i = 0; i < 2 + uLoopZero && best < 0.0; i++) { // the grapes in front, then those seen between them
       vec2 g = k / step_ + (i == 0 ? vec2(0.0) : vec2(0.5, 0.5)), base = floor(g - 0.5);
-      for (int j = 0; j < 4; j++) {
+      for (int j = 0; j < 4 + uLoopZero; j++) {
         vec2 cell = base + vec2(j % 2, j / 2), id = cell + 40.0 * float(i) + floor(seed * 9.0);
         vec2 jig = vec2(hash(id), hash(id + 5.0)) - 0.5, at = (cell + 0.5 + vec2(0.5 * mod(cell.y, 2.0) - 0.25, 0.0) + 0.34 * jig - (i == 0 ? vec2(0.0) : vec2(0.5, 0.5))) * step_;
         float wing = 0.2 * sin(seed * 3.0) * sign(at.x) * smoothstep(0.1, 0.8, at.y); // one shoulder is broader

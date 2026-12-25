@@ -29,6 +29,31 @@ test("the placement shader is shared and each fragment gets just its own drawing
   }
 });
 
+test("only market, beans and Percy use the runtime zero in loop bounds", () => {
+  for (const [i, [fragment, vertex]] of programs.entries()) {
+    assert.ok(!vertex.includes("uLoopZero"));
+    if (![3, 6, PERCY].includes(i)) {
+      assert.ok(!fragment.includes("uLoopZero"), `family ${i}`);
+      continue;
+    }
+    const lines = fragment.split("\n");
+    const bounds = lines.filter(line => /for \(int \w+ = -?\d+; \w+ < \d+/.test(line));
+    assert.deepEqual(lines.filter(line => line.includes("uLoopZero")), [
+      "uniform highp int uLoopZero;", ...bounds,
+    ]);
+    assert.ok(bounds.some(line => line.includes("+ uLoopZero && float(j) < it.z")));
+  }
+});
+
+test("scene updates leave the loop offset at its link-time default", async (t) => {
+  globalThis.location = { search: "" };
+  t.after(() => { delete globalThis.location; });
+  const { uniforms } = await import("../assets/js/ascii/garden/play.js");
+  const state = { step: 0, sky: [0, 1, 0, 0], pointer: [0, 0], pointerOn: 0 };
+  const values = uniforms(state, { eye: [0, 1, 1], target: [0, 1, 2] });
+  assert.ok(!("uLoopZero" in values));
+});
+
 test("the family-specific shading and foreground passes match the live crop table", () => {
   assert.equal(CROPS.corn.shape, 0);
   assert.equal(family(0), 2); // cornClasp

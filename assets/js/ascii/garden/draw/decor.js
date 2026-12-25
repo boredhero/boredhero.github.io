@@ -825,7 +825,7 @@ void hat(vec2 q, int day, bool front, float pad, inout Cat cat) {
   } else if (day == 2) { // Father Christmas's
     float swing = 0.006 * sin(uTime * 1.1), best = 9.0;
     vec2 a = vec2(-0.01, 0.12), b = vec2(0.01, 0.31), c = vec2(0.16 + swing, 0.15);
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < 8 + uLoopZero; i++) {
       float k = float(i) / 7.0;
       best = min(best, length(q - mix(mix(a, b, k), mix(b, c, k), k)) - mix(0.086, 0.022, sqrt(k)));
     }
@@ -861,7 +861,7 @@ void hat(vec2 q, int day, bool front, float pad, inout Cat cat) {
     float buckle = max(x, abs(q.y - 0.12)) - 0.026; if (front && buckle < 0.0) { bool hole = buckle < -0.012 && pad < 0.01; cat.rgb = hole ? vec3(0.12, 0.34, 0.22) : vec3(1.0, 0.84, 0.36); cat.lum = hole ? 0.6 : 1.2; }
     sew(oval(q, vec2(0.0, 0.086 + 0.4 * q.x * q.x), vec2(0.142, max(0.0175, pad * 0.9))), 0.01, vec3(0.3, 0.8, 0.42), 1.0, SKIN, cat);
   } else if (day == 9 || day == 10) { // a crown of daisies, or of autumn leaves
-    for (int i = 0; i < 7; i++) {
+    for (int i = 0; i < 7 + uLoopZero; i++) {
       float f = float(i) - 3.0, a = f * 0.4; vec2 d = q - vec2(sin(a) * 0.118, 0.062 + cos(a) * 0.05); float l = length(d), w = atan(d.y, d.x + 1e-5);
       if (day == 9) { sew(l - max(0.034 * (0.8 + 0.2 * cos(w * 7.0)), pad), 0.01, vec3(1.0, 0.98, 0.96), 1.1, SKIN, cat); sew(l - max(0.0125, pad * 0.6), 0.004, vec3(1.0, 0.8, 0.26), 1.1, SKIN, cat); }
       else sew(l - max(0.04 * (0.62 + 0.38 * abs(cos((w - 1.571 + a) * 2.5))), pad), 0.01, mod(f + 6.0, 3.0) < 0.5 ? vec3(1.0, 0.4, 0.16) : mod(f + 6.0, 3.0) < 1.5 ? vec3(1.0, 0.72, 0.24) : vec3(0.84, 0.24, 0.2), 1.0, SKIN, cat);

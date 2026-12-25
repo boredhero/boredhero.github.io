@@ -38,7 +38,7 @@ void leg(vec2 q, vec2 hip, vec2 foot, float r, float pad, inout Cat cat) {
 }
 void tail(vec2 q, vec2 a, vec2 b, vec2 c, float pad, inout Cat cat) { // a curve through three points
   float best = 9.0, along = 0.0;
-  for (int i = 0; i < 9; i++) {
+  for (int i = 0; i < 9 + uLoopZero; i++) {
     float k = (float(i) + 0.5) / 9.0;
     vec2 p = mix(mix(a, b, k), mix(b, c, k), k);
     float d = length(q - p);
@@ -125,7 +125,7 @@ void whiskers(vec2 q, float size, float pad, inout Cat cat) {
   q /= size; pad /= size;
   float x = abs(q.x);
   if (x < 0.05 || x > 0.19 || pad > 0.007) return;
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 3 + uLoopZero; i++) {
     float f = float(i) - 1.0, y = -0.048 + f * 0.012 + (x - 0.05) * (f * 0.34 - 0.1) - (x - 0.05) * (x - 0.05) * 1.2;
     if (abs(q.y - y) > pad * 0.55) continue;
     if (cat.on) { if (x > 0.075) { cat.rgb = mix(cat.rgb, CREAM, 0.75); cat.lum = max(cat.lum, 0.95); } }
@@ -135,7 +135,7 @@ void whiskers(vec2 q, float size, float pad, inout Cat cat) {
 void hat(vec2 q, int day, bool front, float pad, inout Cat cat); // drawn in decor.js
 // Hearts when he is happy, z's when he is asleep, rising from beside his head
 void feelings(vec2 q, vec2 head, bool asleep, float pad, inout Cat cat) {
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 3 + uLoopZero; i++) {
     float f = float(i);
     if (uPercyMood.x > 0.5) {
       float k = fract(uTime * 0.32 + f / 3.0);
@@ -202,7 +202,7 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
   } else if (pose == 3) {
     float s = step_ * 6.2832;
     tail(q, vec2(-0.21, 0.27), vec2(-0.35, 0.33), vec2(-0.31 + lazy, 0.53), pad, cat);
-    for (int i = 0; i < 2; i++) { // far legs first
+    for (int i = 0; i < 2 + uLoopZero; i++) { // far legs first
       float o = i == 0 ? 3.1416 : 0.0, dim = i == 0 ? 0.02 : 0.0;
       leg(q, vec2(-0.15 + dim, 0.18), pawPosition(passingPaw(-0.15 + dim, s + o), 0.035), 0.034, pad, cat);
       leg(q, vec2(0.14 + dim, 0.18), pawPosition(passingPaw(0.14 + dim, s + o + 1.9), 0.035), 0.032, pad, cat);

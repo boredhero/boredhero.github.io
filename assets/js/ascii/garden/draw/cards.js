@@ -12,7 +12,7 @@ import peppers from "./peppers.js";
 import percy from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
-const FILES = { 3: 0, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
+const FILES = { 3: 4, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
 export const FAMILIES = 10, PERCY = 9;
 export const SLOTS = 10, PICKS = 120; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const PICK_AT = 5 + SLOTS; // where the picks start in a plant's row, after its fruit places. See fill() in ../play.js
@@ -108,6 +108,7 @@ float ripeness(int i) { // of one fruit, straight from when it was picked
   return texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
 }
 float turn; // the way the plant faces, for leaves
+float askew; // how far an onion or a head of garlic leans over
 // On its way out of the ground, just after a click
 bool pulled() { return uNow - texelFetch(uCards, ivec2(${PICK_AT}, vId), 0).x < 0.7; }
 // How far q is above the soil round a stem or root this wide: a crumbly line that curves round the front.
@@ -123,6 +124,7 @@ float surfaced() { return pulled() ? 1.0 : smoothstep(0.86, 0.97, ripeness(0)); 
 // level: where the soil comes to. It curves round the front, as you look down on it. Pulled up, the whole bulb shows.
 float aboveSoil(vec2 k, float level) {
   if (pulled()) return 9.0;
+  k = vec2(k.x * cos(askew) + k.y * sin(askew), k.y * cos(askew) - k.x * sin(askew)); // the soil stays level
   return k.y - level + 0.55 * sqrt(max(1.0 - k.x * k.x, 0.0)) - 0.09 * (noise(vec2(k.x * 6.0, float(vId))) - 0.5);
 }
 ${kit}
@@ -183,7 +185,11 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #elif FAMILY == 7
   peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
 #endif
-  return finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6, ink); // these shade themselves
+  bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6 || FAMILY == 4, ink); // these shade themselves
+#if FAMILY == 4
+  if (hit && herbsAngle != 0.0) ink.c.w = herbsAngle;
+#endif
+  return hit;
 }
 
 ${percy}
@@ -210,6 +216,8 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
   q.x -= vHow.z * up * up;
+  askew = it.x == 4.0 || it.x == 54.0 ? sin(it.y * 211.0 - turn) * mix(0.09, 0.22, fract(it.y * 57.0)) : 0.0;
+  if (askew != 0.0) q = vec2(q.x * cos(askew) - q.y * sin(askew), q.x * sin(askew) + q.y * cos(askew));
 #if FAMILY == 8
   {
     Ink ink = Ink(vec4(0), vec3(1), -2.0);

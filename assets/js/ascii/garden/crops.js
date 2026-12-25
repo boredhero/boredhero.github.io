@@ -36,7 +36,7 @@ export const CROPS = {
   zucchini: { bySize: true, one: "zucchini", many: "zucchini", shape: 40, tall: 0.7, wide: 0.95, gap: 0.8, cols: 2, leaf: "#80c96c", fruit: 7, colors: ["#6fb548", "#f4cc50"], season: [4.4, 5.6, 5.8, 8.9, 9.5],
     at: (s) => ring(3, (i) => around(s * 37 + i * 2.1 + 0.5 * Math.sin(s * 90 + i * 2), 0.25, [0.15, 0.09, 0.19][i], 0.075)) },
   // Black Jewel, as grown in western Pennsylvania: 24 tight clusters of five, drawn and picked in draw/fruiting.js
-  raspberry: { small: 120, ready: 0.45, one: "black raspberry", many: "black raspberries", shape: 22, tall: 1.55, wide: 0.95, gap: 0.85, cols: 2, leaf: "#93cc66", fruit: 4, color: "#9468bc", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
+  raspberry: { small: 120, ready: 0.45, one: "Black Jewel raspberry", many: "Black Jewel raspberries", shape: 22, tall: 1.55, wide: 0.95, gap: 0.85, cols: 2, leaf: "#93cc66", fruit: 4, color: "#9468bc", unripe: "#d9707c", season: [2.5, 4.5, 5.2, 6.9, 14],
     at: () => [] },
   // A thicket of bristly canes with 28 loose sprays of four hanging berries, drawn and picked in draw/fruiting.js
   redraspberry: { small: 112, ready: 0.5, one: "red raspberry", many: "red raspberries", shape: 23, tall: 1.55, wide: 0.75, gap: 0.85, cols: 3, leaf: "#86c65c", fruit: 4, color: "#f2486c", season: [2.5, 4.5, 5.4, 9.2, 14],
@@ -66,7 +66,7 @@ export const CROPS = {
     at: () => [[0, 0.004, 0, 0.06]] },
   kale: { one: "bunch of kale", many: "bunches of kale", shape: 13, tall: 0.75, wide: 0.55, gap: 0.68, cols: 3, leaves: ["#74bc80", "#74bc80", "#8c5c9c"], fruit: 13, colors: ["#c2e0c0", "#c2e0c0", "#c890d0"], season: [6, 8, 8.5, 15, 16],
     at: (s) => ring(3, (i) => around(s * 7 + i * 2.1, 0.15, 0.47 + 0.1 * i, 0.085)) },
-  basil: { one: "sprig of basil", many: "sprigs of basil", shape: 3, tall: 0.5, wide: 0.4, gap: 0.5, cols: 4, leaves: ["#a0e66c", "#9a6ca8"], fruit: 13, colors: ["#d2ef9d", "#c088c4"], season: [4, 5, 5, 9.4, 9.9],
+  basil: { one: "sprig of basil", many: "sprigs of basil", shape: 3, tall: 0.5, wide: 0.4, gap: 0.5, cols: 4, leaves: ["#a0e66c", "#9a6ca8"], fruit: 78, colors: ["#d2ef9d", "#c088c4"], season: [4, 5, 5, 9.4, 9.9],
     at: (s) => ring(2, (i) => around(s * 7 + i * 2.6, 0.12, 0.36 + 0.08 * i, 0.07)) },
   rosemary: { one: "sprig of rosemary", many: "sprigs of rosemary", shape: 5, tall: 0.62, wide: 0.4, gap: 0.6, cols: 3, leaf: "#98cdb4", fruit: 13, color: "#cfdcf0", season: [0, 1, 0, 12, 13],
     at: (s) => ring(2, (i) => around(s * 7 + i * 2.6, 0.13, 0.45 + 0.08 * i, 0.055)) },

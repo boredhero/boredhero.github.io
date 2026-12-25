@@ -1,4 +1,4 @@
-// Basil, thyme, oregano, mint, sage, parsley, chives, dill and lavender: how each plant and its
+// Basil, rosemary, thyme, oregano, mint, sage, parsley, chives, dill and lavender: how each plant and its
 // pickable sprig is drawn. Shared strokes and leaves come from kit.js.
 export default `
 // One piece of a plant. edge < 1 is inside it, tilt is the stroke's angle from the way the stem runs.
@@ -17,18 +17,17 @@ vec3 herbsOn(vec2 q, vec2 from, vec2 way, float arch) {
 float herbsWay(vec2 way, vec3 l) { return atan(way.y, way.x + 1e-4) + atan(l.z); }
 float herbsBlob(vec2 d, vec2 r, float pad) { return length(d / max(r, vec2(pad * 0.7))); }
 
-// A shoot of thyme (70) or oregano (71), with leaves in opposite pairs, each pair at right angles to the last.
+// A shoot of oregano, with leaves in opposite pairs, each pair at right angles to the last.
 // x: metres left of the stem, v: metres down from its tip.
-Herb herbsShoot(int kind, float x, float v, float bloom, float r, float pad, vec3 rgb) {
+Herb herbsShoot(float x, float v, float bloom, float r, float pad, vec3 rgb) {
   // gap between pairs, leaf length, half its width, how steeply it rises; droop towards the leaf's tip
-  vec4 it = kind == 70 ? vec4(0.017, 0.021, 0.0068, 0.55) : vec4(0.031, 0.046, 0.0175, 0.3);
+  vec4 it = vec4(0.031, 0.046, 0.0175, 0.3);
   float droop = 0.15;
   Herb o = Herb(9.0, 0.4, 0.0, rgb, false);
   float e = abs(x), side = x < 0.0 ? -1.0 : 1.0;
   if (bloom > 0.05 && v < 0.06) { // flowers
-    float b; vec3 tone = vec3(0.95, 0.8, 0.98);
-    if (kind == 70) b = min(herbsBlob(vec2(e, v), vec2(0.0135, 0.015), pad), herbsBlob(vec2(e - 0.007, v - 0.03), vec2(0.0085, 0.0075), pad)); // a loose head, and a ring below it
-    else { // small heads at the ends of short branches
+    float b; vec3 tone;
+    { // small heads at the ends of short branches
       float c = herbsBlob(vec2(e - 0.03, v + 0.012 - 0.012 * side), vec2(0.0125, 0.0105), pad), arm = abs(v - 0.022 + e * 0.9) / max(0.002, pad * 0.5);
       b = min(min(herbsBlob(vec2(e, v + 0.036), vec2(0.0145, 0.0125), pad), herbsBlob(vec2(e - 0.013, v + 0.018), vec2(0.01, 0.009), pad)), c);
       if (b > 1.0 && (arm < 1.0 && e < 0.028 || e < max(0.002, pad * 0.5) && v < 0.0 && v > -0.03)) { o.edge = 0.5; o.lum = 0.5; o.tilt = side * 0.8; o.rgb = vec3(0.78, 0.56, 0.52); return o; }
@@ -62,7 +61,7 @@ Herb herbsShoot(int kind, float x, float v, float bloom, float r, float pad, vec
     if (s > 1.0 || abs(t) > 1.0) {
       o.edge = s > 1.0 ? 9.0 : abs(t);
       float wood = max(0.0022, pad * 0.5);
-      if (e < wood && v > 0.0) { o.edge = e / wood; o.lum = kind == 70 ? 0.42 : 0.55; o.rgb = kind == 70 ? vec3(0.74, 0.58, 0.5) : vec3(0.8, 0.6, 0.5); }
+      if (e < wood && v > 0.0) { o.edge = e / wood; o.lum = 0.55; o.rgb = vec3(0.8, 0.6, 0.5); }
       return o;
     }
   }
@@ -78,6 +77,7 @@ Herb herbsShoot(int kind, float x, float v, float bloom, float r, float pad, vec
 
 // ---- Basil (3), mint (72) and sage (73): leaves drawn one by one, so near ones cover far ones. ----
 float herbsAngle; // the stroke of the sprig just drawn
+bool herbsGap; // between its leaves: you can still pick it there
 bool herbsPurple() { return own.b > own.g; } // basil
 float herbsSage() { return fract(herbsRow * 2.17); } // some sage is purple, and some has cream edges
 
@@ -214,72 +214,153 @@ void herbsSpray(vec2 d, vec2 dir, float size, float r, float near, float deep, f
   herbsFan(d, normalize(-across + dir * (0.45 - 0.4 * r)), size * 0.94, near, deep * 0.68, pad, rgb * 0.88, ink);
 }
 
-// A flower spike of lavender: rings of florets, the lowest a little way below the rest. d is from its base.
-Herb herbsSpike(vec2 d, float len, float wide, float pad) {
-  float s = d.y / len, ring = 0.5 - 0.5 * cos(s * 6.0 * 6.2832), fine = detail(len / 8.0, pad);
-  float w = wide * mix(0.85, 0.6 + 0.5 * ring, fine) * sqrt(max(1.0 - s * s * 0.85, 0.0));
-  w *= mix(1.0, smoothstep(0.03, 0.05, abs(s - 0.17)), fine);
-  Herb o = Herb(9.0, 0.0, 0.0, vec3(0.66, 0.52, 1.0), false);
-  if (s < 0.0 || s > 1.0) return o;
-  o.edge = abs(d.x) / max(w, pad * 0.65);
-  o.lum = mix(0.74, 0.5 + 0.45 * ring, fine) - 0.12 * o.edge;
-  o.rgb = mix(vec3(0.5, 0.38, 0.86), vec3(0.8, 0.68, 1.0), ring * fine + 0.4 * (1.0 - fine));
-  o.tilt = -sign(d.x) * 0.6 * min(o.edge, 1.0);
-  return o;
-}
-
-// A flat umbrella of dill flowers: rays from one point, each ending in a small cluster. d is from that point.
-Herb herbsUmbel(vec2 d, float size, float pad) {
-  Herb o = Herb(9.0, 0.0, 0.0, vec3(0.72, 0.84, 0.46), false);
-  vec2 k = d / size;
-  float thin = pad / size, u = (k.y + 0.34 * k.x * k.x) / 0.62;
-  if (u < 0.0 || u > 1.5 || abs(k.x) > 1.2) return o;
-  float c = k.x / max(u, 0.12), i = clamp(floor(c * 3.5 + 0.5), -3.0, 3.0), off = (c * 3.5 - i) / 3.5 * max(u, 0.12), fine = detail(0.2, thin);
-  float cluster = length(vec2(off / mix(0.24, 0.135, fine), (u - 1.0) * 0.62 / max(0.13, thin * 0.7)));
-  float back = abs(fract(c * 3.5) - 0.5) / 3.5; // and a second row, beyond
-  cluster = min(cluster, abs(k.x) > 0.95 ? 9.0 : length(vec2((1.0 / 7.0 - back) / 0.12, (u - 1.33) * 0.62 / max(0.1, thin * 0.7))) + 0.12);
-  float ray = abs(off) / max(0.018, thin * 0.5);
-  if (cluster < 1.0) { o.edge = cluster; o.lum = 1.0 - 0.3 * cluster * cluster; o.rgb = mix(vec3(1.0, 0.9, 0.42), vec3(0.86, 0.86, 0.36), cluster); o.tilt = off * 6.0; }
-  else if (u < 1.0 && ray < 1.0 && (fine > 0.4 || i == 0.0)) { o.edge = 0.6; o.lum = 0.6; o.tilt = -atan(i / 3.5, 0.62); }
-  return o;
-}
-
-// The round flower head of chives.
-Herb herbsPom(vec2 d, float size, float pad) {
-  vec2 k = d / size;
-  float l = length(k), way = atan(k.y, k.x + 1e-4), fine = detail(0.35, pad / size), ray = 0.5 + 0.5 * cos(way * 12.0);
-  Herb o = Herb(l / mix(1.0, 0.86 + 0.2 * ray, fine), 0.0, way - 1.571, vec3(0.0), false);
-  o.lum = 0.6 + 0.34 * smoothstep(0.2, 0.8, l) * mix(0.6, ray, fine) + 0.12 * k.y;
-  o.rgb = mix(vec3(0.72, 0.46, 0.86), vec3(0.94, 0.76, 1.0), smoothstep(0.2, 0.9, l) * mix(0.5, ray, fine));
-  return o;
-}
-
 void herbsInk(Herb o, float way, float near, float light, inout Ink ink) {
   ink.front = near;
   ink.c = vec4(o.lum * light, o.blade ? VEIN : STROKE, 0.0, (way + o.tilt) / 3.14159 + 4.0);
   ink.rgb = o.rgb;
 }
 
+// ---- Rosemary (5), thyme (70) and lavender (77): many upright shoots of small, narrow leaves. ----
+// gap between leaves, leaf length, half its width, how steeply it rises
+vec4 herbsNeedles(int kind) { return kind == 5 ? vec4(0.0165, 0.03, 0.0026, 1.0) : kind == 70 ? vec4(0.0125, 0.0135, 0.0042, 0.45) : vec4(0.022, 0.046, 0.003, 1.7); }
+// One shoot. x: metres left of its stem, v: metres down from its tip. edge is 2 in the gaps between its leaves.
+Herb herbsNeedle(int kind, float x, float v, float r, float bloom, float pad, vec3 rgb) {
+  Herb o = Herb(9.0, 0.4, 0.0, rgb, false);
+  vec4 it = herbsNeedles(kind);
+  float e = abs(x), side = x < 0.0 ? -1.0 : 1.0;
+  if (e > it.y || v < -it.y) return o;
+  if (kind == 70 && bloom > 0.05) { // thyme: a loose head of tiny flowers, with green showing between them
+    float b = herbsBlob(vec2(x, v - 0.004), vec2(0.0125, 0.0145), pad), bit = hash(floor(vec2(x + 0.05, v + 0.05) / 0.0062) + r * 40.0);
+    if (b < 1.0 && bit > 0.3) { o.edge = b; o.lum = (0.68 + 0.3 * bit) * (0.5 + 0.5 * bloom); o.tilt = side * bit * 1.4; o.rgb = mix(vec3(0.9, 0.7, 0.96), vec3(1.0, 0.93, 1.0), bit); return o; }
+  }
+  if (kind == 5 && bloom > 0.0 && v > 0.012 && v < 0.17) { // rosemary: pale blue flowers where the leaves join
+    float cell = floor(v / 0.027), lean = 0.0125 * side;
+    vec2 d = vec2(x - lean, v - (cell + 0.5) * 0.027);
+    if (hash(vec2(cell * 2.0 + side, r * 9.0)) < bloom) {
+      float b = min(herbsBlob(d, vec2(0.0075, 0.0052), pad), herbsBlob(d - vec2(0.006 * side, 0.0075), vec2(0.0055, 0.006), pad)); // a hood, and a lip hanging below
+      if (b < 1.0) { o.edge = b; o.lum = 0.94 - 0.3 * b; o.tilt = side * (d.y > 0.004 ? 2.3 : 0.9); o.rgb = mix(vec3(0.84, 0.84, 1.0), vec3(0.56, 0.58, 0.98), b); return o; }
+    }
+  }
+  float rise = it.w * (1.0 + 1.3 * exp(-max(v, 0.0) / (it.x * 2.5))), slant = sqrt(1.0 + rise * rise); // steeper round the tip
+  float a = (v + e * rise * (1.0 - 0.25 * e / it.y)) / it.x + (side > 0.0 ? 0.5 : 0.0), n = floor(a), bit = hash(vec2(n * 2.0 + side, r * 17.0));
+  if (n < 0.0) return o;
+  o.edge = 2.0;
+  float s = e * slant / (it.y * mix(0.6, 1.0, min(n / 3.0, 1.0)) * (0.72 + 0.4 * bit)), t = (fract(a) - 0.5) * it.x / slant / max(it.z * sqrt(max(1.0 - s * s * s, 0.0)), pad * 0.5);
+  float wood = max(0.002, pad * 0.5);
+  if (s > 1.0 || abs(t) > 1.0) {
+    if (e < wood && v > 0.0) { o.edge = 0.9; o.lum = 0.36; o.rgb = kind == 77 ? vec3(0.62, 0.68, 0.56) : vec3(0.72, 0.56, 0.48); }
+    return o;
+  }
+  o.edge = abs(t);
+  o.tilt = side * atan(1.0, rise * (1.0 - 0.5 * e / it.y));
+  float tip = exp(-max(v, 0.0) / 0.05);
+  o.lum = (0.36 + 0.24 * s + 0.2 * bit + 0.16 * tip) * (e < wood ? 0.8 : 1.0);
+  o.rgb = mix(rgb * mix(vec3(0.72, 0.86, 0.84), vec3(1.04, 1.04, 0.92), 0.6 * tip + 0.4 * bit), vec3(0.84, 0.93, 0.84), (kind == 70 ? 0.0 : 0.5) * step(0.74, bit)); // some show their pale backs
+  return o;
+}
+void herbsShrub(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float bloom, inout Ink ink) {
+  int many = kind == 5 ? 15 : kind == 70 ? 24 : 17;
+  float spread = kind == 5 ? 0.2 : kind == 70 ? 0.2 : 0.21, high = kind == 77 ? h * 0.62 : h, wide = herbsNeedles(kind).y, veil = -9.0, grow = max(vHow.x, 0.05);
+  for (int i = 0; i < 27; i++) {
+    int j = i - many; // the last few shoots are the ones that carry the sprigs you pick
+    if (j > 2 || j >= 0 && kind == 77) break;
+    float f = float(i), r = hash(vec2(f, row)), out_ = sqrt((f + 0.35) / float(many)), g = row + f * 2.4 - turn, c = cos(g) * out_, n = -sin(g) * out_;
+    vec2 tip = vec2(c * spread, high * (0.94 - (kind == 70 ? 0.42 : 0.3) * out_ * out_ - 0.24 * n + 0.2 * (r - 0.5)));
+    if (j >= 0) {
+      if (vFruit[j].z <= pad) continue;
+      tip = vFruit[j].xy / grow; n = 1.0;
+    }
+    vec2 from = vec2(tip.x * 0.22, 0.0), way = tip - from;
+    if (n + 0.2 * r < ink.front) continue;
+    vec3 l = herbsOn(q, from, way, (kind == 5 ? 0.035 : 0.025) * (0.5 + r));
+    if (abs(l.y) > wide || l.x < 0.0) continue;
+    float v = (1.0 - l.x) * length(way), near = n + 0.2 * r, bare = smoothstep(0.08, 0.3, l.x + 0.12 * r);
+    if (v < -wide) continue;
+    Herb o = herbsNeedle(kind, l.y, v, r, j >= 0 ? 0.0 : bloom * (kind == 70 ? step(0.45, r) : 1.0), pad, rgb * (0.86 + 0.26 * r));
+    if (bare < 0.5) { o.edge = abs(l.y) < max(0.0032, pad * 0.5) ? 0.5 : 9.0; o.lum = 0.42; o.tilt = 0.0; o.rgb = kind == 77 ? vec3(0.62, 0.56, 0.5) : vec3(0.7, 0.54, 0.47); } // old wood
+    if (o.edge > 1.0) { if (o.edge < 3.0) veil = max(veil, near); continue; }
+    herbsInk(o, herbsWay(way, l), near, (0.95 + 0.55 * smoothstep(-0.9, 0.9, n)) * (0.55 + 0.65 * smoothstep(0.05, 0.75, q.y / high)) * (kind == 5 ? 1.0 : 1.2), ink);
+  }
+  if (veil > ink.front && ink.c.y > 0.5) ink.c.x *= mix(1.0, 0.62, detail(0.009, pad)); // what shows between the leaves of a nearer shoot is in its shade
+  vec2 e = vec2(q.x / (spread * 0.8), (q.y - high * 0.42) / (high * 0.36)); // and so is the inside
+  if (ink.c.y < 0.5 && length(e) < 0.8 + 0.4 * noise(q * 60.0 + row)) { ink.front = -8.0; ink.c = vec4(0.14 + 0.14 * noise(q * 95.0), STROKE, 0.0, noise(q * 40.0) * 2.0); ink.rgb = rgb * vec3(0.52, 0.62, 0.62); }
+}
+// A stalk from the foot of the plant that straightens up as it climbs to tip.
+void herbsStalk(vec2 q, float from, vec2 tip, float wide, float near, float pad, vec3 rgb, inout Ink ink) {
+  float u = q.y / max(tip.y, 0.02);
+  if (u < 0.0 || u > 1.0 || near < ink.front || abs(q.x - mix(from, tip.x, u * (2.0 - u))) > max(wide, pad * 0.62)) return;
+  ink.front = near; ink.c = vec4(0.66 + 0.2 * u, STROKE, 0.0, atan(tip.y, 2.0 * (tip.x - from) * (1.0 - u) + 1e-4) / 3.14159 + 2.0); ink.rgb = rgb;
+}
+
+// A flower spike of lavender: rings of small hooded flowers, with one ring a little way below the rest. d is from its base.
+Herb herbsSpike(vec2 d, float len, float wide, float r, float pad) {
+  float s = d.y / len, x = d.x / wide, turns = s * 6.5 - 0.3 * abs(x), n = floor(turns), ring = 0.5 - 0.5 * cos(turns * 6.2832), fine = detail(len / 8.0, pad);
+  float bit = hash(vec2(n * 3.0 + floor(x * 1.5 + 0.5 * mod(n, 2.0)), r * 31.0)), w = mix(0.85, 0.5 + 0.55 * ring + 0.14 * bit, fine) * sqrt(max(1.0 - s * s * 0.9, 0.0));
+  Herb o = Herb(9.0, 0.0, 0.0, vec3(0.66, 0.52, 1.0), false);
+  if (s < 0.0 || s > 1.0 || abs(s - 0.21) < 0.055 * fine) return o;
+  o.edge = abs(x) / max(w, pad * 0.6 / wide);
+  o.lum = mix(0.7, 0.34 + 0.4 * ring + 0.26 * bit, fine) - 0.1 * o.edge;
+  o.rgb = mix(mix(vec3(0.46, 0.4, 0.72), vec3(0.62, 0.48, 0.98), ring), vec3(0.86, 0.74, 1.0), bit * ring * fine + 0.35 * (1.0 - fine));
+  o.tilt = -sign(d.x) * (0.35 + 0.6 * min(o.edge, 1.0));
+  return o;
+}
+
+// An open umbrella of dill flowers: a dome of small tufts, each on its own ray. d is from where the rays meet.
+Herb herbsUmbel(vec2 d, float size, float r, float pad) {
+  Herb o = Herb(9.0, 0.0, 0.0, vec3(0.62, 0.8, 0.44), false);
+  vec2 k = d / size;
+  if (k.y < -0.1 || k.y > 1.15 || abs(k.x) > 1.25) return o;
+  float thin = pad / size, best = -9.0, fine = detail(0.09, thin);
+  for (int i = 0; i < 15; i++) {
+    float f = float(i), out_ = sqrt((f + 0.4) / 15.0), g = f * 2.4 + r * 6.3, n = -sin(g) * out_;
+    vec2 at = vec2(cos(g) * out_, 0.72 - 0.34 * out_ * out_ - 0.2 * n), e = k - at;
+    float b = length(e / vec2(max(0.17, thin * 0.8), max(0.115, thin * 0.8)));
+    if (b < 1.0 && n + 1.0 > best) { // a tuft: separate dots of yellow, greener underneath
+      float bit = hash(floor((e + 3.0) / 0.075) + f);
+      if (b > 0.45 && bit < 0.3 * fine) continue;
+      best = n + 1.0; o.edge = b; o.lum = 0.62 + 0.24 * bit * fine + 0.14 * n + 1.1 * e.y; o.tilt = bit * 3.0;
+      o.rgb = mix(vec3(0.74, 0.82, 0.3), vec3(1.0, 0.92, 0.4), clamp(0.55 + 4.0 * e.y + 0.4 * bit, 0.0, 1.0));
+    } else if (best < 0.0 && n * 0.1 - 1.0 > best) {
+      float u = clamp(dot(k, at) / dot(at, at), 0.0, 1.0);
+      if (length(k - at * u) < max(0.012, thin * 0.45)) { best = n * 0.1 - 1.0; o.edge = 0.5; o.lum = 0.5; o.tilt = atan(at.y, at.x) - 1.571; }
+    }
+  }
+  return o;
+}
+
+// The flower head of chives: a dome of narrow florets, all pointing out from the stalk.
+Herb herbsPom(vec2 d, float size, float r, float pad) {
+  vec2 k = d / size + vec2(0.0, 0.25);
+  Herb o = Herb(9.0, 0.0, 0.0, vec3(0.0), false);
+  if (dot(k, k) > 2.4) return o;
+  float way = atan(k.x, k.y + 1e-4), l = length(k * vec2(1.0, k.y < 0.0 ? 1.5 : 0.86)), fine = detail(0.3, pad / size), cell = floor(way * 2.7 + r * 9.0 + 0.5 * step(0.55, l)), bit = hash(vec2(cell, floor(l * 1.8) + r * 20.0));
+  o.edge = l / mix(1.0, 0.84 + 0.3 * bit, fine);
+  o.lum = 0.5 + 0.2 * k.y + mix(0.2, 0.42 * bit, fine);
+  o.tilt = -way;
+  o.rgb = mix(vec3(0.66, 0.38, 0.72), vec3(1.0, 0.74, 0.96), clamp(mix(0.55, bit, fine) + 0.25 * k.y, 0.0, 1.0));
+  return o;
+}
+
 bool herbsPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
-  if (kind != 3 && kind < 70) return false;
+  if (kind != 3 && kind != 5 && kind < 70) return false;
   herbsRow = row;
   if (q.y < 0.0 || q.y > h * 1.05 + 0.1) return true; // clear of the plant
   float summer = smoothstep(0.1, 0.4, uSeason.y);
   if (kind == 3 || kind == 72 || kind == 73) herbsBush(q, kind, h, row, pad, rgb, summer * (1.0 - dry), ink);
-  else if (kind <= 71) { // thyme and oregano
-    int many = kind == 70 ? 14 : 10;
+  else if (kind == 5) herbsShrub(q, kind, h, row, pad, rgb * vec3(0.78, 0.94, 0.78), 0.2 + 0.35 * uSeason.x, ink);
+  else if (kind == 70) herbsShrub(q, kind, h, row, pad, rgb * vec3(0.86, 1.0, 0.8), summer * (1.0 - dry), ink);
+  else if (kind == 71) { // oregano
     float shade = 1.0;
-    for (int i = 0; i < 14; i++) { // nearest first, so the first one hit is the one you see
-      if (i >= many) break;
-      float f = float(i), r = hash(vec2(f, row)), near = 1.0 - f / float(many), a = fract(f * 0.618 + row) * 2.0 - 1.0;
+    for (int i = 0; i < 10; i++) { // nearest first, so the first one hit is the one you see
+      float f = float(i), r = hash(vec2(f, row)), near = 1.0 - f / 10.0, a = fract(f * 0.618 + row) * 2.0 - 1.0;
       float tall = h * (1.0 - 0.36 * near - 0.12 * r); // the ones in front lean towards you
-      vec2 way = kind == 70 ? vec2(a * 0.27, tall * (0.95 - 0.55 * a * a)) : vec2(a * 0.2, tall * (0.95 - 0.3 * a * a));
-      vec3 l = herbsOn(q, vec2(a * 0.03, 0.0), way, kind == 70 ? 0.035 : 0.02);
+      vec2 way = vec2(a * 0.2, tall * (0.95 - 0.3 * a * a));
+      vec3 l = herbsOn(q, vec2(a * 0.03, 0.0), way, 0.02);
       float len = length(way), v = (1.0 - l.x) * len;
       if (l.x < 0.0 || v < -0.1 || abs(l.y) > 0.11) continue;
-      Herb o = herbsShoot(kind, l.y, v, r > 0.35 || kind == 70 ? summer : 0.0, r, pad, rgb * (0.88 + 0.24 * r));
-      if (o.edge > 1.0) { shade *= mix(1.0 - (kind == 70 ? 0.38 : 0.55) * detail(kind == 70 ? 0.006 : 0.014, pad), 1.0, smoothstep(1.0, 1.7, o.edge)); continue; } // leaves cast a dark rim on those behind
-      herbsInk(o, herbsWay(way, l), near, max(shade, 0.3) * (kind == 70 ? 1.35 : 1.12) * (0.8 + 0.3 * near) * (0.65 + 0.35 * smoothstep(0.0, 0.5, l.x)), ink);
+      Herb o = herbsShoot(l.y, v, r > 0.35 ? summer : 0.0, r, pad, rgb * (0.88 + 0.24 * r));
+      if (o.edge > 1.0) { shade *= mix(1.0 - 0.55 * detail(0.014, pad), 1.0, smoothstep(1.0, 1.7, o.edge)); continue; } // leaves cast a dark rim on those behind
+      herbsInk(o, herbsWay(way, l), near, max(shade, 0.3) * 1.12 * (0.8 + 0.3 * near) * (0.65 + 0.35 * smoothstep(0.0, 0.5, l.x)), ink);
       break;
     }
   } else if (kind == 74) { // parsley: a mound of leaves on slim stalks from one crown
@@ -303,89 +384,92 @@ bool herbsPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       vec3 l = herbsOn(q, vec2(c * 0.012, 0.0), way, 0.02);
       if (l.x > 0.0 && l.x < 1.0 && abs(l.y) < max(0.0026, pad * 0.5)) { ink.front = near - 0.7; ink.c = vec4(0.42 + 0.1 * n, STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0); ink.rgb = rgb * vec3(1.15, 1.0, 0.95); }
     }
-  } else if (kind == 75) { // chives
-    float bloom = smoothstep(0.3, 0.8, 4.0 * uSeason.x * uSeason.y);
-    for (int i = 0; i < 14; i++) {
-      float f = float(i), r = hash(vec2(f, row)), a = (f + 0.5) / 7.0 - 1.0, near = hash(vec2(row, f + 3.0));
+  } else if (kind == 75) { // chives: a tight vase of hollow blades, with flower heads just above them
+    float bloom = smoothstep(0.3, 0.8, 4.0 * uSeason.x * uSeason.y), grow = max(vHow.x, 0.05);
+    vec3 deep = rgb * vec3(0.72, 0.92, 0.72);
+    for (int i = 0; i < 4; i++) if (vFruit[i].z > pad) { vec2 at = vFruit[i].xy / grow; herbsStalk(q, at.x * 0.25, at, 0.0026, 1.2, pad, rgb * vec3(1.05, 1.02, 0.86), ink); }
+    for (int i = 0; i < 26; i++) {
+      float f = float(i), r = hash(vec2(f, row)), g = row + f * 2.4 - turn, out_ = sqrt((f + 0.4) / 26.0), c = cos(g) * out_, near = -sin(g) * out_;
+      bool head = bloom > 0.0 && mod(f, 4.0) < 0.5;
+      vec2 from = vec2(c * 0.04, 0.0), way = vec2(c * (0.13 + 0.06 * r), h * (head ? 0.98 - 0.16 * out_ - 0.12 * near : 0.92 - 0.3 * out_ * out_ - 0.3 * r));
+      if (head && near + 1.0 > ink.front) {
+        Herb o = herbsPom(q - from - way, (r > 0.75 ? 0.012 : 0.0195) * (0.4 + 0.6 * bloom), r, pad); // the small ones are still opening
+        if (o.edge < 1.0) { herbsInk(o, 1.571, near + 1.0, 1.1 + 0.25 * near, ink); continue; }
+        if (o.edge < 1.4 && ink.c.y > 0.5) ink.c.x *= 0.6;
+      }
       if (near < ink.front) continue;
-      bool head = bloom > 0.0 && mod(f, 3.0) < 0.5;
-      vec2 from = vec2(a * 0.035, 0.0), way = vec2(a * (0.1 + 0.06 * r), h * (head ? 0.98 - 0.12 * r : 0.98 - 0.2 * a * a - 0.3 * r));
-      if (head) {
-        Herb o = herbsPom(q - from - way, 0.026 * (0.4 + 0.6 * bloom), pad);
-        if (o.edge < 1.0) { herbsInk(o, 1.571, 2.0 + near, 1.0, ink); continue; }
-      }
-      vec3 l = herbsOn(q, from, way, head ? 0.0 : 0.03);
-      float w = max(0.0052 * (1.0 - 0.75 * l.x * l.x), pad * 0.62);
-      if (l.x < 0.0 || l.x > 1.0 || abs(l.y) > w) continue;
+      vec3 l = herbsOn(q, from, way, head ? 0.0 : 0.045 * (r - 0.1));
+      if (l.x < 0.0 || l.x > 1.0 || abs(l.y) > max(0.0038 * (1.0 - 0.7 * l.x * l.x), pad * 0.55)) continue;
       ink.front = near;
-      ink.c = vec4((0.46 + 0.3 * near + 0.24 * l.x) * (0.6 + 0.4 * smoothstep(0.0, 0.3, l.x)), STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0);
-      ink.rgb = mix(vec3(0.86, 0.9, 0.72), rgb * (0.85 + 0.3 * r), smoothstep(0.0, 0.2, l.x));
+      ink.c = vec4((0.5 + 0.2 * near + 0.22 * r + 0.26 * l.x) * (0.5 + 0.5 * smoothstep(0.0, 0.35, l.x)), STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0);
+      ink.rgb = mix(mix(vec3(0.86, 0.9, 0.72), deep * (0.85 + 0.35 * r), smoothstep(0.0, 0.15, l.x)), vec3(0.86, 0.8, 0.5), 0.6 * step(0.85, r) * smoothstep(0.75, 1.0, l.x)); // a few dry at the tip
     }
-  } else if (kind == 76) { // dill: a hollow stem with a few thread-leaved fronds, and umbrellas on top
-    for (int i = 0; i < 3; i++) {
-      float f = float(i), side = f < 0.5 ? 0.0 : f < 1.5 ? 1.0 : -1.0;
-      vec2 from = vec2(0.0, i == 0 ? 0.0 : h * (0.4 + 0.12 * f)), top = vec2(side * 0.13 + 0.03 * sin(row), h * (i == 0 ? 0.95 : 0.74 + 0.06 * f));
-      if (summer > 0.0) {
-        Herb o = herbsUmbel(q - top, (i == 0 ? 0.105 : 0.075) * (0.3 + 0.7 * summer), pad);
-        if (o.edge < 1.0) { herbsInk(o, 1.571, 3.0, 0.95 - 0.1 * f, ink); continue; }
+  } else if (kind == 76) { // dill: one hollow stem that forks, thread-leaved fronds, and an umbrella on every fork
+    float grow = max(vHow.x, 0.05);
+    vec3 pale = vec3(0.6, 0.8, 0.54);
+    herbsStalk(q, 0.0, vec2(0.03 * sin(row), h * 0.92), mix(0.0062, 0.003, q.y / h), 0.72, pad, pale * 1.15, ink);
+    for (int i = 0; i < 5; i++) { // two of its own beside the top one, then the two you pick
+      float f = float(i), side = i == 0 ? 0.0 : i == 1 ? 1.0 : -1.0, r = fract(row + f * 0.37);
+      vec2 top = vec2(side * 0.15 * cos(row - turn) + 0.03 * sin(row), h * (i == 0 ? 0.92 : 0.66 + 0.07 * f));
+      if (i > 2) {
+        vec4 fr = vFruit[i - 3];
+        if (fr.z <= pad) continue;
+        top = (fr.xy - vec2(0.0, 0.5 * fr.z)) / grow;
+      } else if (summer > 0.0) {
+        Herb o = herbsUmbel(q - top, (i == 0 ? 0.088 : 0.062) * (0.3 + 0.7 * summer), r, pad);
+        if (o.edge < 1.0) { herbsInk(o, 1.571, 1.5 - 0.1 * f, 1.15 - 0.08 * f, ink); continue; }
       }
-      vec3 l = herbsOn(q, from, top - from, 0.02);
-      if (l.x > 0.0 && l.x < 1.0 && abs(l.y) < max(i == 0 ? 0.006 : 0.003, pad * 0.55)) { ink.front = 0.2; ink.c = vec4(0.56, STROKE, 0.0, herbsWay(top - from, l) / 3.14159 + 4.0); ink.rgb = vec3(0.7, 0.88, 0.62); }
+      if (i == 0) continue;
+      vec2 from = vec2(0.025 * sin(row), h * (0.3 + 0.07 * f)), way = top - from;
+      vec3 l = herbsOn(q, from, way, 0.03);
+      if (l.x > 0.0 && l.x < 1.0 && abs(l.y) < max(0.0026, pad * 0.5) && ink.front < 0.71) { ink.front = 0.71; ink.c = vec4(0.62, STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0); ink.rgb = pale; }
     }
-    for (int i = 0; i < 9; i++) {
-      float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), up = f / 8.0;
+    for (int i = 0; i < 12; i++) {
+      float f = float(i), d = row + f * 2.4 - turn, r = hash(vec2(f, row)), c = cos(d), n = -sin(d), up = f / 11.0;
       if (n < ink.front) continue;
       c = abs(c) < 0.25 ? (c < 0.0 ? -0.25 : 0.25) : c;
-      float len = mix(0.3, 0.17, up) * (0.85 + 0.3 * r);
-      vec2 way = vec2(c * len * 0.85, len * (0.75 - 0.25 * n));
-      vec3 l = herbsOn(q, vec2(0.0, h * (0.05 + 0.68 * up)), way, 0.03);
-      if (l.x < 0.0 || l.x > 1.0) continue;
-      float s = (l.x - 0.2) / 0.8, e = abs(l.y), rib = max(0.0022, pad * 0.45);
-      float w = s > 0.0 ? 0.085 * smoothstep(0.0, 0.25, s) * (1.0 - 0.8 * s) : 0.0;
-      if (e > max(w, rib)) continue;
-      float t = e / max(w, 0.001), ph = s * 6.0 - t * 0.9, fine = detail(0.016, pad);
-      float thread = abs(fract(ph) - 0.5) * 2.0; // side threads, forking towards their ends
-      thread = min(thread, abs(thread - 0.75 * smoothstep(0.35, 1.0, t)));
-      if (e > rib && thread > mix(1.1, 0.27, fine)) continue;
+      float len = mix(0.27, 0.13, up) * (0.8 + 0.4 * r);
+      vec2 way = vec2(c * len * 0.9, len * (0.62 - 0.35 * n));
+      vec3 l = herbsOn(q, vec2(0.02 * sin(row) * up, h * (0.05 + 0.66 * up)), way, 0.045);
+      if (l.x < 0.0 || l.x > 1.12) continue;
+      float s = (l.x - 0.18) / 0.82, e = abs(l.y), rib = max(0.0018, pad * 0.42), side = l.y < 0.0 ? 1.0 : 0.0;
+      if (e > rib && s < 0.0) continue;
+      float a = (l.x * len - e * (1.1 - 3.0 * e)) / 0.0205 + 0.5 * side, k = floor(a), bit = hash(vec2(k * 2.0 + side, r * 23.0)); // threads curl back as they go
+      float w = 0.075 * smoothstep(0.0, 0.3, s) * (1.0 - 0.72 * s) * (0.6 + 0.6 * bit) * (len / 0.2), t = e / max(w, 0.001), fine = detail(0.012, pad);
+      if (e > max(w, l.x < 1.0 ? rib : 0.0)) continue;
+      float thread = abs(fract(a) - 0.5) * 2.0;
+      thread = min(thread, abs(thread - 0.85 * smoothstep(0.3, 1.0, t))); // each forks towards its end
+      if (e > rib && thread > mix(1.1, max(0.2, 0.5 * pad / 0.014), fine)) continue;
       ink.front = n;
-      ink.c = vec4((0.56 + 0.14 * n + 0.2 * s) * mix(0.72, 1.0, fine), STROKE, 0.0, (herbsWay(way, l) + (e > rib ? sign(l.y) * 0.75 : 0.0)) / 3.14159 + 4.0);
-      ink.rgb = rgb * (0.84 + 0.26 * r);
+      ink.c = vec4((0.54 + 0.18 * n + 0.22 * t + 0.2 * bit + 0.1 * s) * (0.78 + 0.22 * up), STROKE, 0.0, (herbsWay(way, l) + (e > rib ? sign(l.y) * (0.85 - 0.5 * t + 0.7 * (bit - 0.5)) : 0.0)) / 3.14159 + 4.0);
+      ink.rgb = rgb * mix(vec3(0.7, 0.86, 0.74), vec3(0.98, 1.04, 0.8), 0.5 * bit + 0.5 * t);
     }
   } else { // lavender: a mound of narrow grey leaves; slim flower stems stand well above it in summer
-    vec3 grey = vec3(0.64, 0.75, 0.68);
-    float bloom = summer * (1.0 - dry);
-    for (int i = 0; i < 14; i++) {
-      float f = float(i), r = hash(vec2(f, row)), a = (f + 0.5) / 7.0 - 1.0, near = hash(vec2(row, f + 3.0));
-      if (bloom > 0.02 && mod(f, 2.0) < 0.5) {
-        vec2 way = vec2(a * 0.17, h * (0.98 - 0.14 * a * a - 0.14 * r) * (0.5 + 0.5 * bloom));
-        vec3 l = herbsOn(q, vec2(a * 0.03, 0.0), way, 0.02);
-        float len = length(way), y = l.x * len;
-        if (l.x > 0.3 && abs(l.y) < 0.03 && y < len + 0.08) {
-          Herb o = herbsSpike(vec2(l.y, y - len + 0.02), 0.085, 0.0125, pad);
-          if (o.edge < 1.0) { herbsInk(o, herbsWay(way, l), 2.0 + near, 0.8 + 0.25 * near, ink); continue; }
-          if (l.x < 1.0 && abs(l.y) < max(0.002, pad * 0.7) && ink.front < 1.0 + near) { ink.front = 1.0 + near; ink.c = vec4(0.76, STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0); ink.rgb = vec3(0.68, 0.82, 0.62); }
-        }
-      }
+    vec3 grey = rgb * vec3(0.98, 1.08, 1.0), stalk = vec3(0.68, 0.86, 0.6);
+    float bloom = summer * (1.0 - dry), grow = max(vHow.x, 0.05);
+    for (int i = 0; i < 4; i++) if (vFruit[i].z > pad) { vec2 at = (vFruit[i].xy - vec2(0.0, 1.1 * vFruit[i].z)) / grow; herbsStalk(q, at.x * 0.25, at, 0.0018, 1.2, pad, stalk, ink); }
+    if (bloom > 0.02) for (int i = 0; i < 11; i++) {
+      float f = float(i), r = hash(vec2(f, row)), g = row + f * 2.4 - turn, out_ = sqrt((f + 0.4) / 11.0), c = cos(g) * out_, near = 1.0 - sin(g) * out_;
       if (near < ink.front) continue;
-      vec2 way = vec2(a * 0.23, h * (0.62 - 0.32 * a * a - 0.14 * r));
-      vec3 l = herbsOn(q, vec2(a * 0.03, 0.0), way, 0.03);
-      if (l.x < 0.0 || l.x > 1.1) continue;
-      float e = abs(l.y), len = length(way), reach = 0.034 * smoothstep(0.05, 0.3, l.x) * min(1.0, (1.12 - l.x) * 4.0), fine = detail(0.014, pad);
-      if (e > max(reach, pad * 0.5)) continue;
-      float p = abs(fract((l.x * len - e * 2.1) / 0.03 + r * 5.0) - 0.5) * 2.0; // long leaves held close to the stem
-      if (p > mix(1.1, 0.75 - 0.35 * e / max(reach, 0.004), fine) && e > pad * 0.5) continue;
-      ink.front = near;
-      ink.c = vec4((0.36 + 0.3 * l.x + 0.26 * near) * mix(0.85, 1.15 - 0.4 * p, fine), STROKE, 0.0, (herbsWay(way, l) + sign(l.y) * 0.42) / 3.14159 + 4.0);
-      ink.rgb = grey * (0.88 + 0.24 * r);
+      vec2 from = vec2(c * 0.05, 0.0), way = vec2(c * 0.2, h * (1.0 - 0.2 * out_ * out_ - 0.14 * (near - 1.0) - 0.14 * r) * (0.5 + 0.5 * bloom));
+      vec3 l = herbsOn(q, from, way, 0.025);
+      float len = length(way), y = l.x * len;
+      if (l.x < 0.3 || abs(l.y) > 0.03) continue;
+      Herb o = herbsSpike(vec2(l.y, y - len + 0.02), 0.07 + 0.025 * r, 0.0125, r, pad);
+      if (o.edge < 1.0) herbsInk(o, herbsWay(way, l), near, 1.15 + 0.3 * near, ink);
+      else if (o.edge < 1.5 && ink.c.y > 0.5 && o.edge > 0.0) ink.c.x *= 0.65;
+      if (o.edge > 1.0 && l.x < 1.0 && abs(l.y) < max(0.0016, pad * 0.62)) { ink.front = near - 0.01; ink.c = vec4(0.8, STROKE, 0.0, herbsWay(way, l) / 3.14159 + 4.0); ink.rgb = stalk; }
     }
+    if (ink.front < 0.4) herbsShrub(q, kind, h, row, pad, grey, 0.0, ink);
   }
   return true;
 }
 
 // k: position in units of the sprig's size. inside < 1 is part of it. thin: one character, in the same units.
 bool herbsFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
-  if (kind < 70) return false;
-  skin = PETAL; // no rounding: these are tufts, not balls
+  if (kind < 70) return false; // 79 is rosemary
+  herbsGap = (kind == 70 || kind > 74 && kind != 78) && abs(k.x) < 0.8 && abs(k.y) < 1.1;
+  skin = kind == 70 || kind > 74 && kind != 78 ? STROKE : PETAL; // no rounding: these are tufts, not balls
   herbsAngle = 0.0;
   Herb o = Herb(9.0, 0.0, 0.0, green, false);
   vec3 stalk = vec3(0.7, 0.86, 0.6);
@@ -403,23 +487,36 @@ bool herbsFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     else if (kind == 74 && k.y < -0.3 && k.y > -2.6 && abs(k.x) < max(0.05, thin * 0.5)) { inside = 0.9; lum = 0.55; rgb = stalk; skin = STROKE; herbsAngle = 0.5; }
     return true;
   }
-  if (kind <= 71) {
-    float unit = kind == 70 ? 0.036 : 0.05; // metres, so it matches the leaves on the plant
-    o = herbsShoot(kind, -k.x * unit, (1.0 - k.y) * unit, smoothstep(0.1, 0.4, uSeason.y), 0.4, thin * unit, rgb);
+  if (kind == 70 || kind == 79) { // the end of a shoot, brighter and in flower
+    float unit = kind == 70 ? 0.04 : 0.055;
+    o = herbsNeedle(kind == 70 ? 70 : 5, -k.x * unit, -k.y * unit, fract(herbsRow * 3.1), kind == 70 ? max(0.6, smoothstep(0.1, 0.4, uSeason.y)) : 0.75, thin * unit, kind == 70 ? rgb * vec3(0.96, 1.08, 0.86) : vec3(0.68, 0.94, 0.7));
+    if (k.y < (kind == 70 ? -1.6 : -2.7)) o.edge = 9.0;
+    if (o.edge > 1.0) o.edge = 9.0; // no outline in the gaps, so the leaves behind show through
+    o.lum = o.lum * 1.25 + 0.1;
+    if (o.rgb.b > o.rgb.g) skin = PETAL; // its flowers are solid marks, its leaves strokes
+    inside = o.edge; lum = o.lum; rgb = o.rgb; herbsAngle = (1.571 + o.tilt) / 3.14159 + 2.0;
+    return true;
+  }
+  if (kind == 71) {
+    float unit = 0.05; // metres, so it matches the leaves on the plant
+    o = herbsShoot(-k.x * unit, (1.0 - k.y) * unit, smoothstep(0.1, 0.4, uSeason.y), 0.4, thin * unit, rgb);
     if (k.y < -1.4) o.edge = 9.0;
     o.lum = o.lum * 1.1 + 0.06;
     foot = 1.0;
   }
   else if (kind == 75) {
-    if (uSeason.x + uSeason.y > 0.4) { o = herbsPom(k, 0.95, thin); foot = -0.8; }
-    else { // a bundle of blades
-      float c = k.x / (0.35 + 0.3 * smoothstep(-1.0, 1.5, k.y)), p = abs(fract(c * 2.0) - 0.5) * 2.0;
-      if (abs(k.y) < 1.5) { o.edge = max(abs(c), abs(k.y) / 1.5); o.lum = 0.75 - 0.35 * p * detail(0.2, thin); o.rgb = vec3(0.66, 0.95, 0.58); }
+    if (uSeason.x + uSeason.y > 0.4) { o = herbsPom(k, 0.82, fract(herbsRow), thin); foot = -0.5; }
+    else { // a loose bundle of blades, each its own height
+      float c = k.x / (0.3 + 0.24 * (k.y + 1.6)), n = floor(c * 3.0 + 3.0), bit = hash(vec2(n, herbsRow)), p = abs(fract(c * 3.0) - 0.5) * 2.0;
+      if (abs(c) < 1.0 && k.y > -2.2 && k.y < 0.9 + 0.9 * bit && p < mix(1.1, max(0.6, thin * 2.4), detail(0.2, thin))) { o.edge = 0.5; o.lum = 0.66 + 0.3 * bit; o.tilt = -0.24 * c; o.rgb = mix(vec3(0.5, 0.86, 0.44), vec3(0.8, 1.0, 0.6), bit); }
+      foot = -9.0;
     }
-  } else if (kind == 76) { o = herbsUmbel(k + vec2(0.0, 0.5), 1.3, thin); foot = -0.5; }
-  else { o = herbsSpike(k + vec2(0.0, 1.2), 2.6, 0.42, thin); foot = -1.2; }
+  } else if (kind == 76) { o = herbsUmbel(k + vec2(0.0, 0.5), 1.15, fract(herbsRow), thin); foot = -9.0; }
+  else { o = herbsSpike(k + vec2(0.0, 1.2), 2.7, 0.4, fract(herbsRow), thin); foot = -1.2; }
   inside = o.edge; lum = o.lum; rgb = o.rgb;
+  if (kind > 74 && !(kind == 75 && rgb.g > rgb.r) && lum > (kind == 76 ? 0.7 : 0.6)) skin = PETAL; // the brightest florets are solid marks
+  if (kind > 74 && inside < 1.0) herbsAngle = (1.571 + o.tilt) / 3.14159 + 2.0;
   float s = abs(k.x) / max(0.07, thin * 0.5);
-  if (inside > 1.0 && k.y < foot && k.y > -3.55 && s < 1.0 && kind > 71) { inside = 0.9; lum = 0.55; rgb = stalk; }
+  if (inside > 1.0 && k.y < foot && k.y > -1.9 && s < 1.0 && kind > 71) { inside = 0.9; lum = 0.55; rgb = stalk; }
   return true;
 }`;

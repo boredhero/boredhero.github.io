@@ -12,7 +12,7 @@ import peppers from "./peppers.js";
 import percy from "./percy.js";
 
 // Which program draws a crop, by its shape number. Its plant and produce must be in the same file.
-const FILES = { 3: 4, 4: 0, 5: 0, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
+const FILES = { 3: 4, 4: 0, 5: 4, 6: 0, 7: 0, 13: 0, 1: 1, 2: 7, 58: 7, 10: 1, 20: 1, 21: 1, 22: 1, 23: 1, 24: 1, 62: 5, 11: 6, 51: 6, 52: 6 };
 export const FAMILIES = 10, PERCY = 9;
 export const SLOTS = 10, PICKS = 120; // the most fruit hung by crops.js on one plant, and the most it can bear in all
 export const PICK_AT = 5 + SLOTS; // where the picks start in a plant's row, after its fruit places. See fill() in ../play.js
@@ -187,7 +187,8 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #endif
   bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6 || FAMILY == 4, ink); // these shade themselves
 #if FAMILY == 4
-  if (hit && herbsAngle != 0.0) ink.c.w = herbsAngle;
+  if (hit && inside < 1.0 && herbsAngle != 0.0) ink.c.w = herbsAngle;
+  if (herbsGap && ink.c.y > 0.5) return true;
 #endif
   return hit;
 }

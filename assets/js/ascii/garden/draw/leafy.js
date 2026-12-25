@@ -1,4 +1,4 @@
-// Garlic, rosemary, beets, carrots and kale: how each plant and its produce is drawn.
+// Garlic, beets, carrots and kale: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js. See crops.js for sizes, colours and where fruit hangs.
 export default `
 int leafyKind; float leafyRow; // the plant just drawn: three crops share one kind of "bunch"
@@ -45,28 +45,6 @@ bool leafyPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       vec2 b = q - c - vec2(side0 * 0.012, -0.055);
       bool bud = length(b / vec2(0.034, 0.014)) < 1.0;
       if (curl || shaft || bud) { ink.c = vec4(bud ? 0.95 : 0.85, STROKE, 0.0, curl ? atan(d.y, d.x) / 3.14159 + 1.5 : bud ? 0.0 : 0.5); ink.rgb = bud ? vec3(0.93, 0.95, 0.78) : vec3(0.62, 0.84, 0.5); }
-    }
-  } else if (kind == 5) { // rosemary: upright woody stems, needles in close whorls, small blue flowers
-    for (int i = 0; i < 11; i++) {
-      float f = float(i), r = hash(vec2(f, row)), a = (f - 5.0) / 5.0, near = hash(vec2(row, f + 3.0));
-      if (near < ink.front) continue;
-      float top = h * (1.05 - 0.28 * a * a - 0.3 * r), k = q.y / top;
-      if (k < 0.0 || k > 1.03) continue;
-      float x = q.x - a * (0.045 + 0.2 * k * (1.4 - 0.4 * k)) - 0.012 * sin(k * 5.0 + r * 6.0), e = abs(x);
-      float reach = 0.036 * smoothstep(0.06, 0.25, k) * min(1.0, (1.05 - k) * 5.0) * (1.05 - 0.3 * k);
-      float wood = max(0.0055 * (1.2 - k), pad * 0.55);
-      if (e > max(reach, wood)) continue;
-      float lean = a * 0.13;
-      if (e < wood && reach < pad * 1.5 || e < wood * 0.8 && k < 0.7) { ink.front = near; ink.c = vec4(0.42, STROKE, 0.0, 0.5 - lean); ink.rgb = vec3(0.74, 0.6, 0.5); continue; }
-      float whorl = q.y / 0.021 - e * 26.0 + r * 9.0, p = fract(whorl), sharp = detail(0.0125, pad);
-      float gap = abs(p - 0.5) * 2.0;
-      if (gap > mix(1.1, 1.0 - 0.45 * e / max(reach, 0.004), sharp)) continue;
-      ink.front = near;
-      ink.c = vec4((0.36 + 0.26 * k + 0.2 * near) * mix(0.9, 1.15 - 0.4 * p, sharp), STROKE, 0.0, 0.5 - lean - sign(x) * 0.2);
-      ink.rgb = mix(rgb * vec3(0.74, 0.98, 0.68), vec3(0.8, 0.9, 0.8), 0.55 * (1.0 - p) * sharp); // pale beneath
-      float spot = floor(q.y / 0.05 + r * 7.0), at = (spot + 0.5 - r * 7.0) * 0.05;
-      float bloom = length(vec2(e - 0.012, q.y - at) / vec2(0.016, 0.014));
-      if (bloom < 1.0 && k > 0.45 && k < 0.95 && hash(vec2(spot, f + row)) > 0.72 && pad < 0.012) { ink.c.x = 0.95 - 0.25 * bloom; ink.rgb = vec3(0.7, 0.72, 1.0); }
     }
   } else if (kind == 6) { // beet: magenta stalks, glossy crinkled leaves with a wavy edge
     for (int i = 0; i < 10; i++) {
@@ -214,14 +192,7 @@ bool leafyFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout flo
     rgb = mix(rgb, vec3(0.42, 0.3, 0.27), 0.66 * dirt); lum *= 1.0 - 0.48 * dirt;
   } else if (kind == 13) {
     inside = 9.0;
-    if (leafyKind == 5) { // rosemary: a flowering tip
-      float tall = clamp((k.y + 1.3) / 2.7, 0.0, 1.0);
-      float x = abs(k.x) / (0.62 * (1.08 - 0.75 * tall) * smoothstep(-1.5, -0.6, k.y) + 0.05), p = fract(k.y * 1.5 - abs(k.x) * 1.1);
-      if (abs(k.y) < 1.35) inside = x + (0.9 * abs(p - 0.5) * 2.0 - 0.3) * x * detail(0.33, thin); // toothed by its needles
-      float flower = smoothstep(0.8, 0.35, length(vec2(abs(k.x) - 0.2, (p - 0.5) * 0.66) / 0.3)) * smoothstep(-0.7, 0.0, k.y);
-      rgb = mix(vec3(0.42, 0.74, 0.46), vec3(0.66, 0.7, 1.0), flower);
-      lum = 0.42 + 0.5 * flower;
-    } else { // kale: a tuft of tender young leaves
+    { // kale: a tuft of tender young leaves
       bool curly = own.b > own.g || fract(leafyRow) > 0.5;
       float top = -9.0;
       for (int i = 0; i < 5; i++) {

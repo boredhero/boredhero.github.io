@@ -32,6 +32,7 @@ uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, 
 uniform float uPercySize, uHoliday;
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
+SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
 #ifdef VERTEX_STAGE
 ${GROWTH}
 // Pivot around the base when seen from above. Shallow views stay upright.
@@ -43,7 +44,7 @@ vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
 
 // Select by shape, not current height: a young tomato still grows upright.
 bool lowCrop(int shape) {
-  return (shape >= 40 && shape <= 42) || shape == 60 || shape == 83 || shape == 84 // zucchini, squash, pumpkins and melons
+  return (shape >= 40 && shape <= 43) || shape == 60 || shape == 83 || shape == 84 // zucchini, squash, pumpkins, marigolds and melons
       || shape == 56 || shape == 57 || shape == 80 || shape == 81 // cabbage, romaine, broccoli and kohlrabi
       || shape == 10 || shape == 62 // strawberries and radishes
       || shape == 3 || (shape >= 70 && shape <= 75); // basil and low herbs from thyme through chives
@@ -59,6 +60,7 @@ float aside(int shape, float tall, int i, float seed) {
   return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
 }
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
+  vFace = 1.0;
   vec3 foot = uPercy.xyz;
   if (id < ${cat}) { vec4 at = texelFetch(uCards, ivec2(0, id), 0); foot = vec3(at.x, ${bed.toFixed(3)}, at.y); }
   vec2 way = normalize(foot.xz - uEye.xz + 1e-4), side = vec2(way.y, -way.x); // square to the viewer
@@ -93,6 +95,10 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     vFruit[i] = vec4((dot(slot.xz, side) + aside(int(it.x), body.z, i, it.y)) * size, slot.y * size, (ripe > 0.02 || whole) && float(i) < it.z ? slot.w * front * (whole ? young : fruitScale(ripe, bySize)) : 0.0, ripe);
   }
   q = vec2((corner.x * 2.0 - 1.0) * body.w * size * 1.15, mix(it.x == 4.0 || it.x == 54.0 || it.x == 6.0 || it.x == 62.0 ? -0.16 : it.x == 53.0 || it.x == 7.0 || it.x == 59.0 || it.x == 82.0 ? -0.24 : it.x == 81.0 ? -0.1 : -0.04, tall + 0.42, corner.y));
+  if (it.x == 14.0) { // too tall to tilt, so only its head turns to face you
+    float away = length(foot.xz - uEye.xz), above = foot.y + tall - uEye.y;
+    vFace = max(away / length(vec2(away, above)), 0.72);
+  }
   if (lowCrop(int(it.x))) {
     // Tilt the whole plant together, keeping the harvest lift vertical.
     vec3 up = tiltedUp(foot, way, 0.45, 0.35);
@@ -162,6 +168,7 @@ Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry)
 bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, float pad, inout Ink ink) {
   r = max(r, pad * 1.1);
   vec2 k = d / r;
+  k.y *= vFace;
   if (abs(k.x) > 3.2 || abs(k.y) > 3.6) return false;
   vec3 rgb = mix(rawRgb, ripeRgb, smoothstep(0.55, 0.97, ripe)), green = vec3(0.6, 0.76, 0.48);
   float inside = 9.0, lum = 0.0, skin = SKIN, thin = pad / r, shine = smoothstep(1.3, 0.1, length(k - vec2(-0.35, 0.4)));
@@ -185,7 +192,10 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 #elif FAMILY == 7
   peppersFruit(k, kind, thin, shine, green, inside, lum, rgb, skin);
 #endif
-  bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6 || FAMILY == 4, ink); // these shade themselves
+  bool hit = finish(kind, k, r, ripe, pad, inside, lum, rgb, skin, kind == 13, skin == PETAL || kind == 11 || kind == 62 || kind == 53 || kind == 55 || kind == 10 && leafyKind == 6 || FAMILY == 6 || FAMILY == 4 || FAMILY == 2 && fieldAngle != 0.0, ink); // these shade themselves
+#if FAMILY == 2
+  if (hit && inside < 1.0 && fieldAngle != 0.0) ink.c.w = fieldAngle;
+#endif
 #if FAMILY == 4
   if (hit && inside < 1.0 && herbsAngle != 0.0) ink.c.w = herbsAngle;
   if (herbsGap && ink.c.y > 0.5) return true;

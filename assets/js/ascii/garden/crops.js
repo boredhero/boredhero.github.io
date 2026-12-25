@@ -150,7 +150,7 @@ export const CROPS = {
   thaichili: { one: "Thai chili", many: "Thai chilies", shape: 94, tall: 0.5, wide: 0.5, gap: 0.6, cols: 3, leaf: "#6cbc58", fruit: 94, colors: ["#f0443c", "#ff9a3c", "#9c62b8"], season: [4.5, 6.5, 6.7, 9.4, 9.9],
     at: (s) => ring(6, (i) => around(s * 8 + i * 1.9, 0.2 - 0.1 * (i % 2), 0.45 + 0.07 * (i % 2) + 0.01 * i, 0.038)) },
   marigold: { one: "marigold", many: "marigolds", shape: 43, tall: 0.42, wide: 0.42, gap: 0.44, cols: 5, leaf: "#82c25e", fruit: 43, colors: ["#fba63c", "#f0803c", "#fbd850", "#fdf0cc"], season: [4.5, 5.5, 5.5, 9.9, 10.4],
-    at: (s) => ring(5, (i) => around(s * 7 + i * 2.4, 0.19, 0.28 + 0.06 * (i % 4), 0.046)) },
+    at: (s) => ring(5, (i) => around(s * 7 + i * 2.4, 0.15 + 0.04 * (i % 3), 0.27 + 0.045 * ((i * 2) % 5), 0.036 + 0.004 * (i % 4))) },
 };
 for (const crop of Object.values(CROPS)) crop.leaf ||= LEAF;
 

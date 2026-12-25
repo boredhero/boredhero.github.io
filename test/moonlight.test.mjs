@@ -49,3 +49,10 @@ test("moon shadows follow direction and reuse the plant map while walking", () =
   assert.deepEqual(draw(22, moon(0.5, 0.5, 0.6)), [[[0, 1], 1], [[2], 1]]);
   assert.deepEqual(draw(8, moon(0.5)), [[[0, 1], -1], [[2], -1]]);
 });
+
+test("the moon is new and full on the published dates", async () => {
+  const { moonAt } = await import("../assets/js/ascii/heavens.js");
+  const phase = (date) => moonAt(new Date(date), { latitude: 40, longitude: -75 }).phase;
+  for (const date of ["2024-04-08T18:21Z", "2026-02-17T12:01Z", "2027-02-06T15:56Z"]) assert.ok(Math.abs(((phase(date) + 0.5) % 1) - 0.5) < 0.005, date);
+  for (const date of ["2024-10-17T11:26Z", "2027-01-22T12:17Z"]) assert.ok(Math.abs(phase(date) - 0.5) < 0.005, date);
+});

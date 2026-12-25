@@ -71,7 +71,7 @@ export const DECOR = {
   wreath: { holiday: CHRISTMAS, shape: 105, tall: 0.6, wide: 0.36 },
   egg: { holiday: EASTER, shape: 106, tall: 0.24, wide: 0.16, whole: true, one: "Easter egg", many: "Easter eggs", colors: ["#ff9cc0", "#8cd8f0", "#ffe07c", "#b8a0f0", "#98e0a8", "#ffb484"] },
   basket: { holiday: EASTER, shape: 107, tall: 0.5, wide: 0.32 },
-  bunny: { holiday: EASTER, shape: 108, tall: 0.95, wide: 0.5, colors: ["#ff0000"] },
+  bunny: { holiday: EASTER, shape: 108, tall: 0.95, wide: 0.5, colors: ["#000000"] },
   flag: { holiday: FOURTH, shape: 109, tall: 0.75, wide: 0.36 },
   pinwheel: { holiday: FOURTH, shape: 110, tall: 0.7, wide: 0.24 },
   balloons: { holiday: [NEW_YEAR, BIRTHDAY], shape: 111, tall: 1.9, wide: 0.6, colors: ["#ffd878", "#e8e4f4", "#f4b8a0"] },

@@ -288,7 +288,7 @@ void bone(vec2 q, vec2 a, vec2 b, float pad, inout Ink ink) {
   d = min(d, min(min(length(q - a - side), length(q - a + side)), min(length(q - b - side), length(q - b + side))) - thick * 1.35);
   put(d, 0.008, vec3(0.98, 0.94, 0.82), 0.95, SKIN, 0.0, ink);
 }
-void rabbit(vec2 q, float seed, float pad, vec2 until, inout Ink ink) { // until: when it stops being cross, and when it stops being a killer
+void beast(vec2 q, float seed, float pad, vec2 until, inout Ink ink) { // until: when it stops being cross, and when it stops being a killer
   float cross_ = smoothstep(0.0, 1.2, until.x - uNow), wild = smoothstep(0.0, 1.2, until.y - uNow);
   if (wild > 0.5) { // what is left of the last ones
     bone(q, vec2(-0.4, 0.03), vec2(-0.24, 0.07), pad, ink); bone(q, vec2(0.25, 0.025), vec2(0.42, 0.04), pad, ink); bone(q, vec2(0.3, 0.11), vec2(0.38, 0.0), pad, ink);
@@ -342,6 +342,58 @@ void rabbit(vec2 q, float seed, float pad, vec2 until, inout Ink ink) { // until
     if (length(m / vec2(0.05, gape)) < 1.0) { ink.c = vec4(0.22, SOLID, 0.0, 0.0); ink.rgb = vec3(0.4, 0.05, 0.1); }
     float down = (0.288 - q.y) / 0.056, up = (q.y - 0.232) / 0.03;
     if (down > 0.0 && down < 1.0 && abs(x - 0.021) < max(0.0145 * (1.0 - down * 0.85), pad * 0.4) || up > 0.0 && up < 1.0 && abs(x - 0.034) < max(0.009 * (1.0 - up), pad * 0.3)) { ink.c = vec4(1.15, SKIN, 0.1, 0.0); ink.rgb = vec3(1.0, 0.99, 0.94); }
+  }
+}
+
+// An orb of gold with a jewelled band and a cross on top. angle: how far it has tumbled
+void grenade(vec2 q, vec2 at, float size, float angle, float pad, inout Ink ink) {
+  vec2 d = (q - at) / size; d = vec2(d.x * cos(angle) + d.y * sin(angle), d.y * cos(angle) - d.x * sin(angle));
+  if (dot(d, d) > 5.5) return;
+  float thin = pad / size, l = length(d), bar_ = max(0.13, thin * 0.6);
+  float cross_ = min(boxed(d, vec2(0.0, 1.5), vec2(bar_, 0.52)), boxed(d, vec2(0.0, 1.62), vec2(0.38, bar_)));
+  if (cross_ < 0.0) { ink.c = vec4(1.12, SKIN, 0.15, 0.0); ink.rgb = vec3(1.0, 0.92, 0.56); }
+  if (boxed(d, vec2(0.0, 0.98), vec2(0.26, 0.1)) < 0.0) { ink.c = vec4(0.8, SKIN, 0.1, 0.0); ink.rgb = vec3(0.9, 0.62, 0.22); }
+  if (l > 1.0) return;
+  float lit = 0.5 + 0.5 * dot(d, vec2(-0.6, 0.7));
+  ink.c = vec4((0.62 + 0.45 * lit) * mix(1.0, 0.55, smoothstep(0.75, 1.0, l)), SKIN, 0.14, 0.0); ink.rgb = mix(vec3(0.92, 0.56, 0.14), vec3(1.0, 0.88, 0.42), lit);
+  if (abs(d.y + 0.05 + 0.16 * (1.0 - d.x * d.x)) < 0.2 || d.y > 0.0 && abs(d.x) < 0.13) { // its bands, set with stones
+    ink.rgb = vec3(1.0, 0.95, 0.68); ink.c.x *= 1.1;
+    vec2 g = vec2((fract(d.x * 1.9 + 0.5) - 0.5) / 1.9, d.y + 0.05 + 0.16 * (1.0 - d.x * d.x));
+    if (length(g) < max(0.13, thin * 0.6)) { ink.rgb = mod(floor(d.x * 1.9 + 0.5) + 4.0, 2.0) < 0.5 ? vec3(1.0, 0.16, 0.26) : vec3(0.26, 0.5, 1.0); ink.c.x = 1.0; }
+  }
+  glint(d, vec2(-0.42, 0.45), 0.28, thin, ink);
+}
+void blast(vec2 q, float t, float seed, float pad, inout Ink ink) { // t: seconds since it went off
+  vec2 d = q - vec2(0.0, 0.32); float l = length(d), a = atan(d.y, d.x + 1e-5);
+  for (int i = 0; i < 5; i++) { // smoke, rolling up and thinning out
+    float f = float(i), n = fract(seed * 3.1 + f * 0.618), age = t - 0.25 - 0.08 * f; if (age < 0.0 || age > 2.4) continue;
+    vec2 at = vec2((n - 0.5) * 0.5 + 0.05 * sin(age * 2.0 + f), 0.26 + 0.36 * age * (0.6 + 0.6 * n)); float r = 0.12 + 0.09 * age, k = length(q - at) / r + 0.7 * (noise(q * 13.0 + f * 4.0 - age) - 0.5);
+    if (k < 1.0 && noise(q * 21.0 + f * 9.0) > age * 0.36) { ink.c = vec4(0.34 + 0.3 * (1.0 - k), STROKE, 0.0, noise(q * 9.0 + age) * 2.0); ink.rgb = mix(vec3(0.5, 0.44, 0.5), vec3(0.86, 0.8, 0.84), 1.0 - k); }
+  }
+  float r = 0.5 * sqrt(min(t / 0.28, 1.0)) * (0.72 + 0.5 * noise(vec2(a * 2.6 + 9.0, t * 5.0 + seed))), left = 1.0 - smoothstep(0.35, 0.95, t);
+  if (l < r && noise(q * 17.0 + t * 3.0) < 1.25 * left) { float k = l / r + (1.0 - left) * 0.6; shines(-1.0, k < 0.45 ? mix(vec3(1.0, 1.0, 0.92), vec3(1.0, 0.88, 0.34), k / 0.45) : mix(vec3(1.0, 0.78, 0.22), vec3(0.96, 0.2, 0.08), min((k - 0.45) / 0.55, 1.0)), 1.05 - 0.35 * k, 0.6 * left, ink); }
+  float ray = abs(fract(a / TAU * 16.0) - 0.5) / 16.0 * TAU * l; // holy light
+  if (t < 0.55 && l > r * 0.8 && l < 0.2 + 1.3 * t && ray < max(0.009, pad * 0.5)) shines(-1.0, vec3(1.0, 0.95, 0.66), 1.0 - t, 0.6, ink);
+  for (int i = 0; i < 12; i++) { // fur and gold, everywhere
+    float f = float(i), n = fract(seed * 5.7 + f * 0.618), way = f * 0.55 + n; vec2 at = vec2(0.0, 0.3) + vec2(cos(way) * (0.5 + 0.5 * n), 0.7 + 0.9 * n) * t * 0.75 - vec2(0.0, 1.15 * t * t);
+    if (t < 1.3 && at.y > 0.01 && length(q - at) < max(0.02, pad * 0.8)) { ink.c = vec4(1.0, i % 3 == 0 ? SKIN : FUR, 0.1, 0.5); ink.rgb = i % 3 == 0 ? GOLD : vec3(1.0, 0.98, 0.97); }
+  }
+}
+void rabbit(vec2 q, float seed, float pad, vec3 tone, inout Ink ink) { // tone: when the grenade was thrown, then see beast()
+  float since = tone.x > 0.5 ? uNow - tone.x : 99.0;
+  if (since > 0.75 && since < 8.0) { // a scorched hole
+    float fade = smoothstep(8.0, 6.5, since), k = length((q - vec2(0.0, 0.012)) / vec2(0.3, 0.05)) + 0.5 * (noise(q * 40.0) - 0.5);
+    if (k < fade) { ink.c = vec4(0.14 + 0.3 * smoothstep(0.55, 0.95, k), SOIL, 0.0, 0.0); ink.rgb = mix(vec3(0.3, 0.22, 0.26), vec3(0.6, 0.42, 0.36), smoothstep(0.5, 0.9, k)); }
+  }
+  if (since < 0.75 || since > 6.5) {
+    beast(q, seed, pad, tone.yz, ink);
+    if (tone.z - uNow > 0.6 && since > 6.5) grenade(q, vec2(0.36, 0.085), 0.08, 0.12, pad, ink); // it was there all along
+  } else if (since > 4.8 && q.y > 0.012) beast(q + vec2(0.0, 0.9 * (1.0 - smoothstep(4.8, 6.3, since))), seed, pad, vec2(0.0), ink); // up he comes, quite himself again
+  if (since < 0.75) { float p = since / 0.75; grenade(q, vec2(0.36 * (1.0 - p), 0.085 + 0.2 * p + 0.62 * sin(p * 3.14159)), 0.08 * (1.0 + 0.5 * sin(p * 3.14159)), p * 9.0, pad, ink); }
+  else if (since < 3.8) {
+    blast(q, since - 0.75, seed, pad, ink);
+    float t = since - 1.5; vec2 at = vec2(0.14 * sin(t * 2.6), 0.95 - 0.42 * t); // one last tuft, floating down
+    if (t > 0.0 && at.y > 0.03 && length((q - at) / vec2(1.0, 0.7)) < max(0.035, pad)) { ink.c = vec4(1.0, FUR, 0.05, 0.5); ink.rgb = vec3(1.0, 0.97, 0.98); }
   }
 }
 
@@ -730,7 +782,7 @@ void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout In
   else if (kind == 105) wreath(q, pad, ink);
   else if (kind == 106) egg(q, h, seed, pad, tone, ink);
   else if (kind == 107) basket(q, seed, pad, ink);
-  else if (kind == 108) rabbit(q, seed, pad, tone.gb, ink);
+  else if (kind == 108) rabbit(q, seed, pad, tone, ink);
   else if (kind == 109) flag(q, h, seed, pad, ink);
   else if (kind == 110) pinwheel(q, h, seed, pad, ink);
   else if (kind == 111) balloons(q, h, seed, pad, tone, ink);

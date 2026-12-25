@@ -475,6 +475,32 @@
         <button type="button" data-hour="22" aria-pressed="false">Night</button>
       </div>
     </div>
+    <button id="scene-forecast" class="scene-date scene-forecast" type="button" popovertarget="scene-weather" aria-label="Weather" hidden>Auto</button>
+    <div id="scene-weather" class="scene-weather" role="group" aria-label="Weather" hidden>
+      <p><span>Weather</span> <output id="weather-label">Auto</output></p>
+      <div class="menu-stops">
+        <button type="button" data-kind="auto" aria-label="Auto" aria-pressed="true">Auto</button>
+        <button type="button" data-kind="clear" aria-label="Clear" title="Clear" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="9" cy="9" r="3.25"/><path d="M9 .5v3M9 14.5v3M.5 9h3M14.5 9h3M3 3l2.1 2.1M12.9 12.9L15 15M15 3l-2.1 2.1M5.1 12.9L3 15"/></svg></button>
+        <button type="button" data-kind="cloudy" aria-label="Cloudy" title="Cloudy" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 13.5a3.25 3.25 0 0 1 0-6.5 4.5 4.5 0 0 1 8.7-.5 3.5 3.5 0 0 1 .3 7z"/></svg></button>
+        <button type="button" data-kind="rain" aria-label="Rain" title="Rain" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 10.5a3.25 3.25 0 0 1 0-6.5 4.5 4.5 0 0 1 8.7-.5 3.5 3.5 0 0 1 .3 7zM5.75 12.75l-1.5 4M9.75 12.75l-1.5 4M13.75 12.75l-1.5 4"/></svg></button>
+        <button type="button" data-kind="storm" aria-label="Storm" title="Storm" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 10.5a3.25 3.25 0 0 1 0-6.5 4.5 4.5 0 0 1 8.7-.5 3.5 3.5 0 0 1 .3 7h-1.5M4.5 10.5h1M10 7.5l-3 4.5h4l-3 5"/></svg></button>
+        <button type="button" data-kind="snow" aria-label="Snow" title="Snow" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4.5 10.5a3.25 3.25 0 0 1 0-6.5 4.5 4.5 0 0 1 8.7-.5 3.5 3.5 0 0 1 .3 7zM5 12v3.5M3.25 13.75h3.5M13 12v3.5M11.25 13.75h3.5M9 14v3.5M7.25 15.75h3.5"/></svg></button>
+        <button type="button" data-kind="fog" aria-label="Fog" title="Fog" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 3.5h12M.5 7.25h9.5M12.5 7.25h5M3 11h3M8.5 11h9M1.5 14.75h11"/></svg></button>
+      </div>
+      <div class="weather-air">
+        <div id="weather-pad" class="weather-pad" role="group" aria-label="Weather pad">
+          <canvas aria-hidden="true"></canvas>
+          <input id="weather-wind" type="range" min="0" max="100" step="5" aria-label="Wind" autocomplete="off">
+          <input id="weather-strength" type="range" min="0" max="100" step="5" aria-label="Strength" aria-orientation="vertical" autocomplete="off">
+          <span class="weather-dot" aria-hidden="true"></span>
+        </div>
+        <dl>
+          <div><dt>Weather</dt><dd data-word="name"></dd></div>
+          <div><dt>Strength</dt><dd data-word="strength"></dd></div>
+          <div><dt>Wind</dt><dd data-word="wind"></dd></div>
+        </dl>
+      </div>
+    </div>
     <select id="scene-quality" aria-label="Animation quality" autocomplete="off">
       <option value="auto">Auto</option>
       <option value="ultra" hidden disabled>Ultra</option>

@@ -70,10 +70,7 @@ export function sameSizes(sizes, current) {
 }
 
 // Use the time spent compiling shaders. Never wait on a worker or its download.
-// The background entry point and its worker share a directory and cache version.
-export function prepareFoliage(entry, sizes) {
-  const url = new URL("./foliage-worker.js", entry);
-  url.search = new URL(entry).search;
+export function prepareFoliage(url, sizes) {
   let worker, bytes;
   function stop() {
     worker?.terminate();

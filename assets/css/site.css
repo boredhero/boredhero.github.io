@@ -10,7 +10,7 @@
   font-family: "IBM Plex Mono";
   font-weight: 600 700;
   font-display: swap;
-  src: url("../fonts/ibm-plex-mono-600-marks.woff2?v=2") format("woff2");
+  src: url("../fonts/ibm-plex-mono-600-marks.woff2") format("woff2");
   unicode-range: U+02D9, U+21BA, U+21BB, U+2202, U+2211, U+2219, U+221A, U+221E, U+222B, U+2248, U+2260, U+2500, U+2501, U+254C, U+254D, U+2550, U+256A, U+256B, U+256C, U+256D, U+256E, U+256F, U+2570, U+2571, U+2572, U+2573, U+2591, U+25CA;
 }
 

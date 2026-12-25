@@ -2,6 +2,11 @@
 // needs the finished cells and their dyes, not the original cards.
 export function createStrokeCache(renderer) {
   const { gl, cols, rows } = renderer;
+  // Alongside the stroke grid, stack one entry per large (9 × 5) and
+  // small (4 × 2.4) block. Pad both layers by one block on all sides
+  // for the text shader's neighbor search. See MARK_GRID in shaders.js.
+  const width = cols + Math.ceil(cols / 4) + 2;
+  const height = Math.max(rows, Math.ceil(rows / 5) + Math.ceil(rows / 2.4) + 4);
   const fb = gl.createFramebuffer();
   if (!fb) return null;
   const textures = [];
@@ -16,7 +21,7 @@ export function createStrokeCache(renderer) {
     const texture = renderer.texture();
     if (!texture) { drop(); return null; }
     textures.push(texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, cols, rows);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, width, height);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, attachment, gl.TEXTURE_2D, texture, 0);
   }
   gl.drawBuffers(attachments);
@@ -32,5 +37,5 @@ export function createStrokeCache(renderer) {
     gl.bindTexture(gl.TEXTURE_2D, textures[1]);
     gl.uniform1i(at.uShape, 9);
   }
-  return { fb, bind, drop };
+  return { fb, width, height, bind, drop };
 }

@@ -5,7 +5,7 @@ export const MATERIAL_LIGHTING = `
 vec3 safeUnit(vec3 v) { return v * inversesqrt(max(dot(v, v), 0.00001)); }
 
 void shadeMaterial(vec3 q, vec3 rd, vec3 right, vec3 up, bool carded, bool ground, bool fence,
-                   vec3 boardNormal, float fruitY, LampLight lamps, float sun, inout vec4 c) {
+                   vec3 boardNormal, float fruitY, float lamps, float sun, inout vec4 c) {
   bool blade = carded && (c.y == LEAFY || c.y == VEIN || c.y == DAB);
   bool bloom = carded && c.y == PETAL;
   bool fruit = carded && fruitY > 0.0 && (c.y == SKIN || c.y == BERRY || c.y == SEED);
@@ -17,14 +17,14 @@ void shadeMaterial(vec3 q, vec3 rd, vec3 right, vec3 up, bool carded, bool groun
   // continuous line above the path so highlights don't jump between bulbs.
   float rail = indoors(q) ? 2.15 : 1.05;
   vec3 bulb = safeUnit(vec3(rail * clamp(q.x, -1.0, 1.0) - q.x, 2.23 - q.y, 0.0));
-  float lamp = lamps.baked / (0.34 + lamps.baked), pointer = 1.75 * lamps.lantern;
-  vec3 light = safeUnit(sun * skyDirection + lamp * bulb + pointer * lamps.direction + vec3(0, 0.005, 0));
-  float power = min(1.2, sun + 0.85 * lamp + pointer);
+  float lamp = lamps / (0.34 + lamps);
+  vec3 light = safeUnit(sun * skyDirection + lamp * bulb + vec3(0, 0.005, 0));
+  float power = min(1.2, sun + 0.85 * lamp);
   const float amount = ${MATERIAL_STRENGTH};
   float gain = amount * power;
 
   if (blade || bloom) {
-    float back = sun * max(0.0, dot(skyDirection, rd)) + lamp * max(0.0, dot(bulb, rd)) + pointer * max(0.0, dot(lamps.direction, rd));
+    float back = sun * max(0.0, dot(skyDirection, rd)) + lamp * max(0.0, dot(bulb, rd));
     if (bloom) {
       float glow = amount * min(1.0, 0.18 * power + 0.94 * back);
       c.x *= 1.0 + 0.43 * glow * (1.0 - 0.74 * smoothstep(0.56, 1.0, c.x));

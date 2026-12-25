@@ -21,8 +21,8 @@ vec3 moonFill(float openSky, float lamp, float exposure) {
 }
 
 // Keep the warm pools under the lamps and the colour of Percy's coat.
-void shadeMoon(float exposure, bool carded, float lamp, float lantern, inout vec4 c) {
-  float weight = (carded ? (c.y == FUR ? 0.32 : 0.78) : 1.0) / (1.0 + 1.55 * lamp + 2.4 * lantern);
+void shadeMoon(float exposure, bool carded, float lamp, inout vec4 c) {
+  float weight = (carded ? (c.y == FUR ? 0.32 : 0.78) : 1.0) / (1.0 + 1.55 * lamp);
   float rim = exposure * weight;
   float shade = (uNight - exposure) * weight;
   float value = max(dye.r, max(dye.g, dye.b));

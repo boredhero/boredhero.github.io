@@ -128,8 +128,8 @@ visibility. To build the foliage map, it calculates each plant's density by
 height and distance from the stem separately, then combines those values
 for each cell. At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
-character. The pointer lantern and fixed lamps share the same rules for
-greenhouse brick, glass and open doorways.
+character. Greenhouse brick blocks lamp light, glass lets most of it through
+and open doorways let it pass freely.
 
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)

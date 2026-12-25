@@ -43,8 +43,8 @@ float eyeChar(int place) { return pow((float(place) + 0.5) / 12.0, 1.0 / 0.72); 
 
 export const sceneShader = (body) => `#version 300 es
 precision highp float;
-uniform vec2 uCell, uCenter, uPointer;
-uniform float uScale, uTime, uScroll, uPointerOn;
+uniform vec2 uCell, uCenter;
+uniform float uScale, uTime, uScroll;
 uniform sampler2D uPast, uPastDye; // the previous frame
 uniform float uKeep; // how much of it to keep
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
@@ -72,15 +72,7 @@ void main() {
     ring += w;
   }
   vec4 c = scene(p);
-#ifdef OWN_POINTER
-  float lamp = 0.0; // the scene lights things from the pointer itself
-#else
-  float lamp = uPointerOn * exp(-dot(p - uPointer, p - uPointer) * 9.0);
-#endif
-  if (c.y > 0.5) {
-    c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
-    c.z = max(c.z, lamp * 0.75 * (c.y == LIGHT || c.y == SPARK ? 0.0 : 1.0));
-  }
+  if (c.y > 0.5) c.x += ring * 0.3 * (0.3 + c.x);
   outDye = clamp(dye, 0.0, 1.0);
   float level = pow(clamp(c.x, 0.0, 1.0), 0.72);
   if (uKeep > 0.0) { // ease towards the new brightness, so small sways do not flicker

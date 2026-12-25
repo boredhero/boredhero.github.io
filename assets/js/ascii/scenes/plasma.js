@@ -6,7 +6,10 @@ export default {
   colors: { flowLo: "#56357a", flowHi: "#c79bff", accent: "#e3b8ff" },
   horizon: 0,
   mist: 0.1,
+  uniforms: ({ pointer, pointerOn }) => ({ uPointer: pointer, uPointerOn: [pointerOn] }),
   body: `
+uniform vec2 uPointer;
+uniform float uPointerOn;
 const float TURN = 6.2831853;
 // Smooth 3D noise. The third axis repeats every 64 units, so the endless flow never loses precision.
 float liquid(vec3 p) {

@@ -27,7 +27,7 @@ function nearestCenter(axis, component) {
 
 export default {
   id: "garden",
-  name: "Garden",
+  name: "Percy's Garden",
   strokes: true,
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,

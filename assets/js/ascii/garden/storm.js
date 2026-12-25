@@ -71,10 +71,12 @@ void misty(vec3 rd, float far, inout vec4 c) {
   if (amount > 0.6 && c.y != LIGHT || c.y < 0.5) c.yzw = vec3(WATER, 0.0, 0.0);
 }`;
 
-// Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own
+// Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own. Every strike lights
+// the garden from the same side, so the shadows are drawn once a storm: doing it each time stutters on phones
+const STRIKE = [0.62, 0.8, 0.42];
 export function stormLight(air, sun, moon) {
   const dim = ([x, y, z, light]) => [x, y, z, air.cover > 0.97 ? 0 : light * (1 - 0.94 * air.cover)];
-  if (air.flash > 0) return { uDirectSun: [Math.sin(turned), 0.75, Math.cos(turned), SUN_STRENGTH * Math.min(1, air.flash * 1.1)], uMoonBeam: [0, 1, 0, 0] };
+  if (air.flash > 0) return { uDirectSun: [...STRIKE, SUN_STRENGTH * Math.min(1, air.flash * 1.1)], uMoonBeam: [0, 1, 0, 0] };
   return { uDirectSun: dim(sun), uMoonBeam: dim(moon) };
 }
 let bolt, turned = 0; // a bolt strikes in front of whoever is looking, then stays put

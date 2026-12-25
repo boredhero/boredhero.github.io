@@ -52,3 +52,13 @@ test("the words fit the weather", () => {
   assert.equal(describe({ kind: "rain", strength: 0.1, wind: 0 }).name, "Drizzle");
   assert.equal(describe({ kind: "clear", strength: 1, wind: 0 }).strength, "None");
 });
+
+test("strikes share one light, so a storm draws its shadows once", async () => {
+  const { stormLight } = await import("../assets/js/ascii/garden/storm.js");
+  const sun = [0.2, 1, 0.5, 0.7], moon = [0, 1, 0, 0.4], storm = { cover: 1, bolt: [0.3, 4] };
+  const [a, b] = [0.9, 0.3].map((flash) => stormLight({ ...storm, flash }, sun, moon).uDirectSun);
+  assert.deepEqual(a.slice(0, 3), b.slice(0, 3));
+  assert.ok(a[3] > b[3]);
+  assert.equal(stormLight({ ...storm, flash: 0 }, sun, moon).uDirectSun[3], 0); // so nothing else redraws them
+  assert.equal(stormLight({ cover: 0, flash: 0 }, sun, moon).uDirectSun[3], 0.7);
+});

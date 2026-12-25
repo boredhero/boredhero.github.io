@@ -1,0 +1,80 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { CROPS } from "../assets/js/ascii/garden/crops.js";
+
+test("harvest rows reflect deferred picks on opening and survive unchanged layout updates", async (t) => {
+  let folded, expanded, click, builds = 0;
+  const rows = [], notes = [], stored = new Map([["harvest", '{"beet":1}']]);
+  const total = {};
+  const toggle = {
+    addEventListener(_, fn) { click = fn; },
+    setAttribute(_, value) { expanded = value; },
+  };
+  const list = {
+    replaceChildren(...items) { builds++; rows.splice(0, rows.length, ...items); },
+  };
+  const board = {
+    hidden: true,
+    classList: {
+      contains: () => folded,
+      toggle(_, value = !folded) { folded = value; return folded; },
+    },
+    querySelector: (name) => ({ ul: list, "#harvest-toggle": toggle, "#harvest-total": total })[name],
+  };
+  let playing = false;
+  const globals = {
+    document: {
+      querySelector: () => board,
+      documentElement: { classList: { contains: () => playing } },
+      body: { append: (note) => notes.push(note) },
+      createElement: () => ({
+        style: { setProperty() {} }, setAttribute() {},
+        append(...children) { this.text = children.map((c) => c.textContent); },
+      }),
+    },
+    innerWidth: 390,
+    sessionStorage: { getItem: (k) => stored.get(k), setItem: (k, v) => stored.set(k, v) },
+  };
+  for (const [key, value] of Object.entries(globals)) {
+    const prior = Object.getOwnPropertyDescriptor(globalThis, key);
+    Object.defineProperty(globalThis, key, { configurable: true, value });
+    t.after(() => { if (prior) Object.defineProperty(globalThis, key, prior); else delete globalThis[key]; });
+  }
+  t.mock.method(globalThis, "setTimeout", () => {});
+  const { showBoard, add } = await import("../assets/js/harvest.js");
+  const pick = (id) => add({ picked: id, crop: CROPS[id], count: 1 }, 100, 50);
+
+  showBoard(true, false);
+  assert.equal(toggle.disabled, true);
+  assert.equal(expanded, false);
+  assert.equal(total.textContent, "1");
+  playing = true;
+  showBoard(true, true);
+  pick("carrot");
+  pick("carrot");
+  showBoard(true, true);
+  assert.equal(builds, 0);
+  assert.equal(total.textContent, "3 picked");
+  assert.equal(notes.length, 2);
+  assert.equal(JSON.parse(stored.get("harvest")).carrot, 2);
+
+  click();
+  assert.equal(expanded, true);
+  assert.deepEqual(rows.map((row) => row.text), [["carrots", 2], ["beet", 1]]);
+  showBoard(true, true);
+  click();
+  click();
+  assert.equal(builds, 1);
+  pick("beet");
+  showBoard(true, true);
+  assert.deepEqual(rows.map((row) => row.text), [["beets", 2], ["carrots", 2]]);
+
+  showBoard(false, true);
+  showBoard(true, true);
+  assert.equal(expanded, false);
+  pick("beet");
+  showBoard(true, false);
+  assert.equal(expanded, true);
+  assert.deepEqual(rows[0].text, ["beets", 3]);
+  assert.equal(builds, 3);
+});

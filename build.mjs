@@ -10,12 +10,13 @@ import { responsivePhotos } from "./build/photos.mjs";
 await rm("dist", { recursive: true, force: true });
 const files = [
   "CNAME", "LICENSE.txt", "roman_dinner",
-  "assets/files", "assets/fonts", "assets/images",
+  "assets/files", "assets/fonts", "assets/images", "assets/sounds",
 ];
-// Keep the former background and favicon in source only.
+// Keep the former background and favicon, and the notes on the sounds, in source only.
 const archived = new Set([
   resolve("assets/images/old-page-bj.jpg"),
   resolve("assets/images/author_image.ico"),
+  resolve("assets/sounds/README.md"),
 ]);
 for (const path of files) {
   await cp(path, `dist/${path}`, { recursive: true, filter: (src) => !archived.has(resolve(src)) });
@@ -60,7 +61,7 @@ await writeFile("dist/assets/css/site.css", css);
 
 await cp("garden/manifest.webmanifest", "dist/garden/manifest.webmanifest");
 for (const page in pages) {
-  for (const file of new Set(pages[page].match(/assets\/(?:css|js)\/[\w.-]+\.(?:css|js)/g))) {
+  for (const file of new Set(pages[page].match(/assets\/(?:css|js|sounds)\/[\w.-]+\.(?:css|js|mp3)/g))) {
     pages[page] = pages[page].replaceAll(file, `${file}?v=${await version(file)}`);
   }
   await writeFile(`dist/${page}`, pages[page]);

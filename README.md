@@ -86,7 +86,7 @@ icons and service worker, and works offline after the first visit. The build mak
 from `garden/index.html` and the parts of `index.html` marked `garden app`, so it only
 exists in `dist/`. Every file that the page, its stylesheet and its manifest name is kept
 for offline use. A file that only a script loads has to be named in the page too, like the
-foliage worker in `data-foliage`.
+foliage worker in `data-foliage` and the recordings in `data-sounds`.
 
 The build names each release after a hash of those files, so there is no version to raise.
 When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
@@ -248,6 +248,12 @@ and open doorways let it pass freely.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 
+While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
+drumming on the greenhouse when you are in it, birds by day, crickets on summer nights,
+picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with
+Web Audio. It makes nothing and fetches nothing until play starts with the volume up, and
+fetches each recording when it is first needed. The portfolio itself stays silent.
+
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January), `?weather=storm,0.8,0.5` (kind, strength, wind)
 `?phase=0.5` (full moon when above the horizon), `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
@@ -256,6 +262,7 @@ Handy while developing:
 
 - Visual style inspired by Unlit Night and other 3D ASCII games. All scenes and code here are original.
 - Pittsburgh buildings, rivers and bridges: © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), ODbL.
+- Garden sounds: public domain recordings by the National Park Service (Rocky Mountain National Park) and CC0 ones by Ylmir, alxl, Wolfgang_ and Fantozzi, listed in [`assets/sounds/README.md`](assets/sounds/README.md).
 - IBM Plex Mono (two small subsets): SIL Open Font License 1.1 (`assets/fonts/ibm-plex-mono-LICENSE.txt`).
 
 ## License

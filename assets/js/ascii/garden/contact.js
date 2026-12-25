@@ -54,11 +54,8 @@ float percyContact(vec3 q) {
 }
 
 float bedContact(vec2 at) {
-  float nearest = 1.0;
-  for (int i = 0; i < BEDS; i++) {
-    vec2 gap = max(abs(at - BED[i]) - BED_HALF.xz, vec2(0));
-    nearest = min(nearest, dot(gap, gap));
-  }
+  vec2 gap = max(nearestBedGap(at), vec2(0));
+  float nearest = min(1.0, dot(gap, gap));
   float d = sqrt(nearest);
   return 0.61 * (1.0 - smoothstep(0.0, 0.18, d)) + 0.39 * (1.0 - smoothstep(0.0, 0.055, d));
 }

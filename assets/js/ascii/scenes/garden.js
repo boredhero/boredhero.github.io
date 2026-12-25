@@ -16,6 +16,14 @@ import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, press, setMonth, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
+// Every row has the same columns. Both shadow distances increase with either
+// axis gap, so the nearest column and row give the nearest bed for both.
+function nearestCenter(axis, component) {
+  const centers = new Set(BEDS.map((bed) => bed[axis]));
+  return [...centers].map((c) => `abs(p.${component} - (${c.toFixed(2)}))`)
+    .reduce((a, b) => `min(${a}, ${b})`);
+}
+
 export default {
   id: "garden",
   name: "Garden",
@@ -424,6 +432,10 @@ ${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
 const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+vec2 nearestBedGap(vec2 p) {
+  return vec2(${nearestCenter(0, "x")}, ${nearestCenter(1, "y")}) - BED_HALF.xz;
+}
+
 ${SUNLIGHT}
 ${MATERIAL_LIGHTING}
 ${CONTACT_LIGHTING}
@@ -511,34 +523,36 @@ vec4 scene(vec2 p) {
   greenhouse(rd, cell, best, c, haze);
   if (best < before) own = false; else own = strung;
 
-  // Raised beds
-  for (int i = 0; i < BEDS; i++) {
-    vec2 b = BED[i];
-    vec2 to = b - eye.xz;
-    if (dot(to, rd.xz) < -2.5) continue;
-    if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
-    vec3 q = eye + rd * best;
-    own = false;
-    boardNormal = n;
-    bedWall = n.y <= 0.5;
-    bedRim = -1.0;
-    bool sheltered = indoors(q);
-    float snow = sheltered ? 0.0 : uSeason.w;
-    if (n.y > 0.5) {
-      vec2 rim = BED_HALF.xz - abs(q.xz - b);
-      bedRim = min(rim.x, rim.y);
-      bool edge = bedRim < 0.06;
-      float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
-      c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
-      paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
-      if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
-      if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
-    } else {
-      float along = abs(n.x) > 0.5 ? q.z : q.x;
-      float seam = stripe(q.y / 0.15, cellSpan(rd, best, n).y / 0.15, 0.12);
-      float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
-      c = vec4(mix(0.46 + 0.42 * grain, 0.12, seam) * (abs(n.x) > 0.5 ? 1.0 : 0.8), WOOD, 0.0, 0.0);
-      paint(mix(vec3(0.84, 0.62, 0.52), vec3(0.74, 0.58, 0.62), hash(vec2(float(i), floor(q.y / 0.15)))), 0.85);
+  // Above the raised beds, only descending rays can reach a rim or wall.
+  if (rd.y < 0.0 || eye.y <= 2.0 * BED_HALF.y) {
+    for (int i = 0; i < BEDS; i++) {
+      vec2 b = BED[i];
+      vec2 to = b - eye.xz;
+      if (dot(to, rd.xz) < -2.5) continue;
+      if (!box(rd, vec3(b.x, BED_HALF.y, b.y), BED_HALF, best, n)) continue;
+      vec3 q = eye + rd * best;
+      own = false;
+      boardNormal = n;
+      bedWall = n.y <= 0.5;
+      bedRim = -1.0;
+      bool sheltered = indoors(q);
+      float snow = sheltered ? 0.0 : uSeason.w;
+      if (n.y > 0.5) {
+        vec2 rim = BED_HALF.xz - abs(q.xz - b);
+        bedRim = min(rim.x, rim.y);
+        bool edge = bedRim < 0.06;
+        float soil = noise(q.xz * 17.0), cover = snow * smoothstep(0.2, 0.34, 0.75 * noise(q.xz * 1.7) + 0.25 * noise(q.xz * 7.0)), pad = cell * best / max(-rd.y, 0.2);
+        c = vec4(edge ? 0.8 + 0.15 * snow : mix(0.16 + 0.5 * soil * soil + 0.14 * step(0.86, hash(floor(q.xz * 26.0))), 0.5 + 0.3 * soil, cover), edge ? WOOD : cover > 0.5 ? SNOW : SOIL, 0.0, 0.0);
+        paint(mix(edge ? vec3(0.86, 0.68, 0.58) : vec3(0.74, 0.5, 0.46), vec3(0.94, 0.95, 1.0), edge ? snow * 0.85 : cover), 0.9);
+        if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
+        if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
+      } else {
+        float along = abs(n.x) > 0.5 ? q.z : q.x;
+        float seam = stripe(q.y / 0.15, cellSpan(rd, best, n).y / 0.15, 0.12);
+        float grain = noise(vec2(along * 2.2, floor(q.y / 0.15) * 9.0 + float(i))) * 0.7 + 0.3 * noise(vec2(along * 9.0, q.y * 60.0));
+        c = vec4(mix(0.46 + 0.42 * grain, 0.12, seam) * (abs(n.x) > 0.5 ? 1.0 : 0.8), WOOD, 0.0, 0.0);
+        paint(mix(vec3(0.84, 0.62, 0.52), vec3(0.74, 0.58, 0.62), hash(vec2(float(i), floor(q.y / 0.15)))), 0.85);
+      }
     }
   }
 

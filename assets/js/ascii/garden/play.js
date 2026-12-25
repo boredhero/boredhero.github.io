@@ -12,6 +12,7 @@ const COLUMNS = PICK_AT + PICKS / 4; // texels per plant, see fill()
 const STATE = 16; // where its size, dryness, last shake and ripeness are in that row
 const PLANTS = [...GROWN, ...decorations]; // decorations are drawn and picked like plants
 const CAT = PLANTS.length; // Percy's card number
+const REACH = 2.5; // metres along the ground to a plant, decoration or Percy
 const REGROW = 1800; // seconds from picked to ripe again: time to clear the garden, then a wait
 const GREENHOUSE = { size: 1, ripe: 1, dry: 0 };
 const NOTHING = { size: 0, ripe: 0, dry: 0 };
@@ -191,7 +192,9 @@ function update(state) {
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
-export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
+// Reuse the distances recorded for the drawn cards, including Percy as he moves.
+const inReach = id => order.distanceSquared(id) <= REACH * REACH;
+export const cards = { inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Plants stir as he pushes past
 function rustle() {

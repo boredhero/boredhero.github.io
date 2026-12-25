@@ -2,13 +2,38 @@
 // mini white pumpkins and grapes: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js, and a few from fruiting.js and field.js.
 // Stalks use the same angles as the fruit slots in crops.js, where s is row / 37.
+export const podShapes = `
+float marketBump(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }
+// A bean flower: a broad notched hood over a small keel.
+void marketPea(vec2 q, vec2 at, float r, float near, float pad, vec3 rgb, inout Ink ink) {
+  vec2 d = (q - at) / max(r, pad * 1.2);
+  if (dot(d, d) > 1.4 || near < ink.front) return;
+  float hood = length((d - vec2(0.0, 0.12)) * vec2(0.85, 1.15)) + 0.24 * marketBump(d.x, 0.0, 0.2) * smoothstep(0.3, 0.9, d.y), keel = length((d + vec2(0.0, 0.42)) / vec2(0.42, 0.5));
+  if (min(hood, keel) > 1.0) return;
+  ink.front = near; ink.rgb = keel < 1.0 ? mix(rgb, vec3(1.0, 0.98, 0.95), 0.55) : rgb;
+  ink.c = vec4(keel < 1.0 ? 0.96 : 0.86 - 0.3 * smoothstep(0.5, 1.0, hood), PETAL, 0.0, 0.0);
+}
+// A hollow round leaf, or part of one, from a to b: onion.
+void marketTube(vec2 q, vec2 a, vec2 b, float wa, float wb, float near, float pad, vec3 rgb, inout Ink ink) {
+  vec2 ab = b - a, d = q - a;
+  float s = clamp(dot(d, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
+  if (near < ink.front) return;
+  vec2 u = normalize(ab + vec2(1e-5, 0.0));
+  d -= ab * s;
+  float w = max(mix(wa, wb, s), pad * 0.65), off = length(d);
+  if (off > w) return;
+  ink.front = near;
+  float t = (d.y * abs(u.x) - d.x * u.y * sign(u.x + 1e-5)) / w; // towards the light, above and to the left
+  ink.c = vec4(0.5 + 0.14 * near + 0.3 * marketBump(t, 0.3, 0.4) * detail(w, pad) - 0.2 * smoothstep(0.6, 1.0, off / w) * detail(w, pad), w > pad * 1.9 ? VEIN : STROKE, 0.0, atan(u.y, u.x) / 3.14159 + 2.0);
+  ink.rgb = mix(rgb, vec3(0.88, 0.97, 0.9), 0.3 * marketBump(t, 0.3, 0.4));
+}`;
+
 export default `
 vec3 marketTone; // the plant's own colour: tells the variety apart
 float marketRow, marketPad; // set by marketPlant, read by marketFruit
 vec2 marketAt;
 bool marketCover; // a leaf stands in front of the produce here
 
-float marketBump(float x, float at, float w) { float d = (x - at) / w; return exp(-d * d); }
 float marketIs(vec3 tone) { vec3 d = marketTone - tone; return 1.0 - smoothstep(0.003, 0.01, dot(d, d)); }
 // Which fruit slot k belongs to, so that every fruit on a plant can differ a little.
 int marketSlot(vec2 k) {
@@ -65,15 +90,6 @@ bool cabbageLeaf(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, f
   ink.rgb = mix(rgb, pale, clamp(0.85 * rib + 0.55 * vein + 0.2 * marketBump(e, 0.88, 0.07), 0.0, 1.0));
   return true;
 }
-// A bean flower: a broad notched hood over a small keel.
-void marketPea(vec2 q, vec2 at, float r, float near, float pad, vec3 rgb, inout Ink ink) {
-  vec2 d = (q - at) / max(r, pad * 1.2);
-  if (dot(d, d) > 1.4 || near < ink.front) return;
-  float hood = length((d - vec2(0.0, 0.12)) * vec2(0.85, 1.15)) + 0.24 * marketBump(d.x, 0.0, 0.2) * smoothstep(0.3, 0.9, d.y), keel = length((d + vec2(0.0, 0.42)) / vec2(0.42, 0.5));
-  if (min(hood, keel) > 1.0) return;
-  ink.front = near; ink.rgb = keel < 1.0 ? mix(rgb, vec3(1.0, 0.98, 0.95), 0.55) : rgb;
-  ink.c = vec4(keel < 1.0 ? 0.96 : 0.86 - 0.3 * smoothstep(0.5, 1.0, hood), PETAL, 0.0, 0.0);
-}
 // A leaf of smooth oval leaflets in pairs, small ones between them, and one at the tip:
 // potato, and the "potato-leaved" tomatoes. gap: distance between pairs, as a part of the length.
 void marketPinnate(vec2 q, vec2 at, vec2 dir, float len, float bend, float gap, float near, float r, float pad, vec3 rgb, inout Ink ink) {
@@ -107,20 +123,6 @@ void marketPinnate(vec2 q, vec2 at, vec2 dir, float len, float bend, float gap, 
   if (stalk > 0.0) { lum = mix(lum, 0.6 + 0.1 * near, stalk); turned *= 1.0 - step(0.5, stalk); }
   ink.c = vec4(lum, close < 0.4 || line > 0.35 || stalk > 0.5 ? STROKE : LEAFY, 0.0, (atan(dir.y - 2.0 * bend * s * dir.x * dir.x, dir.x) + turned) / 3.14159 + 2.0);
   ink.rgb = mix(rgb * mix(vec3(0.78, 0.92, 0.98), vec3(1.05, 1.03, 0.92), fold), vec3(0.9, 0.97, 0.68), 0.4 * max(line, stalk)) * (0.9 + 0.2 * r);
-}
-// A hollow round leaf, or part of one, from a to b: onion.
-void marketTube(vec2 q, vec2 a, vec2 b, float wa, float wb, float near, float pad, vec3 rgb, inout Ink ink) {
-  vec2 ab = b - a, d = q - a;
-  float s = clamp(dot(d, ab) / max(dot(ab, ab), 1e-5), 0.0, 1.0);
-  if (near < ink.front) return;
-  vec2 u = normalize(ab + vec2(1e-5, 0.0));
-  d -= ab * s;
-  float w = max(mix(wa, wb, s), pad * 0.65), off = length(d);
-  if (off > w) return;
-  ink.front = near;
-  float t = (d.y * abs(u.x) - d.x * u.y * sign(u.x + 1e-5)) / w; // towards the light, above and to the left
-  ink.c = vec4(0.5 + 0.14 * near + 0.3 * marketBump(t, 0.3, 0.4) * detail(w, pad) - 0.2 * smoothstep(0.6, 1.0, off / w) * detail(w, pad), w > pad * 1.9 ? VEIN : STROKE, 0.0, atan(u.y, u.x) / 3.14159 + 2.0);
-  ink.rgb = mix(rgb, vec3(0.88, 0.97, 0.9), 0.3 * marketBump(t, 0.3, 0.4));
 }
 // A heart-shaped sweet potato leaf, some with a lobe on each side.
 void marketHeart(vec2 q, vec2 at, vec2 tip, float len, float lobed, float near, float pad, vec3 rgb, vec3 veins, inout Ink ink) {

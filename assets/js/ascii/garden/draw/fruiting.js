@@ -2,7 +2,7 @@
 // Shared strokes and leaves come from kit.js. See crops.js for sizes, colours and where fruit hangs.
 // Two crops share a shape number, so their height (crops.js "tall") tells them apart here.
 // Trusses, canes and fruit stalks use the same angles as the fruit slots in crops.js: seed * 37 + step.
-export default `
+export const line = `
 // Draws a line from a to b that sags by bend. Returns 1 on it.
 bool frLine(vec2 q, vec2 a, vec2 b, float bend, float wide, float pad, float lum, vec3 rgb, float front, inout Ink ink) {
   if (front < ink.front || q.y < min(a.y, b.y) - pad || q.y > max(a.y, b.y) + max(bend, 0.0) * 1.2 + pad + wide) return false;
@@ -15,7 +15,9 @@ bool frLine(vec2 q, vec2 a, vec2 b, float bend, float wide, float pad, float lum
   if (off > 1.0) return false;
   ink.c = vec4(lum * (1.0 - 0.6 * smoothstep(0.3, 1.0, off)),  STROKE, 0.0, atan(way.y, way.x + 1e-5) / 3.14159 + 1.0); ink.rgb = rgb; ink.front = front;
   return true;
-}
+}`;
+
+export const blade = `
 bool frStar(vec2 g, float r, float points, float deep) { // sepals spreading from the stalk
   float len = length(g), a = abs(fract(atan(g.x, g.y - 1e-4) / 6.28318 * points + 0.5) - 0.5) * 2.0;
   return len < r * mix(1.0, deep, smoothstep(0.0, 0.75, a));
@@ -47,7 +49,9 @@ void frBlade(vec2 q, vec2 at, vec2 dir, float len, float wide, vec3 form, float 
   vec3 tone = rgb * mix(vec3(0.8, 0.94, 0.98), vec3(1.05, 1.03, 0.94), fold);
   tone = mix(tone, vec3(0.8, 0.88, 0.8), pale * 0.75);
   ink.rgb = mix(tone, vec3(0.93, 1.0, 0.74), 0.4 * rib + 0.16 * vein);
-}
+}`;
+
+export const tomato = `
 // A tomato leaf: big and small lobed leaflets in turn on either side of a rib, and one at the tip.
 void frTomatoLeaf(vec2 q, vec2 at, vec2 dir, float len, float bend, float near, float r, float pad, vec3 rgb, inout Ink ink) {
   vec2 d = q - at;
@@ -104,6 +108,61 @@ void trussJoin(vec2 q, vec2 from, vec2 to, float thick, float near, float pad, v
   if (dot(e, e) < 1.0 && near >= ink.front) { ink.c = vec4(0.7 + 0.14 * e.y, SKIN, 0.0, 0.5); ink.rgb = rgb; ink.front = near; }
 }
 vec3 trussTone(vec3 rgb) { return mix(rgb, vec3(0.62, 0.8, 0.36), 0.6); }
+// Which way the top of an heirloom faces: in towards the stem of its truss.
+vec2 trussFace(int i) {
+  int t = i / 4 * 4;
+  return normalize(vec2(clamp((0.5 * (vFruit[t].x + vFruit[t + 1].x) - vFruit[i].x) / max(vFruit[i].z, 0.02), -1.0, 1.0) * 0.8, 0.75));
+}
+// Stems and stalks for the big fruit, drawn after them so that every tomato is seen to hang from its truss.
+void trussStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, int part, inout Ink ink) {
+  if (kind != 1 && kind != 50) return;
+  bool cherry = kind == 1 && h > 1.85, big = kind == 50;
+  int each = big ? 4 : 3, trusses = kind == 1 && !cherry ? 3 : 2;
+  float size = max(vHow.x, 0.05), thick = big ? 0.0105 : cherry ? 0.0052 : 0.007;
+  vec3 tone = mix(trussTone(rgb) * (big ? 0.86 : 1.0), vec3(0.76, 0.64, 0.44), 0.7 * dry);
+  for (int t = 0; t < trusses; t++) {
+    vec4 one = vFruit[t * each], two = vFruit[t * each + 1], last = vFruit[t * each + each - 1];
+    if (max(max(one.z, two.z), last.z) <= max(pad, big ? 0.04 : cherry ? 0.015 : 0.023) * size) continue; // round the back, or picked bare
+    float x = 0.5 * (one.x + two.x) / size, cap = big ? 0.72 : cherry ? 0.9 : 1.3, r = max(one.z, two.z) / size;
+    vec2 knee = vec2(x, one.y / size + r * cap + (big ? 0.03 : 0.035));
+    if (abs(q.x) > 0.5 || q.y > knee.y + 0.12 || q.y < knee.y - 0.6) continue;
+    float y = knee.y - 0.02, front = ink.front;
+    vec2 from = vec2(big ? 0.04 * sin(y * 4.0 + row) : 0.035 * sin(y * 5.0 + row), y);
+    ink.front = -2.0;
+    if (big || cherry || part == 0) trussStem(q, from, knee, cherry ? knee.y - 0.4 : big ? last.y / size : last.y / size + last.z / size * cap + 0.012, thick, 2.0, pad, tone, ink);
+    for (int j = 0; j < each; j++) {
+      vec4 fr = vFruit[t * each + j];
+      if (fr.z <= pad * size) continue;
+      vec2 to = fr.xy / size + (big ? trussFace(t * each + j) : vec2(0.0, 1.0)) * cap * fr.z / size;
+      trussJoin(q, vec2(x, to.y + (big ? 0.012 : 0.02)), to, thick * 0.8, 2.1, pad, tone, ink);
+    }
+    float own_ = fract(row * 0.71 + float(t) * 0.618);
+    if (!cherry && own_ > 0.62 && dry < 0.6 && ink.front < 0.0) { // a leaf from the same joint hangs in front of some
+      ink.front = 0.5;
+      frTomatoLeaf(q, from + vec2(0.0, 0.02), normalize(vec2((x > 0.0 ? 1.0 : -1.0) * 0.9, -0.25 - 0.5 * own_)), 0.28, 0.5, 0.7, own_, pad, rgb, ink);
+      if (ink.front == 0.5) ink.front = front;
+    }
+    if (ink.front < 0.0) ink.front = front;
+  }
+}`;
+
+export const bloom = `
+// Five white petals around a yellow eye.
+void frBloom(vec2 q, vec2 at, float r, float near, float pad, vec3 eye_, inout Ink ink) {
+  vec2 d = (q - at) / max(r, pad * 1.5);
+  float len = length(d);
+  if (len > 1.0 || near < ink.front || len > 0.8 + 0.2 * cos(atan(d.x, d.y + 1e-5) * 5.0)) return;
+  float heart = 1.0 - smoothstep(0.25, 0.42, len);
+  ink.c = vec4(0.95 - 0.1 * heart, PETAL, 0.0, 0.5); ink.rgb = mix(vec3(1.0, 0.97, 0.93), eye_, heart); ink.front = near;
+}
+// k: position in units of the fruit's size. inside < 1 is part of the fruit. thin: one character, in the same units.
+// A stalk or sepal is drawn by setting inside to 0.5, which keeps the shared finish from darkening it.
+bool frStalk(vec2 k, float from, float to, float lean, float wide, float thin) {
+  float t = (k.y - from) / (to - from);
+  return t > 0.0 && t < 1.0 && abs(k.x - lean * t * t) < max(wide, thin * 0.6);
+}`;
+
+export default `
 // Little cherry tomatoes further down a truss. They ripen from the top down, and each can be picked.
 int frPart; // the one drawn here, counted from 1 after the six big ones, or 0
 void frTruss(vec2 q, vec2 a, float near, float shown, float pad, int first, vec3 tone, inout Ink ink) {
@@ -392,51 +451,6 @@ bool strawBerry(vec2 q, vec2 c, float size, int id, float seed, float front, flo
   ink.front = front; frPart = id + 1;
   return true;
 }
-// Which way the top of an heirloom faces: in towards the stem of its truss.
-vec2 trussFace(int i) {
-  int t = i / 4 * 4;
-  return normalize(vec2(clamp((0.5 * (vFruit[t].x + vFruit[t + 1].x) - vFruit[i].x) / max(vFruit[i].z, 0.02), -1.0, 1.0) * 0.8, 0.75));
-}
-// Stems and stalks for the big fruit, drawn after them so that every tomato is seen to hang from its truss.
-void trussStalks(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, int part, inout Ink ink) {
-  if (kind != 1 && kind != 50) return;
-  bool cherry = kind == 1 && h > 1.85, big = kind == 50;
-  int each = big ? 4 : 3, trusses = kind == 1 && !cherry ? 3 : 2;
-  float size = max(vHow.x, 0.05), thick = big ? 0.0105 : cherry ? 0.0052 : 0.007;
-  vec3 tone = mix(trussTone(rgb) * (big ? 0.86 : 1.0), vec3(0.76, 0.64, 0.44), 0.7 * dry);
-  for (int t = 0; t < trusses; t++) {
-    vec4 one = vFruit[t * each], two = vFruit[t * each + 1], last = vFruit[t * each + each - 1];
-    if (max(max(one.z, two.z), last.z) <= max(pad, big ? 0.04 : cherry ? 0.015 : 0.023) * size) continue; // round the back, or picked bare
-    float x = 0.5 * (one.x + two.x) / size, cap = big ? 0.72 : cherry ? 0.9 : 1.3, r = max(one.z, two.z) / size;
-    vec2 knee = vec2(x, one.y / size + r * cap + (big ? 0.03 : 0.035));
-    if (abs(q.x) > 0.5 || q.y > knee.y + 0.12 || q.y < knee.y - 0.6) continue;
-    float y = knee.y - 0.02, front = ink.front;
-    vec2 from = vec2(big ? 0.04 * sin(y * 4.0 + row) : 0.035 * sin(y * 5.0 + row), y);
-    ink.front = -2.0;
-    if (big || cherry || part == 0) trussStem(q, from, knee, cherry ? knee.y - 0.4 : big ? last.y / size : last.y / size + last.z / size * cap + 0.012, thick, 2.0, pad, tone, ink);
-    for (int j = 0; j < each; j++) {
-      vec4 fr = vFruit[t * each + j];
-      if (fr.z <= pad * size) continue;
-      vec2 to = fr.xy / size + (big ? trussFace(t * each + j) : vec2(0.0, 1.0)) * cap * fr.z / size;
-      trussJoin(q, vec2(x, to.y + (big ? 0.012 : 0.02)), to, thick * 0.8, 2.1, pad, tone, ink);
-    }
-    float own_ = fract(row * 0.71 + float(t) * 0.618);
-    if (!cherry && own_ > 0.62 && dry < 0.6 && ink.front < 0.0) { // a leaf from the same joint hangs in front of some
-      ink.front = 0.5;
-      frTomatoLeaf(q, from + vec2(0.0, 0.02), normalize(vec2((x > 0.0 ? 1.0 : -1.0) * 0.9, -0.25 - 0.5 * own_)), 0.28, 0.5, 0.7, own_, pad, rgb, ink);
-      if (ink.front == 0.5) ink.front = front;
-    }
-    if (ink.front < 0.0) ink.front = front;
-  }
-}
-// Five white petals around a yellow eye.
-void frBloom(vec2 q, vec2 at, float r, float near, float pad, vec3 eye_, inout Ink ink) {
-  vec2 d = (q - at) / max(r, pad * 1.5);
-  float len = length(d);
-  if (len > 1.0 || near < ink.front || len > 0.8 + 0.2 * cos(atan(d.x, d.y + 1e-5) * 5.0)) return;
-  float heart = 1.0 - smoothstep(0.25, 0.42, len);
-  ink.c = vec4(0.95 - 0.1 * heart, PETAL, 0.0, 0.5); ink.rgb = mix(vec3(1.0, 0.97, 0.93), eye_, heart); ink.front = near;
-}
 
 float frRow; // the plant just drawn, for its fruit
 bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float dry, inout Ink ink) {
@@ -707,12 +721,6 @@ bool fruitingPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, fl
   return true;
 }
 
-// k: position in units of the fruit's size. inside < 1 is part of the fruit. thin: one character, in the same units.
-// A stalk or sepal is drawn by setting inside to 0.5, which keeps the shared finish from darkening it.
-bool frStalk(vec2 k, float from, float to, float lean, float wide, float thin) {
-  float t = (k.y - from) / (to - from);
-  return t > 0.0 && t < 1.0 && abs(k.x - lean * t * t) < max(wide, thin * 0.6);
-}
 bool fruitingFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
   if (kind == 0) { // round: cherry tomato and squash
     inside = length(k);

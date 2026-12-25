@@ -1,5 +1,5 @@
 // Holiday decorations, and Percy's hats. See holidays.js for where they go.
-export default `
+export const holiday = `
 const float TAU = 6.28318;
 const vec3 COAL = vec3(0.34, 0.3, 0.4), SNOWY = vec3(0.92, 0.95, 1.0), XMAS_RED = vec3(1.0, 0.24, 0.22), GOLD = vec3(1.0, 0.8, 0.34);
 const vec3 FLAG_RED = vec3(1.0, 0.27, 0.29), FLAG_BLUE = vec3(0.34, 0.46, 0.96), FLAG_WHITE = vec3(1.0, 0.97, 0.94);
@@ -27,8 +27,9 @@ float starry(vec2 d, float r) { // five points
 vec3 festive(float n) {
   n = mod(n, 4.0);
   return n < 0.5 ? vec3(1.0, 0.3, 0.26) : n < 1.5 ? vec3(1.0, 0.8, 0.34) : n < 2.5 ? vec3(0.42, 0.66, 1.0) : vec3(0.98, 0.5, 0.86);
-}
+}`;
 
+export default `
 // ---- Halloween ----
 void jackOLantern(vec2 q, float h, float seed, float pad, inout Ink ink) {
   q *= 0.36 / h; pad *= 0.36 / h;
@@ -471,8 +472,9 @@ void decor(vec2 q, int kind, float h, float seed, float pad, vec3 tone, inout In
   else if (kind == 113) yearSign(q, h, seed, pad, ink);
   else if (kind == 114) cake(q, pad, ink);
   else if (kind == 115) banner(q, h, pad, ink);
-}
+}`;
 
+export const hats = `
 // ---- Percy's hats ----
 void sew(float d, float soft, vec3 rgb, float lum, float skin, inout Cat cat) {
   if (d < 0.0) cat = Cat(lum * mix(0.55, 1.0, smoothstep(0.0, soft, -d)), skin, 0.5, rgb, true);

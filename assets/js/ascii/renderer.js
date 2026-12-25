@@ -5,7 +5,8 @@ import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShad
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
-const pause = () => new Promise((r) => setTimeout(r, 25));
+const STARTUP_LIMIT = 2;
+const pause = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const mixColor = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const paletteOf = (scene) =>
@@ -70,6 +71,30 @@ export class Renderer {
     }
     return made;
   }
+  // A burst of shader links can stall scrolling during the first page load.
+  // Refill the queue as any program finishes, even if an earlier one is still busy.
+  async compilePrograms(sources) {
+    const { gl, parallel, built } = this;
+    const limit = parallel && !built.size ? STARTUP_LIMIT : sources.length;
+    const pending = new Set();
+    let next = 0;
+    while (next < sources.length || pending.size) {
+      if (gl.isContextLost() || built !== this.built) return;
+      const start = next;
+      while (next < sources.length && pending.size < limit) {
+        pending.add(this.compile(...sources[next++]).p);
+      }
+      if (!parallel) return;
+      if (next !== start && limit < sources.length) gl.flush();
+      for (const p of pending) {
+        if (gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) pending.delete(p);
+      }
+      if (next < sources.length) {
+        if (pending.size === limit) await pause(8);
+      } else if (pending.size) await pause();
+    }
+  }
+
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
@@ -78,8 +103,9 @@ export class Renderer {
     if (scene.cards?.contacts) sources.push(scene.cards.contacts.shaders);
     const fresh = sources.filter(([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at);
     if (!fresh.length) return;
-    const programs = fresh.map((s) => this.compile(...s).p);
-    if (this.parallel) while (!gl.isContextLost() && !programs.every((p) => gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) await pause();
+    const built = this.built;
+    await this.compilePrograms(fresh);
+    if (gl.isContextLost() || built !== this.built) return;
     await this.settled();
     if (gl.isContextLost()) return;
     for (const s of fresh) {

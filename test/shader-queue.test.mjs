@@ -44,12 +44,35 @@ test("startup refills either slot and waits for the last outstanding link", asyn
   assert.equal(pending.size, 0);
 });
 
-test("without parallel completion queries all links start without polling", async () => {
+test("without parallel queries, startup waits between pairs and leaves the last fence to ready", async () => {
   const { renderer, submitted, pending } = fixture();
   renderer.parallel = null;
+  const batches = [];
+  renderer.settled = async () => {
+    batches.push([...pending]);
+    pending.clear();
+  };
+  const loading = renderer.compilePrograms([...sources, ["fifth"]]);
+  assert.deepEqual(submitted, ["slow", "fast"]);
+  await loading;
+  assert.deepEqual(batches, [["slow", "fast"], ["third", "last"]]);
+  assert.deepEqual([...pending], ["fifth"]);
+});
+
+test("a reset during a fallback fence stops the old startup queue", async () => {
+  const { renderer, submitted } = fixture();
+  renderer.parallel = null;
+  renderer.settled = async () => { renderer.built = new Map(); };
+  await renderer.compilePrograms(sources);
+  assert.deepEqual(submitted, ["slow", "fast"]);
+});
+
+test("without parallel queries later scene changes still submit all programs together", async () => {
+  const { renderer, submitted } = fixture();
+  renderer.parallel = null;
+  renderer.built.set("existing", {});
   await renderer.compilePrograms(sources);
   assert.deepEqual(submitted, sources.flat());
-  assert.equal(pending.size, sources.length);
 });
 
 test("later scene changes submit the whole batch before waiting", async () => {

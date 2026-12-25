@@ -218,7 +218,9 @@ function label() {
 }
 
 function removeMeadow() {
-  document.querySelector("#meadow")?.remove();
+  const meadow = document.querySelector("#meadow");
+  meadow?.takeTap?.();
+  meadow?.remove();
 }
 
 function fail(error) {
@@ -441,6 +443,10 @@ async function boot() {
     controls.hidden = false;
     switchButton.hidden = scenes.length < 2;
     canvas.classList.add("ready");
+    const tap = document.querySelector("#meadow")?.takeTap?.();
+    if (tap && !document.hidden && scenes[current].play?.startRoam && onScene(tap.target)) {
+      setBare(true, tap);
+    }
     // Let the canvas fade over the meadow. With reduced motion there is no transition.
     Promise.allSettled(canvas.getAnimations().map((animation) => animation.finished)).then(removeMeadow);
     setPlaying(playing);

@@ -190,8 +190,12 @@ h3 {
 #loading svg {
   width: min(86%, 40vw, 40rem);
   font: 600 16px var(--mono);
-  white-space: pre;
   filter: drop-shadow(0 2px 2px #0b0713) drop-shadow(0 0 12px #100819);
+}
+
+/* Chrome can collapse spaces on SVG text even when the parent preserves them. */
+#loading text {
+  white-space: pre;
 }
 
 #meadow i {

@@ -105,8 +105,10 @@ and floating character. In the same pass, each cell gets a 35-bit mask of
 nearby strokes that could reach it. This lets every pixel in the cell skip
 unrelated strokes in the 7 × 5 neighborhood. Two spare bits describe the
 central 3 × 3 area. One flags flowing materials. The other tells pixels
-when to check for paint, ordinary strokes, sky or snow. The text pass
-still draws edges and resolves overlap at screen resolution.
+when to check for paint, ordinary strokes, sky or snow. For floating
+characters, a pixel skips the shape lookup if the character cannot
+reach it even at full drift and rotation. The text pass still draws
+edges and resolves overlap at screen resolution.
 
 The three textures use about 12.4 MiB for a 960 × 270 grid. During scene
 transitions or if the cache is unavailable, the text pass computes the

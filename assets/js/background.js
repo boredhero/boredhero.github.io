@@ -4,7 +4,7 @@ import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
 import { Calendar } from "./calendar.js";
-import { app, arrive, installMenu, installRow } from "./install.js";
+import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
 import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
 
@@ -268,7 +268,7 @@ function label() {
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
   supportRow.hidden = !state.roam;
-  if (installRow && !app) installRow.hidden = !play; // the app is only the garden
+  if (installRow) installRow.hidden = !canInstall() || !(play || app);
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) root.classList.remove("can-pick");
@@ -338,6 +338,7 @@ async function bringOn(scene) {
     if (!playing) paint();
   } catch (error) { fail(error); }
 }
+watchOffers(() => { if (renderer) label(); });
 pauseButton.addEventListener("click", () => setPlaying(!playing));
 showFps.addEventListener("change", () => resetSpeed());
 qualitySelect.addEventListener("change", () => {

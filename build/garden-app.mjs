@@ -4,11 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 const INSTALL_ROW = '<button id="scene-install" class="scene-install" type="button" aria-haspopup="dialog">Install app</button>';
 const INSTALL_MENU = `<div id="install-menu" class="install-menu" popover role="dialog" aria-label="Install app" tabindex="-1" autofocus>
       <p>Install app</p>
-      <div data-for="prompt">
-        <p id="install-note" role="status"></p>
-        <button id="install-now" type="button">Install</button>
-      </div>
-      <ol data-for="share">
+      <ol>
         <li>Tap Share. It may be inside the browser's menu.</li>
         <li>Scroll down and tap Add to Home Screen.</li>
         <li>Tap Add.</li>

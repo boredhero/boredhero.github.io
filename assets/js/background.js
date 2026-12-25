@@ -335,7 +335,6 @@ const calendar = new Calendar(calendarMenu, async (date) => {
   try {
     await renderer.ready(scene); // other plants may be growing now
     if (scene !== scenes[current] || (state.date ?? null) !== date) return; // another day was picked meanwhile
-    renderer.relight(scene);
     renderer.show(scene, !playing); // scrambles from one season into the next
     auto.reset();
     if (!playing) paint();

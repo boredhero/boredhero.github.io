@@ -2,7 +2,7 @@
 // Rays from every point to the lamps nearby dim as they pass through it, then bounce once.
 // The lamps stay put, so each character samples the precomputed light.
 import { FENCE, GLASS } from "./plan.js";
-import { GRID, MIN, SIZE, THICKEST } from "./foliage.js";
+import { GRID, MIN, SIZE, THICKEST, leaves, sameSizes } from "./foliage.js";
 
 const f = (v) => v.toFixed(3);
 const list = (v) => v.map(f).join(", ");
@@ -172,10 +172,13 @@ float relight(vec3 q, vec3 rd, float fog, float sky, bool carded, bool ground, f
 
 export const LIGHT_SHADERS = [DIRECT, BOUNCE];
 export class Light {
-  constructor(renderer, foliage, holiday) {
+  constructor(renderer, sizes, holiday, prepared) {
+    this.sizes = sizes;
+    this.holiday = holiday;
+    const foliage = prepared?.take(sizes) ?? leaves(sizes);
     const { gl } = renderer;
     this.gl = gl;
-    const leaves = this.volume(gl.R8);
+    const density = this.volume(gl.R8);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, ...GRID, gl.RED, gl.UNSIGNED_BYTE, foliage);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -188,7 +191,7 @@ export class Light {
       const { p, at } = renderer.program(source);
       gl.useProgram(p);
       gl.uniform1f(at.uHoliday, holiday);
-      this.use(at.uLeaves, 11, leaves);
+      this.use(at.uLeaves, 11, density);
       this.use(at.uDirect, 12, from);
       if (source === BOUNCE) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       for (let y = 0; y < GRID[2]; y++) {
@@ -200,7 +203,10 @@ export class Light {
     }
     gl.deleteFramebuffer(fb);
     gl.deleteTexture(direct);
-    gl.deleteTexture(leaves);
+    gl.deleteTexture(density);
+  }
+  matches(sizes, holiday) {
+    return this.holiday === holiday && sameSizes(this.sizes, sizes);
   }
   volume(format) {
     const { gl } = this, t = gl.createTexture();

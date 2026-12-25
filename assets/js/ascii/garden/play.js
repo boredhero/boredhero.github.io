@@ -2,6 +2,7 @@
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { JOY, decorations, holiday } from "./holidays.js";
+import { createDrawOrder } from "./order.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 
@@ -20,12 +21,8 @@ const color = (hex) => colors.get(hex) || colors.set(hex, rgb(hex)).get(hex);
 const seconds = () => performance.now() / 1000;
 const table = new Float32Array(PLANTS.length * COLUMNS * 4);
 const dirty = new Set();
+const order = createDrawOrder(PLANTS, (id) => table[id * COLUMNS * 4 + STATE] > 0);
 let shadowRevision = 0; // growth and harvest change silhouettes, a passing rustle doesn't
-function casters() {
-  const ids = [];
-  for (let id = 0; id < CAT; id++) if (table[id * COLUMNS * 4 + STATE] > 0) ids.push(id);
-  return ids;
-}
 
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
@@ -114,7 +111,9 @@ function fill(plant, row) {
     table.set([x, y, z, r * plant.scale], at + 20 + i * 4);
   }
   for (let i = 0; i < PICKS; i++) table[at + PICK_AT * 4 + i] = plant.picked[i] ?? -1e4;
+  const wasActive = table[at + STATE] > 0;
   table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + STATE);
+  if (wasActive !== (table[at + STATE] > 0)) order.invalidate();
 }
 // What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
 const KEEP = `picked-${PLANTS.length}`;
@@ -153,25 +152,16 @@ export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + STATE]);
 // The plants in view, nearest first, and any rows a click has changed.
 function update(state) {
   const { eye, target } = camera(state);
-  const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
-  const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat], side = [fwd[1], -fwd[0]];
   const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
-  const near = [];
-  PLANTS.forEach((plant, id) => {
-    if (table[id * COLUMNS * 4 + STATE] <= 0) return; // not growing at this time of year
-    const dx = plant.x - eye[0], dz = plant.z - eye[2], depth = dx * fwd[0] + dz * fwd[1];
-    if (depth > -0.6 && Math.abs(dx * side[0] + dz * side[1]) < Math.max(depth, 0) * half + 1.4) near.push([dx * dx + dz * dz, id]);
-  });
-  if (percy.visible()) near.push([percy.distance(eye) ** 2, CAT]);
-  near.sort((a, b) => a[0] - b[0]);
+  const ids = order.visible(eye, target, half, percy.visible() ? percy.distance(eye) : undefined);
   const changed = [...dirty];
   dirty.clear();
-  return { ids: near.map(([, id]) => id), dirty: changed, shadowRevision };
+  return { ids, dirty: changed, shadowRevision };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
-export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters, cat: CAT, regrow: REGROW, bed: BED.height };
+export const cards = { families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Plants stir as he pushes past
 function rustle() {

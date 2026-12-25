@@ -87,7 +87,11 @@ emphasizes every second and then every fourth grout line to keep the brick
 pattern visible farther down the walk.
 
 `cards.js` places plants and Percy the cat in the scene with depth sorting and
-click detection. Viewed from above, Percy and selected low crops tilt toward
+click detection. The garden groups visible cards into distance bands, then
+sorts by exact distance within each band. It reuses the sorting buffers
+across frames and preserves the original order for ties.
+
+Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.
 

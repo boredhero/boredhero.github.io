@@ -28,7 +28,9 @@ python3 -m http.server 8000 --directory dist
 
 Open <http://localhost:8000>. The build recreates `dist/` each time. esbuild bundles the
 background and its foliage worker separately and minifies all three JavaScript entry points.
-It trims whitespace from the published stylesheet while preserving the original color values.
+For garden drawings, it removes GLSL line comments and indentation from the bundled
+shader strings while keeping line numbers intact. It also trims whitespace from the
+published stylesheet while preserving the original color values.
 The HTML, images, fonts, résumé, custom domain and redirect page are copied unchanged.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a

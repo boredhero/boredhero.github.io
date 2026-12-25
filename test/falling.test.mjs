@@ -6,16 +6,22 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 globalThis.location ??= { search: "" };
+const { air } = await import("../assets/js/ascii/garden/weather.js");
 const { LETTERS, now, shaders } = await import("../assets/js/ascii/garden/falling.js");
 const { GLYPHS } = await import("../assets/js/ascii/shaders.js");
 const { drawFalling } = await import("../assets/js/ascii/falling.js");
 
 const view = { eye: [0, 1.42, 2], target: [0, 1, 8] };
 const high = { name: "high" };
+const calm = { rain: 0, snow: 0, wind: 0.2, breeze: [0.4, 0.1], drift: [0, 0] };
+const weather = (now) => Object.assign(air, structuredClone(calm), now);
+const none = [0, 0, 0, 1]; // nothing drifts about in winter by itself
+const fall = (kind, season = none, night = 0, step = 0) => now({ time: 5, step }, view, high, season, night).find(({ uniforms }) => uniforms.uKind[0] === kind);
 const kinds = (season, night) => now({ time: 5, step: 0 }, view, high, season, night).map(({ uniforms }) => uniforms.uKind[0]);
 
 test("each season has its own things in the air", () => {
-  assert.deepEqual(kinds([0, 0, 0, 1], 1), [0]); // snow
+  weather({});
+  assert.deepEqual(kinds(none, 1), []);
   assert.deepEqual(kinds([0, 0, 1, 0], 0), [1]); // leaves
   assert.deepEqual(kinds([1, 0, 0, 0], 0), [2]); // petals
   assert.deepEqual(kinds([0, 1, 0, 0], 0), [3]); // seeds by day
@@ -27,15 +33,59 @@ test("everything in the air is written in characters the font has", () => {
 });
 
 test("fewer things fall at lower quality", () => {
-  const count = (name) => now({ time: 5, step: 0 }, view, { name }, [0, 0, 0, 1], 0)[0].count;
+  weather({ snow: 0.4 });
+  const count = (name) => now({ time: 5, step: 0 }, view, { name }, none, 0)[0].count;
   assert.ok(count("light") < count("medium") && count("medium") < count("high"));
 });
 
-test("the breeze only carries things while time passes", () => {
-  const drift = (step) => [...now({ time: 5, step }, view, high, [0, 0, 1, 0], 0)[0].uniforms.uDrift];
-  const before = drift(0);
-  assert.deepEqual(drift(0), before);
-  assert.notDeepEqual(drift(0.1), before);
+test("snow comes from the weather, in any month", () => {
+  weather({});
+  assert.equal(fall(0), undefined);
+  const count = (snow) => (weather({ snow }), fall(0, [0, 1, 0, 0]).count);
+  assert.ok(count(0.1) < 1000);
+  assert.equal(count(0.4), 5200);
+  assert.equal(count(1), 9000);
+});
+
+test("harder rain is denser and faster, and splashes", () => {
+  const rain = (rain) => (weather({ rain }), [fall(5), fall(6)]);
+  assert.deepEqual(rain(0), [undefined, undefined]);
+  const [drizzle, few] = rain(0.1), [downpour, many] = rain(1);
+  assert.ok(drizzle.count < downpour.count / 3 && downpour.count <= 5000 && few.count < many.count);
+  assert.ok(drizzle.uniforms.uFall[0] < 2.5);
+  assert.equal(downpour.uniforms.uFall[0], 8);
+});
+
+test("rain thins out what drifts, fireflies stay down in wind, and wind brings more leaves", () => {
+  const spring = [1, 0, 0, 0], summer = [0, 1, 0, 0], autumn = [0, 0, 1, 0];
+  weather({});
+  const [petals, leaves] = [fall(2, spring).count, fall(1, autumn).count];
+  weather({ rain: 0.8, wind: 0.95 });
+  assert.ok(fall(2, spring).count < petals / 2);
+  assert.equal(fall(3, summer), undefined);
+  assert.equal(fall(4, summer, 1), undefined);
+  assert.equal(fall(1, autumn).count, leaves * 2);
+  weather({ wind: 0.8 });
+  assert.equal(fall(4, summer, 1), undefined);
+});
+
+test("a leaf that has landed stays put, however the wind changes", () => {
+  weather({ wind: 0.8, breeze: [7, 2] });
+  const autumn = [0, 0, 1, 0], step = 1 / 60;
+  // As the shader does it
+  const landedAt = (ago) => {
+    const { uniforms: { uSince: [since], uDrift: drift }, arrays: { uPast: past } } = fall(1, autumn);
+    const k = Math.min(Math.max(ago - since, 0) / 0.5, 19.99), i = Math.floor(k), part = k - i;
+    return drift[0] - (ago < since ? (past[0] * ago) / since : past[2 * i] * (1 - part) + past[2 * i + 2] * part);
+  };
+  let first;
+  for (let frame = 1; frame < 540; frame++) {
+    air.breeze = [6 + 6 * Math.sin(frame / 40), 2];
+    air.drift = air.drift.map((v, i) => v + air.breeze[i] * step);
+    fall(1, autumn, 0, step);
+    if (frame === 60) first = landedAt(0.55);
+    if (frame > 60) assert.ok(Math.abs(landedAt(0.55 + (frame - 60) * step) - first) < 0.02, `frame ${frame}`);
+  }
 });
 
 test("nothing falling means no pass at all", () => {

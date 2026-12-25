@@ -354,6 +354,7 @@ export class Renderer {
     gl.uniform1f(at.uTime, state.time);
     gl.uniform1f(at.uDream, state.dream ?? 2);
     gl.uniform1f(at.uPx, this.dpr);
+    gl.uniform1f(at.uBlown, state.blown);
   }
 
   draw(state, level) {
@@ -371,6 +372,7 @@ export class Renderer {
     const view = this.scene.camera?.(state);
     const cards = this.cardsOf(this.scene);
     const extra = this.scene.uniforms?.(state, view) || {};
+    state.blown = extra.uBlown?.[0] ?? 0;
     cards?.draw(state, view, extra);
     gl.useProgram(scene.p);
     gl.bindFramebuffer(gl.FRAMEBUFFER, now.fb);
@@ -388,7 +390,7 @@ export class Renderer {
     gl.uniform3fv(scene.at.uRipples, state.ripples);
     // WebGL can clear an unwritten texture even when the shader skips the read.
     // The atlas is already initialized and is never attached to the scene framebuffer.
-    const keep = this.fresh || !state.step ? 0 : Math.exp(-state.step * 13);
+    const keep = this.fresh || !state.step ? 0 : Math.exp(-state.step * 13) * (1 - (extra.uAir?.[3] ?? 0)); // lightning is sudden
     gl.activeTexture(gl.TEXTURE6);
     gl.bindTexture(gl.TEXTURE_2D, keep ? past.t : atlas);
     gl.activeTexture(gl.TEXTURE7);
@@ -436,7 +438,7 @@ export class Renderer {
     gl.uniform1i(text.at.uDye, 4);
     gl.uniform1i(text.at.uDyeBefore, 5);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
-    gl.uniform1f(text.at.uSun, state.sky[1] + 0.3 * (state.sky[0] + state.sky[2]));
+    gl.uniform1f(text.at.uSun, (state.sky[1] + 0.3 * (state.sky[0] + state.sky[2])) * (1 - 0.45 * (extra.uAir?.[0] ?? 0)));
     const horizon = view ? view.horizon : this.scene.horizon;
     gl.uniform1f(text.at.uHorizon, (this.center[1] + horizon * this.scale) / this.canvas.height);
     gl.uniform1i(text.at.uRich, level.rich ? 1 : 0);

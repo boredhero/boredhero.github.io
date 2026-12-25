@@ -2,7 +2,7 @@
 // along the same arc in garden coordinates, independent of the camera.
 import { sunProgress } from "../heavens.js";
 
-const SUN_STRENGTH = 0.72;
+export const SUN_STRENGTH = 0.72;
 export function directSun(hour) {
   const k = sunProgress(hour);
   if (!(k > 0 && k < 1)) return [0, 1, 0, 0];

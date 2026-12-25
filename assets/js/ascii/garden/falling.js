@@ -1,26 +1,33 @@
-// What drifts through the garden, all of it written in characters: snow in winter, blossom in spring, leaves in autumn. In summer,
-// dandelion seeds by day and fireflies after dark.
+// What falls and drifts through the garden, all of it written in characters. The weather brings rain and snow, the season blossom
+// in spring and leaves in autumn. In summer, dandelion seeds by day and fireflies after dark.
 import { FALLING_FRAGMENT, FALLING_VERTEX } from "../falling.js";
 import { NOISE } from "../shaders.js";
 import { LAMPS } from "./light.js";
+import { air } from "./weather.js";
 
-const SNOW = 0, LEAF = 1, PETAL = 2, SEED = 3, FIREFLY = 4;
-const COUNT = { [SNOW]: 5200, [LEAF]: 620, [PETAL]: 900, [SEED]: 110, [FIREFLY]: 900 };
+const SNOW = 0, LEAF = 1, PETAL = 2, SEED = 3, FIREFLY = 4, RAIN = 5, SPLASH = 6;
+const COUNT = { [SNOW]: 5200, [LEAF]: 620, [PETAL]: 900, [SEED]: 110, [FIREFLY]: 900, [RAIN]: 4600, [SPLASH]: 700 };
+const BLIZZARD = 9000; // flakes, when it snows as hard as it can
 
 // Snow by size, then a ramp from faint to full for leaves and one for petals, then odds and ends
-const FLAKES = "·°+*", LEAFY = "»s∂§&8%@", PETALS = "‹»°∞§&8", STALK = "|";
-export const LETTERS = FLAKES + LEAFY + PETALS + STALK;
+const FLAKES = "·°+*", LEAFY = "»s∂§&8%@", PETALS = "‹»°∞§&8", STALK = "|", SPLASHES = ".°o";
+export const LETTERS = FLAKES + LEAFY + PETALS + STALK + SPLASHES;
 const at = (row) => LETTERS.indexOf(row);
+const PAST = 21, GAP = 0.5; // how often to note where the air had carried things, and how many notes to keep
+const LAP = 900; // metres. Every square of air fits into a tenth of it a whole number of times, so nothing moves when drift starts over
 
 const VERTEX = `#version 300 es
 precision highp float;
 precision highp int;
+const float ROOM = 1.3; // from one character of a raindrop to the next, so that each can be told apart
 ${NOISE}
 ${LAMPS}
 ${FALLING_VERTEX}
-uniform float uTime, uKind;
+uniform float uTime, uKind, uFog;
 uniform vec4 uSky;
+uniform float uMany, uFall, uFallen, uSince; // how many there are, how fast rain falls and how far it has, and the age of the last note
 uniform vec2 uDrift, uWind; // how far the air has carried things, and how fast it moves now
+uniform vec2 uPast[${PAST}]; // how far it has carried them since each note
 uniform vec2 uCell;
 flat out vec2 vMiddle; // on screen, in pixels
 flat out vec4 vOnto; // from pixels to the leaf's own plane
@@ -34,6 +41,27 @@ vec4 four(float n) { // four random numbers for each
 }
 float roofAt(float x) { return 4.0 - 1.65 * abs(x) / GLASS_HALF; }
 bool sheltered(vec3 q) { return indoors(q) && q.y < roofAt(q.x); }
+// Whether something at q came through the greenhouse. slope: metres sideways for each metre it falls. Follows its path back up.
+// 0 just behind the glass, 1 further on, where the wind has closed in again
+float past(vec3 q, vec2 slope) {
+  vec3 d = vec3(-slope.x, 1.0, -slope.y) + 1e-4;
+  vec2 low = (vec2(-GLASS_HALF, GLASS_FROM) - q.xz) / d.xz, high = (vec2(GLASS_HALF, GLASS_TO) - q.xz) / d.xz;
+  vec2 into = min(low, high), out_ = max(low, high);
+  float from = max(into.x, into.y), to = min(out_.x, out_.y);
+  for (float k = -1.65; k < 2.0; k += 3.3) { // the two slopes of the roof
+    float room = 4.0 - q.y - k * q.x / GLASS_HALF, climb = 1.0 + k * d.x / GLASS_HALF;
+    if (climb > 0.0) to = min(to, room / climb); else from = max(from, room / climb);
+  }
+  if (to <= max(from, 0.0)) return 1.0;
+  return smoothstep(0.35, 1.5, max(from, 0.0) * length(slope));
+}
+vec2 carried(float ago) { // how far the air has carried things in the last few seconds
+  if (ago < uSince) return uPast[0] * ago / uSince;
+  float k = min((ago - uSince) / ${GAP.toFixed(2)}, ${(PAST - 1.01).toFixed(2)}); int i = int(k);
+  return mix(uPast[i], uPast[i + 1], fract(k));
+}
+// Each at its own pace, in tenths, see LAP
+float pace(float n) { return 0.8 + 0.1 * floor(n * 4.99); }
 // A square of air, mostly in front of the viewer. It comes along with them, though nothing in it does.
 // Returns where in the world, and how near the edge
 vec3 around(vec2 seed, vec2 moved, float wide) {
@@ -54,13 +82,14 @@ void main() {
   vec4 a = four(n + 1.0), b = four(n + 4001.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec3 at, u, v, tone; // where it is, and which way it lies
-  float solid = 1.0, size, facing = 1.0, sort = 0.0;
+  float solid = 1.0, size, facing = 1.0, sort = 0.0, falls = 1.0; // metres a second
   float night = uSky.w;
   if (kind == ${SNOW}) {
-    bool far = n > ${(COUNT[SNOW] * 0.42).toFixed(1)}; // the rest fill the distance, falling in a larger square
+    bool far = gl_InstanceID % 12 > 4; // these fill the distance, falling in a larger square
     float wide = far ? 30.0 : 9.0, high = far ? 12.0 : 5.5, big = a.w * a.w * a.w;
     float fall = 0.75 + 0.5 * big + 0.25 * b.x, sway = 0.05 + 0.12 * b.y;
-    vec3 c = around(a.xy, uDrift * (0.8 + 0.4 * b.z), wide);
+    vec3 c = around(a.xy, uDrift * pace(b.z), wide);
+    falls = fall;
     float down = fract(a.z - uTime * fall / high), t = uTime * (1.6 + 1.6 * b.w) + a.x * 60.0;
     at = vec3(c.x + sway * sin(t), down * high, c.z + sway * cos(t * 0.8));
     size = 0.011 + 0.021 * big + (far ? 0.008 : 0.0);
@@ -78,8 +107,9 @@ void main() {
     float yaw = b.w * 6.28318 + 0.4 * air * (b.z - 0.5), tilt = tumbles ? swing : 0.95 * sin(swing);
     vec2 way = vec2(cos(yaw), sin(yaw));
     // It rides the wind until it lands, then stays where it is
-    vec2 blown = uDrift - uWind * max(age - high / fall, 0.0);
-    vec3 c = around(vec2(a.x, a.y), blown * (0.8 + 0.4 * a.w), wide);
+    vec2 blown = uDrift - carried(max(age - high / fall, 0.0));
+    vec3 c = around(vec2(a.x, a.y), blown * pace(a.w), wide);
+    falls = fall;
     at = vec3(c.x, high - fall * air, c.z);
     at.xz += way * (tumbles ? 0.35 * air * (b.y - 0.3) : (leaf ? 0.2 : 0.11) * cos(swing)) * (1.0 - 0.6 * landed);
     at.y += (tumbles ? 0.0 : 0.05 * abs(sin(swing))) * (1.0 - landed) + 0.012;
@@ -100,6 +130,25 @@ void main() {
     size = 0.034 + 0.012 * a.w; solid = 0.85 * smoothstep(1.0, 0.8, c.y);
     u = aside; v = above;
     tone = vec3(1.0, 0.98, 0.92);
+  } else if (kind == ${RAIN}) {
+    bool far = gl_InstanceID % 12 > 4;
+    float wide = far ? 26.0 : 9.0, high = far ? 11.0 : 5.0, way = uFallen * (0.9 + 0.2 * b.x) / high + a.z, down = fract(way);
+    vec4 e = four(n * 3.0 + mod(floor(way), 97.0) * 211.0 + 5.0); // another one each time
+    vec3 c = around(e.xy, uDrift, wide);
+    falls = uFall * (0.9 + 0.2 * b.x);
+    at = vec3(c.x, high * (1.0 - down), c.z);
+    size = 0.03; solid = (0.7 + 0.3 * b.y) * smoothstep(1.0, 0.8, c.y) * smoothstep(0.0, 0.12, down);
+    u = aside; v = above;
+    tone = vec3(0.7, 0.8, 0.97);
+  } else if (kind == ${SPLASH}) { // a dot, a ring, then a wider one
+    float every = 0.24 + 0.08 * a.w, beat = uTime / every + a.z, t = fract(beat);
+    vec4 e = four(n * 5.0 + mod(floor(beat), 211.0) * 97.0 + 3.0);
+    vec3 c = around(e.xy, vec2(0), 10.0);
+    sort = floor(t * 3.0);
+    at = vec3(c.x, 0.01 + 0.035 * sin(t * 3.14159), c.z);
+    size = 0.022 + 0.026 * t; solid = (1.0 - 0.5 * t) * smoothstep(1.0, 0.8, c.y);
+    falls = uFall; u = aside; v = above;
+    tone = vec3(0.76, 0.85, 1.0);
   } else { // Photinus pyralis: a slow flash every five to seven seconds, rising at the end like a J
     float every = 5.2 + 1.8 * a.w, beat = uTime / every + a.z, no = floor(beat), t = fract(beat) * every;
     vec4 e = four(n * 7.0 + mod(no, 89.0) * 131.0 + 9001.0); // somewhere new each time, while it is dark
@@ -110,34 +159,66 @@ void main() {
     size = 0.11; solid = lit * smoothstep(1.0, 0.8, c.y); u = aside; v = above;
     tone = vec3(0.86, 1.0, 0.34);
   }
-  // Glass keeps it out: neither inside, nor on its way in through the wall when the wind slants it
+  solid *= clamp((uMany - n) / (0.08 * uMany), 0.0, 1.0); // as there are more of them, each fades in
+  // Glass keeps it out: neither inside, nor on its way out through the wall when the wind slants it
   if (solid < 0.01 || sheltered(at)) return;
-  if (kind < ${SEED}) { float up = max(2.3 - at.y, 0.0); if (sheltered(at - vec3(uWind.x, 0.0, uWind.y).xyz * up + vec3(0.0, up, 0.0))) return; }
+  if (kind < ${SEED} || kind > ${FIREFLY}) solid *= past(at, uWind / falls);
   vec3 off = at - uEye; float deep = dot(off, ahead);
-  if (deep < 0.35) return;
+  if (deep < 0.35 || solid < 0.01) return;
   solid *= smoothstep(0.35, 0.8, deep);
-  // It is written in characters as large as the garden's own, except for snow close by
+  vMiddle = vec2(dot(off, aside), dot(off, above)) * uFocal * uScale / deep + uCenter;
+  vAway = length(off);
+  solid *= exp(-vAway * (0.01 + 0.1 * uFog) * uFog); // it fades into the fog
+  vec3 sky = night * (kind == ${SNOW} ? vec3(0.74, 0.8, 1.0) : kind >= ${RAIN} ? vec3(0.62, 0.72, 0.95) : vec3(0.55, 0.56, 0.78)) + uSky.y * vec3(1.0) + (uSky.x + uSky.z) * vec3(0.92, 0.7, 0.72);
+  if (kind != ${FIREFLY}) tone *= sky + lampGlow(at) * (0.25 + 0.95 * night);
+  tone = min(tone, 1.0);
+  // How it moves on screen
+  vec3 flight = vec3(uWind.x, -falls, uWind.y);
+  vec2 move = (vec2(dot(flight, aside), dot(flight, above)) - vec2(dot(off, aside), dot(off, above)) * dot(flight, ahead) / deep) * uFocal * uScale / deep;
+  float speed = max(length(move), 1e-3);
+  vec2 way = move / speed;
+  if (kind == ${SNOW}) { // one character, larger and fuller the nearer it is. In a strong wind it trails fainter ones
+    float px = pixels(size, deep), tall = max(px * 4.0, uCell.y * 1.6), gap = tall * 0.8, tail = clamp((speed * 0.05 - gap) / gap, 0.0, 3.0);
+    solid *= mix(0.5, 1.0, smoothstep(0.1, 0.45, px / uCell.y));
+    vOnto = vec4(way, gap, tail);
+    vTone = vec4(tone, solid); vShape = vec4(uKind, sort, 1.0, px);
+    vec2 corner = q * tall * 0.5;
+    if (q.y < 0.0) corner.y -= ceil(tail) * gap;
+    gl_Position = vec4((vMiddle + vec2(-way.y, way.x) * corner.x + way * corner.y) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
+    return;
+  }
+  if (kind == ${RAIN}) { // a line of characters, longer the faster it goes
+    float tall = clamp(pixels(0.13, deep), 1.3 * uCell.y, 2.8 * uCell.y), many = clamp(floor(speed * 0.034 / (tall * ROOM) + 0.5), 1.0, 4.0);
+    vec2 reach = vec2(tall * 0.22, tall * many * ROOM * 0.5);
+    solid *= mix(0.42, 0.78, smoothstep(9.0, 2.0, deep)) * mix(0.9, 1.0, smoothstep(2.0, 7.0, uFall));
+    vOnto = vec4(way, tall, many);
+    vTone = vec4(tone, solid); vShape = vec4(uKind, 0.0, 1.0, tall);
+    gl_Position = vec4((vMiddle + vec2(-way.y, way.x) * q.x * reach.x + way * q.y * reach.y) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
+    return;
+  }
+  if (kind == ${SPLASH}) {
+    float tall = max(pixels(size, deep) * 3.0, uCell.y * (1.1 + 0.35 * sort));
+    vOnto = vec4(0); vTone = vec4(tone, solid); vShape = vec4(uKind, sort, 1.0, tall);
+    gl_Position = vec4((vMiddle + q * tall * vec2(0.55, 0.5)) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
+    return;
+  }
+  // It is written in characters as large as the garden's own
   float px = pixels(size, deep);
   vec2 cross_ = pixels(1.0, deep) * size * vec2(dot(u, aside), dot(u, above)), along = pixels(1.0, deep) * size * vec2(dot(v, aside), dot(v, above));
   float wide_ = length(cross_), det = cross_.x * along.y - cross_.y * along.x, thin = 0.5 * uCell.y;
   vec2 square = vec2(-cross_.y, cross_.x) / max(wide_, 1e-3); // seen edge on, it still takes a line of them
   if (abs(det) / max(wide_, 1e-3) < thin) { along += square * (det < 0.0 ? -1.0 : 1.0) * (thin - abs(det) / max(wide_, 1e-3)); det = cross_.x * along.y - cross_.y * along.x; }
   vOnto = vec4(along.y, -along.x, -cross_.y, cross_.x) / (abs(det) < 1e-3 ? 1e-3 : det);
-  vec2 reach = kind == ${SNOW} ? vec2(max(px * 2.0, uCell.y * 0.8)) : kind == ${SEED} ? uCell * vec2(1.0, 1.5) : kind == ${FIREFLY} ? max(vec2(px), uCell * 1.5) : abs(cross_) + abs(along) + uCell;
-  vMiddle = vec2(dot(off, aside), dot(off, above)) * uFocal * uScale / deep + uCenter;
-  if (kind == ${SNOW}) solid *= mix(0.5, 1.0, smoothstep(0.1, 0.45, px / uCell.y));
+  vec2 reach = kind == ${SEED} ? uCell * vec2(1.0, 1.5) : kind == ${FIREFLY} ? max(vec2(px), uCell * 1.5) : abs(cross_) + abs(along) + uCell;
   gl_Position = vec4((vMiddle + q * reach) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
-  vAway = length(at - uEye);
-  vec3 glow = kind == ${FIREFLY} ? vec3(0) : lampGlow(at);
-  vec3 sky = night * (kind == ${SNOW} ? vec3(0.74, 0.8, 1.0) : vec3(0.55, 0.56, 0.78)) + uSky.y * vec3(1.0) + (uSky.x + uSky.z) * vec3(0.92, 0.7, 0.72);
-  if (kind != ${FIREFLY}) tone *= sky + glow * (0.25 + 0.95 * night);
-  vTone = vec4(min(tone, 1.0), solid);
+  vTone = vec4(tone, solid);
   vShape = vec4(uKind, sort, facing, px);
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
+const float ROOM = 1.3; // from one character of a raindrop to the next, so that each can be told apart
 ${NOISE}
 ${FALLING_FRAGMENT}
 uniform float uShown;
@@ -179,12 +260,29 @@ void main() {
   vec2 d = gl_FragCoord.xy - vMiddle;
   vec3 tone = vTone.rgb;
   float solid = vTone.a * uShown, px = vShape.w;
-  if (kind == ${SNOW}) { // one character, larger and fuller the nearer it is
+  if (kind == ${RAIN}) { // one after another, fainter towards the tail
+    float along = dot(d, vOnto.xy) / (px * ROOM) + 0.5 * vOnto.w;
+    float ink = letter(${at(STALK)}, vec2(dot(d, vec2(-vOnto.y, vOnto.x)) / px, (0.5 - fract(along)) * ROOM), px) * solid * mix(0.45, 1.0, (floor(along) + 1.0) / vOnto.w);
+    if (ink < 0.02) discard;
+    outColor = vec4(tone * ink, ink);
+    return;
+  }
+  if (kind == ${SPLASH}) {
+    int n = int(vShape.y + 0.5);
+    float ink = letter(n == 0 ? ${at(SPLASHES)} : n == 1 ? 1 : ${at("o")}, vec2(d.x / 1.3, d.y - (n == 0 ? 0.25 * px : 0.0)) / px, px) * solid;
+    if (ink < 0.02) discard;
+    outColor = vec4(tone * ink, ink);
+    return;
+  }
+  if (kind == ${SNOW}) {
+    float back = clamp(floor(0.5 - dot(d, vOnto.xy) / vOnto.z), 0.0, ceil(vOnto.w)); // which character of the trail
+    d += vOnto.xy * vOnto.z * back;
     float height = max(px * 4.0, uCell.y * 1.6), a = px > 0.3 * uCell.y ? vShape.y : 0.0;
     int n = px < 0.24 * uCell.y ? 0 : px < 0.34 * uCell.y ? 1 : px < 0.46 * uCell.y ? 2 : 3;
     d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)) / height;
+    if (back > 0.0) n = n - int(back) == 2 ? 2 : 0;
     if (n == 3) d.y += 0.17; // an asterisk sits high on its line
-    float ink = letter(n, d, height) * solid;
+    float ink = letter(n, d, height) * solid * min(vOnto.w - back + 1.0, 1.0) * (1.0 - 0.2 * back);
     if (ink < 0.03) discard;
     outColor = vec4(tone * ink, ink);
     return;
@@ -229,15 +327,37 @@ void main() {
 
 export const shaders = [FRAGMENT, VERTEX];
 
-// The breeze carries things along. Adding it up here keeps them from jumping when it changes
-const drift = [0, 0];
-export function now(state, { eye }, level, season, night) {
-  const t = state.time, gust = 0.5 + 0.5 * Math.sin(t * 0.21) * Math.sin(t * 0.13 + 2), wind = [0.22 + 0.4 * gust, 0.12 * Math.sin(t * 0.09)];
-  for (let i = 0; i < 2; i++) drift[i] += wind[i] * (state.step || 0);
+// Where the air had carried things, every GAP seconds, latest first. A leaf that has landed stays where the air left it
+let notes = null, since = 0, fallen = 0;
+function follow(step, fall) {
+  const { breeze, drift } = air;
+  notes ??= Array.from({ length: PAST }, (_, k) => drift.map((v, i) => v - breeze[i] * GAP * k));
+  since += step;
+  if (since > GAP * PAST) notes = null, since = 0; // away for a while
+  while (since >= GAP) {
+    since -= GAP;
+    notes.unshift(drift.map((v, i) => v - breeze[i] * since));
+    notes.pop();
+  }
+  fallen += fall * step;
+}
+const clamp = (v) => Math.max(0, Math.min(1, v));
+const rises = (from, to, v) => { const t = clamp((v - from) / (to - from)); return t * t * (3 - 2 * t); };
+export function now(state, view, level, season, night) {
+  const { rain, snow, wind, breeze, drift } = air, fall = 2 + 6 * rises(0.05, 0.75, rain);
+  follow(state.step || 0, fall);
   const share = level.name === "light" ? 0.4 : level.name === "medium" ? 0.7 : 1;
-  const [spring, summer, autumn, winter] = season;
-  const amounts = [[SNOW, winter], [LEAF, autumn], [PETAL, spring], [SEED, summer * (1 - night)], [FIREFLY, summer * night]];
-  return amounts.filter(([, amount]) => amount > 0.03).map(([kind, amount]) => ({
-    count: Math.round(COUNT[kind] * amount * share), uniforms: { uKind: [kind], uDrift: drift, uWind: wind },
-  }));
+  const [spring, summer, autumn] = season, dry = 1 - clamp(rain * 2.5);
+  const amounts = [
+    [SNOW, snow < 0.4 ? (snow / 0.4) ** 1.5 : 1 + ((snow - 0.4) / 0.6) * (BLIZZARD / COUNT[SNOW] - 1)],
+    [LEAF, autumn * (1 + rises(0.2, 0.9, wind))], [PETAL, spring * (1 - 0.7 * clamp(rain * 1.5))],
+    [SEED, summer * (1 - night) * dry], [FIREFLY, summer * night * dry * (1 - rises(0.4, 0.65, wind))],
+    [SPLASH, rain ** 0.7], [RAIN, rain ** 0.55],
+  ];
+  const uniforms = { uDrift: drift.map((v) => v % LAP), uWind: breeze, uFall: [fall], uFallen: [fallen], uFog: [air.fog], uSince: [Math.max(since, 1e-3)] };
+  const arrays = { uPast: notes.flatMap((note) => note.map((v, i) => drift[i] - v)) };
+  return amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
+    const many = COUNT[kind] * amount * share;
+    return { count: Math.ceil(many), uniforms: { ...uniforms, uKind: [kind], uMany: [many] }, arrays: kind === LEAF || kind === PETAL ? arrays : undefined };
+  });
 }

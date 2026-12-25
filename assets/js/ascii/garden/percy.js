@@ -1,5 +1,5 @@
 // Where Percy is and what he is up to. He keeps loosely to wherever the visitor is.
-import { BED, BEDS, FENCE } from "./plan.js";
+import { BED, BEDS, FENCE, GLASS } from "./plan.js";
 
 const SIZE = 1.18; // a little larger than life, so he reads as himself from across the garden
 const SIT = 0, STRETCH = 1, SLEEP = 2, PASSING = 3, AWAY = 4, TOWARDS = 5, SUNNING = 6;
@@ -15,7 +15,9 @@ const SPOTS = [ // x, z, height, pose
 export const SUNBEAMS = [[-0.42, 4.2], [0.4, 11.6], [-0.4, 20.4], [0.42, 28.1], [-0.4, 36.2], [0.4, 44.1], [0.4, -2.6]]; // x, z: only by day
 SUNBEAMS.forEach(([x, z]) => SPOTS.push([x, z, 0, SUNNING]));
 const inBed = (x, z) => BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width && Math.abs(z - bz) < BED.length);
-const PACE = 0.62, TROT = 1.7; // metres a second
+const indoors = (x, z) => z > GLASS.from && z < GLASS.to && Math.abs(x) < GLASS.half;
+const DRY = new Set(SPOTS.flatMap(([x, z], i) => (indoors(x, z) ? [i] : []))); // where to sit out the rain
+const PACE = 0.62, TROT = 1.7, RUN = 2.6; // metres a second
 const params = new URLSearchParams(location.search);
 const now = () => performance.now() / 1000;
 
@@ -33,10 +35,11 @@ function settle(index) {
   const [x, z, y, pose] = SPOTS[index];
   Object.assign(cat, { x, z, y, pose, spot: index, route: [], facing: x > 0 ? -1 : 1, until: now() + (pose === SLEEP || pose === SUNNING ? 40 : 16) + Math.random() * 14 });
 }
+const allowed = (i) => (sunny || SPOTS[i][3] !== SUNNING) && (!raining || DRY.has(i));
 // A spot a few steps ahead of the visitor, other than the one he is on; failing that, the nearest
-let sunny = false;
+let sunny = false, raining = false, kept = 0; // kept: since when a visitor has kept him out in the rain
 function choose(eye, fwd) {
-  const options = SPOTS.map(([x, z], i) => ({ i, ahead: (x - eye[0]) * fwd[0] + (z - eye[2]) * fwd[1], away: Math.hypot(x - eye[0], z - eye[2]) })).filter(({ i }) => i !== cat.spot && (sunny || SPOTS[i][3] !== SUNNING));
+  const options = SPOTS.map(([x, z], i) => ({ i, ahead: (x - eye[0]) * fwd[0] + (z - eye[2]) * fwd[1], away: Math.hypot(x - eye[0], z - eye[2]) })).filter(({ i }) => i !== cat.spot && allowed(i));
   const good = options.filter(({ ahead }) => ahead > 2.5 && ahead < 11);
   const warm = good.filter(({ i }) => SPOTS[i][3] === SUNNING);
   if (warm.length && Math.random() < 0.35) return warm[Math.floor(Math.random() * warm.length)].i;
@@ -48,20 +51,38 @@ function setOff(index) {
   cat.route = [[lane, cat.z], [lane, z], [x, z]];
 }
 
-export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn = 0, night = 0, day = 0 } = {}) {
+export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn = 0, night = 0, day = 0, rain = 0 } = {}) {
   sunny = day > 0.6;
-  if (!cat.until) settle(Number(params.get("percyspot") || 0));
+  raining = rain > (raining ? 0.06 : 0.12);
+  if (!cat.until) settle(Number(params.get("percyspot") || (raining ? choose(eye, fwd) : 0)));
   const dx = cat.x - eye[0], dz = cat.z - eye[2];
   const depth = dx * fwd[0] + dz * fwd[1], away = Math.hypot(dx, dz), t = now();
+  const inFront = (x, z) => { const d = (x - eye[0]) * fwd[0] + (z - eye[2]) * fwd[1]; return d > 0.3 && d < 45; };
+  const unseen = !place && !inFront(cat.x, cat.z), inside = indoors(cat.x, cat.z);
+  if (inside || !raining) kept = 0;
   // Left behind and out of sight: he trots up from behind. He never appears or vanishes in view.
-  const unseen = !place;
-  if (step > 0 && unseen && away > 9) {
-    const back = fwd[1] < 0 ? 1 : -1;
-    Object.assign(cat, { x: (cat.x < 0 ? -1 : 1) * 0.5, z: Math.min(50, Math.max(FENCE.from + 1.2, eye[2] + back * 3.2)), y: 0 });
-    if ((cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1] < 0.5) setOff(choose(eye, fwd));
-  }
+  const catchUp = () => {
+    const x = (cat.x < 0 ? -1 : 1) * 0.5, z = Math.min(50, Math.max(FENCE.from + 1.2, eye[2] + (fwd[1] < 0 ? 3.2 : -3.2)));
+    if (inFront(x, z)) return;
+    Object.assign(cat, { x, z, y: 0 });
+    setOff(choose(eye, fwd));
+  };
+  if (step > 0 && raining && !inside) { // he hates getting wet
+    const hidden = unseen && [...DRY].filter((i) => allowed(i) && !inFront(SPOTS[i][0], SPOTS[i][1]));
+    if (hidden.length) settle(hidden[Math.floor(Math.random() * hidden.length)]); // nobody saw him go
+    else if (cat.route.length) { if (!DRY.has(cat.spot)) setOff(choose(eye, fwd)); }
+    else {
+      kept ||= t; // he puts up with a little petting first
+      if (t - cat.petted > 3 || t - kept > 6) setOff(choose(eye, fwd));
+    }
+    const middle = (GLASS.from + GLASS.to) / 2;
+    if (unseen && !hidden.length && away > 9 && Math.abs(eye[2] - middle) < Math.abs(cat.z - middle)) catchUp();
+  } else if (step > 0 && raining) {
+    if (cat.route.length && !DRY.has(cat.spot)) setOff(choose(eye, fwd));
+  } else if (step > 0 && unseen && away > 9) catchUp();
+  if (!sunny && cat.pose === SUNNING) cat.until = Math.min(cat.until, t + 5); // the sunbeam is gone
   if (cat.route.length) {
-    const [tx, tz] = cat.route[0], gx = tx - cat.x, gz = tz - cat.z, left = Math.hypot(gx, gz), go = Math.min(left, (depth < 2.5 || depth > 9 ? TROT : PACE) * step);
+    const [tx, tz] = cat.route[0], gx = tx - cat.x, gz = tz - cat.z, left = Math.hypot(gx, gz), go = Math.min(left, (raining && !inside ? RUN : depth < 2.5 || depth > 9 ? TROT : PACE) * step);
     if (left < 0.03) {
       cat.route.shift();
       if (!cat.route.length) settle(cat.spot);
@@ -158,7 +179,9 @@ export function pet() {
     act.crossUntil = t + 5;
     if (++act.ignored < 3 || cat.route.length) return "is not amused";
     cat.pets = 0;
-    setOff((cat.spot + 1) % SPOTS.length);
+    let to = cat.spot;
+    do to = (to + 1) % SPOTS.length; while (!allowed(to));
+    setOff(to);
     return "has had enough";
   }
   if ((cat.pose === SLEEP || cat.pose === SUNNING) && !cat.route.length && cat.pets < 3) {

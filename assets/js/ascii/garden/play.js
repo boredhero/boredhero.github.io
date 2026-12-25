@@ -5,6 +5,7 @@ import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
 import { createDrawOrder } from "./order.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
+import { air } from "./weather.js";
 
 export const FOCAL = 1.95;
 const COLUMNS = PICK_AT + PICKS / 4; // texels per plant, see fill()
@@ -27,6 +28,7 @@ let shadowRevision = 0; // growth and harvest change silhouettes, a passing rust
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
 let chosen = null; // a date picked from the calendar, or null for today
+export const date = () => chosen ?? new Date();
 export function month() {
   if (chosen === null && pinned !== null) return Number(pinned) % 12;
   const now = chosen ?? new Date();
@@ -206,7 +208,7 @@ function rustle() {
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] });
+  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
   return { uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }

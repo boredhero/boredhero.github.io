@@ -3,9 +3,10 @@
 // Keep the opening pose. The meadow and trees advance at 90% speed in both passes.
 export const START_TIME = 40;
 export const WIND = `
+uniform float uBlown; // how far a strong wind has hurried things along, in seconds
 float windTime() {
   const float start = float(${START_TIME});
-  return start + (uTime - start) * 0.9;
+  return start + (uTime - start) * 0.9 + uBlown;
 }`;
 
 export const VERTEX = `#version 300 es

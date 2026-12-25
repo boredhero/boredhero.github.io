@@ -1,0 +1,86 @@
+// What the weather does to the scene: cloud cover, lightning, puddles and fog. Falling things are in falling.js.
+import { SUN_STRENGTH } from "./sun.js";
+
+export const AIR = `
+uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
+uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
+uniform vec2 uCarried; // how far the wind has carried the clouds
+vec3 dayNight(vec3 day, vec3 night, vec3 between) { return uSky.y * day + uSky.w * night + (uSky.x + uSky.z) * between; }`;
+
+export const STORM = `
+// A bolt, written in the brightest characters. It wanders as it comes down, and forks once
+bool boltAt(float az, float el, inout vec4 c) {
+  if (uAir.w < 0.06 || el < 0.0 || el > 0.62) return false;
+  float seed = uGale.w, one = cellHeight() / FOCAL, x = uGale.z + 0.13 * (noise(vec2(el * 9.0, seed)) - 0.5) + 0.05 * (noise(vec2(el * 34.0, seed + 5.0)) - 0.5);
+  float off = abs(mod(az - x + 3.14159, 6.28318) - 3.14159), fork = 0.2 + 0.16 * hash(vec2(seed, 3.0)), side = hash(vec2(seed, 7.0)) < 0.5 ? -1.0 : 1.0;
+  float limb = el < fork && el > fork - 0.15 ? abs(az - x - side * (fork - el) * 0.8 - 0.03 * (noise(vec2(el * 40.0, seed + 9.0)) - 0.5)) : 9.0;
+  if (off > one * 0.62 && limb > one * 0.4) return false;
+  c = vec4(uAir.w * (off < one * 0.62 ? 1.0 : 0.72), LIGHT, 0.0, 0.0);
+  paint(vec3(0.92, 0.94, 1.0), 1.0);
+  return true;
+}
+// Clouds as a ceiling, so they run together towards the horizon. The trees stand in front of them
+void overcast(vec3 rd, inout vec4 c) {
+  if (uAir.x < 0.01 || c.y == FLOW || rd.y < 0.0) return;
+  float az = atan(rd.x, rd.z), el = asin(clamp(rd.y, -1.0, 1.0));
+  vec2 at = rd.xz / (rd.y + 0.16) * 1.5 - uCarried * 0.02;
+  float n = 0.5 * noise(at) + 0.3 * noise(at * 2.7 + 7.0) + 0.2 * noise(at * 6.5 - 3.0), gap = mix(0.74, -0.15, uAir.x);
+  float deck = smoothstep(gap, gap + 0.18, n), relief = smoothstep(0.28, 0.7, n), gloom = 1.0 - 0.42 * uGale.x - 0.14 * uAir.x;
+  if (deck < 0.02) return;
+  vec3 tone = mix(dayNight(vec3(0.5, 0.56, 0.7), vec3(0.3, 0.3, 0.54), uGlowShade * 0.8), dayNight(vec3(0.9, 0.92, 0.97), vec3(0.56, 0.56, 0.8), uGlowLit * 0.85), relief);
+  float level = mix(dot(uSky, vec4(0.34, 0.42, 0.34, 0.16)), dot(uSky, vec4(0.68, 0.86, 0.68, 0.46)), relief) * gloom;
+  float near_ = exp(-3.0 * pow(mod(az - uGale.z + 3.14159, 6.28318) - 3.14159, 2.0));
+  level += uAir.w * (0.12 + 0.5 * near_ * (0.4 + relief)); tone = mix(tone, vec3(0.8, 0.84, 1.0), min(uAir.w * (0.3 + 0.6 * near_), 0.9));
+  if (deck > 0.5) c = vec4(mix(c.x, level, deck), WATER, 0.0, 0.0); else c.x = mix(c.x, level, deck);
+  dye = vec4(mix(dye.rgb, tone, deck), mix(dye.a, 0.95, deck));
+  if (uAir.w > 0.0) boltAt(az, el, c);
+}
+// Rain darkens the bricks and lies in the dips between them, where the lamps are upside down
+void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
+  float wet = uAir.y, dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3), from = mix(0.95, 0.56, wet), pool = smoothstep(from, from + 0.05, dip);
+  c.x *= 1.0 - 0.3 * wet; dye.rgb *= mix(vec3(1.0), vec3(0.84, 0.86, 1.02), wet);
+  if (pool < 0.5) return;
+  vec2 over = q.xz + rd.xz * 2.2 / max(-rd.y, 0.05); // where the reflected view passes the lamps
+  float z = (floor(over.y / LAMP_GAP) + 0.5) * LAMP_GAP, side = over.x < 0.0 ? -1.0 : 1.0, ring = 0.0; vec2 d = over - lampAt(z, side).xz;
+  float glow = z > LAMPS_FROM && z < LAMPS_TO ? exp(-d.x * d.x * 9.0 - d.y * d.y * 7.0) : 0.0;
+  if (uGale.x > 0.02) for (int i = 0; i < 2; i++) {
+    vec2 k = q.xz / 0.34 + 0.47 * float(i), g = floor(k); float t = uTime * 1.5 + hash(g + float(i) * 9.0) * 7.0, s = hash(g + floor(t) * 3.7);
+    if (s > 0.25 + 0.75 * uGale.x) continue;
+    float out_ = abs(length((fract(k) - 0.5 - 0.3 * (s - 0.5)) * 0.34) - 0.13 * fract(t));
+    ring = max(ring, smoothstep(max(pad * 0.75, 0.012), 0.0, out_) * (1.0 - fract(t)));
+  }
+  float ripple = 0.1 * (noise(q.xz * vec2(9.0, 22.0) + uTime * (0.5 + 2.0 * uGale.y)) - 0.5);
+  c = vec4(dot(uSky, vec4(0.32, 0.42, 0.32, 0.17)) + ripple + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.4 * ring, WATER, 0.0, 0.0);
+  paint(mix(dayNight(vec3(0.6, 0.7, 0.88), vec3(0.3, 0.36, 0.68), uGlowShade), bulbColor(z, side), min(glow * 1.2, 0.9)), 0.95);
+}
+// Fog lies low and thickens with distance: density falls off with height, summed along the line of sight.
+// Where nothing is left to see, it is written in its own drifting characters
+void misty(vec3 rd, float far, inout vec4 c) {
+  float f = uAir.z; bool sheltered_ = indoors(eye);
+  if (f < 0.01 || sheltered_ && far < 1e3 && indoors(eye + rd * far)) return;
+  const float FALL = 0.6;
+  float reach = min(far, 48.0), a = 0.015 * f + 0.15 * f * f, slope = rd.y * FALL;
+  float low = abs(slope) < 1e-3 ? reach : (1.0 - exp(-reach * slope)) / slope;
+  float az = atan(rd.x, rd.z), wisp = noise(vec2(az * 7.0 - uCarried.x * 0.12, rd.y * 13.0 + 0.05 * uTime)) * 0.6 + 0.4 * noise(vec2(az * 17.0 - uCarried.x * 0.3, rd.y * 34.0));
+  float amount = (1.0 - exp(-a * (1.5 * exp(-eye.y * FALL) * low + 0.3 * reach) * (0.55 + 0.9 * wisp))) * (sheltered_ ? 0.6 : 1.0);
+  if (c.y == LIGHT) amount *= 0.55; // lamps still shine through
+  vec3 tone = dayNight(vec3(0.88, 0.91, 0.96), vec3(0.42, 0.44, 0.66), mix(uGlowLit, uGlowShade, 0.5));
+  float level = dot(uSky, vec4(0.5, 0.74, 0.5, 0.25)) * (0.78 + 0.44 * wisp) + 0.3 * uAir.w;
+  c.x = mix(c.x, level, amount);
+  dye = vec4(mix(dye.rgb, tone, amount), mix(dye.a, 0.95, amount));
+  if (amount > 0.6 && c.y != LIGHT || c.y < 0.5) c.yzw = vec3(WATER, 0.0, 0.0);
+}`;
+
+// Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own. Every strike lights
+// the garden from the same side, so the shadows are drawn once a storm: doing it each time stutters on phones
+const STRIKE = [0.62, 0.8, 0.42];
+export function stormLight(air, sun, moon) {
+  const dim = ([x, y, z, light]) => [x, y, z, air.cover > 0.97 ? 0 : light * (1 - 0.94 * air.cover)];
+  if (air.flash > 0) return { uDirectSun: [...STRIKE, SUN_STRENGTH * Math.min(1, air.flash * 1.1)], uMoonBeam: [0, 1, 0, 0] };
+  return { uDirectSun: dim(sun), uMoonBeam: dim(moon) };
+}
+let bolt, turned = 0; // a bolt strikes in front of whoever is looking, then stays put
+export function airUniforms(air, { eye, target }) {
+  if (air.bolt !== bolt) { bolt = air.bolt; turned = Math.atan2(target[0] - eye[0], target[2] - eye[2]) + bolt[0] * 0.7; }
+  return { uAir: [air.cover, air.wet, air.fog, air.flash], uGale: [air.rain, air.wind, turned, bolt[1]], uCarried: air.drift, uBlown: [air.blown] };
+}

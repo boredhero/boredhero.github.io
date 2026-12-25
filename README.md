@@ -163,9 +163,14 @@ move highlights across rounded fruit. Brick stays matte, while the raised
 beds catch light along the grain. These effects run once per character.
 
 The garden precomputes lamp light, one bounce of indirect light and sky
-visibility. To build the foliage map, it calculates each plant's density by
-height and distance from the stem separately, then combines those values
-for each cell. At dawn and dusk, exposed surfaces pick up the sky's colors.
+visibility. When you change dates, it reuses that lighting only if every
+plant's size and the holiday still match. The moon, sky and seasonal colors
+update independently. To build the foliage map, the garden copies the fixed
+soil pattern into each layer below the bed surface and skips empty layers
+above the plants. Within each canopy it calculates density by height and
+distance from the stem separately, then combines those values for each cell.
+
+At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.

@@ -291,7 +291,7 @@ export class Renderer {
     this.fresh = true; // no earlier frame of this scene to ease from
     this.sceneProgram(scene); // compile before committing to the switch
     this.cardsOf(scene);
-    this.lightOf(scene, prepared);
+    this.relight(scene, prepared);
     if (this.scene && !instant) {
       [this.textures.now, this.textures.before] = [this.textures.before, this.textures.now];
       this.from = this.palette;
@@ -311,14 +311,9 @@ export class Renderer {
     if (!this.cards.has(scene.id)) this.cards.set(scene.id, new Cards(this, scene));
     return this.cards.get(scene.id);
   }
-  lightOf(scene, prepared) { // worked out once per scene
-    if (scene.light && !this.lights.has(scene.id)) this.lights.set(scene.id, scene.light(this, prepared));
-    return this.lights.get(scene.id);
-  }
-  relight(scene) { // after its shapes have changed
-    this.lights.get(scene.id)?.drop();
-    this.lights.delete(scene.id);
-    this.lightOf(scene);
+  // Check the bake when showing a scene or date. Frames only bind it.
+  relight(scene, prepared) {
+    if (scene.light) this.lights.set(scene.id, scene.light(this, prepared, this.lights.get(scene.id)));
   }
   // Card parts near a point on the page, nearest first. With done, answers later without stalling.
   under(x, y, reach, done) {
@@ -399,7 +394,7 @@ export class Renderer {
     this.fresh = false;
     this.setUniforms(scene, extra);
     cards?.bind(scene);
-    this.lightOf(this.scene)?.bind(scene);
+    this.lights.get(this.scene.id)?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
     const strokes = this.strokesForFrame();

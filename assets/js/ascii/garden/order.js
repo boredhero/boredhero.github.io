@@ -81,5 +81,5 @@ export function createDrawOrder(plants, isActive) {
     return sorted.subarray(0, n);
   }
 
-  return { invalidate, casters, visible };
+  return { invalidate, casters, visible, distanceSquared: id => distance[id] };
 }

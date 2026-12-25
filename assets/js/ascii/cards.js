@@ -11,6 +11,7 @@
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
+//   inReach(id): whether a visible card is close enough to interact with
 //   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
@@ -229,11 +230,13 @@ export class Cards {
   }
   // Every card part in the area, nearest to the pointer first
   sort({ x, y, reach, left, low, w, h }, pixels) {
-    const { cell } = this.renderer, found = new Map();
+    const { cell } = this.renderer, { inReach } = this.scene.cards, found = new Map();
     for (let i = 0; i < w * h; i++) {
       if (!pixels[i * 4 + 3]) continue;
+      const id = pixels[i * 4] + pixels[i * 4 + 1] * 256;
+      if (!inReach(id)) continue;
       const away = Math.hypot((left + (i % w) + 0.5) * cell[0] - x, (low + Math.floor(i / w) + 0.5) * cell[1] - y);
-      const id = pixels[i * 4] + pixels[i * 4 + 1] * 256, part = pixels[i * 4 + 2], key = id * 256 + part;
+      const part = pixels[i * 4 + 2], key = id * 256 + part;
       if (away <= reach + cell[1] && !(found.get(key)?.away <= away)) found.set(key, { id, part, away });
     }
     return [...found.values()].sort((a, b) => a.away - b.away);

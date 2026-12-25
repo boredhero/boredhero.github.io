@@ -137,6 +137,9 @@ Hold an arrow to walk and swipe the garden with another finger to look
 around. The camera stops turning when you lift the swiping finger.
 Hold two adjacent directions to walk diagonally.
 
+Walk within 2.5 metres to pick produce, shake a plant, interact with a
+holiday decoration or pet Percy. Reach is measured along the ground.
+
 Select the harvest total to see what you picked in this tab. On phones
 the list starts folded each time you enter the garden. The total updates
 with each pick, and the list refreshes when you open it.

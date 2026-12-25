@@ -27,8 +27,9 @@ python3 -m http.server 8000 --directory dist
 ```
 
 Open <http://localhost:8000>. The build recreates `dist/` each time. esbuild bundles the
-background and its foliage worker separately and minifies all three JavaScript entry points. The HTML,
-CSS, images, fonts, résumé, custom domain and redirect page are copied unchanged.
+background and its foliage worker separately and minifies all three JavaScript entry points.
+It trims whitespace from the published stylesheet while preserving the original color values.
+The HTML, images, fonts, résumé, custom domain and redirect page are copied unchanged.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.

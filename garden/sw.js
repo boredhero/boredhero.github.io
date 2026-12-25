@@ -4,7 +4,7 @@ const PREFIX = "percys-garden-";
 const CACHE = PREFIX + RELEASE;
 const PAGE = new URL("./", self.location).href;
 const SAVED = new Set(Object.keys(FILES).map((path) => new URL(path, self.location).href));
-const PATIENCE = 3000; // milliseconds to wait for a slow connection before using the saved page
+const PATIENCE = 250; // milliseconds to wait for a slow connection before using the saved page
 
 // Reuse fresh HTTP cache entries from the page load. If a checksum rejects an older
 // release at the same URL, retry from the network with the same checksum.

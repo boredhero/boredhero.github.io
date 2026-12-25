@@ -128,12 +128,18 @@ const DIRECT_MARK = `${MARK_POSITION};
           if (!flows(kind)) continue;
           ${MARK_MOTION}`;
 
+// A rotated square reaches at most size / sqrt(2) from its center. Round up,
+// add half the full drift (life ranges from 0 to 1) and pad for rounding.
+// This lets distant pixels skip the shape lookup before the exact test.
 const CACHED_MARK = `ivec2 at = offset + ivec2(z);
           vec4 geometry = uintBitsToFloat(texelFetch(uGeometry, at, 0));
           float h3 = geometry.z;
           if (h3 == 0.0 || h3 < top) continue;
           vec2 seat = geometry.xy;
           float size = geometry.w;
+          vec2 delta = abs(f - seat);
+          float reach = size * 0.71 + uCell.y * (big ? 1.2 : 0.8) * abs(0.6 + 0.4 * uDream) + 0.025;
+          if (max(delta.x, delta.y) > reach) continue;
           vec4 shape = uintBitsToFloat(texelFetch(uShape, at, 0));
           vec2 way = shape.xy;
           float beat = shape.z, h2 = shape.w, life = fract(beat), shown = markFade(life);

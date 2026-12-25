@@ -50,8 +50,8 @@ const SUNSETS = [
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 // ?sky=2 pins one for testing
 const chosen = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("sky");
-function palette(hour) {
-  const set = hour < 12 ? SUNRISES : SUNSETS, now = new Date(), day = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
+function palette(hour, now) {
+  const set = hour < 12 ? SUNRISES : SUNSETS, day = Math.round(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 864e5);
   const [low, middle, high, lit, shade] = set[(chosen === null ? day : Number(chosen)) % set.length].map(rgb);
   return { uGlowLow: low, uGlowMiddle: middle, uGlowHigh: high, uGlowLit: lit, uGlowShade: shade };
 }
@@ -69,18 +69,19 @@ export function nightWeight(hour) {
 let home;
 // span: how far to each side of straight ahead they rise and set, in radians.
 // low, high: how steeply above the horizon, as a slope. size: radius in radians.
-export function heavens(hour, { span, low, high, size }) {
+// date: which day it is, today unless one was picked.
+export function heavens(hour, { span, low, high, size, date }) {
   home ||= whereabouts();
   const k = sunProgress(hour), sunny = k <= 1, climb = sunny ? sqrt(sin(k * PI)) : 0;
   const sun = sunny ? [span * (2 * k - 1), low + (high - low) * climb] : HIDDEN;
-  const now = new Date();
+  const now = new Date(date ?? Date.now());
   now.setHours(Math.floor(hour), Math.round((hour % 1) * 60), 0, 0); // same minute as the garden clock
   const m = moonAt(now, home), phase = pinned === null ? m.phase : Number(pinned) % 1;
   const lost = m.height < 0 || (sunny && min(phase, 1 - phase) < 0.12); // too close to the sun to see
   // The whole sky is squeezed into the part ahead, but higher is still higher
   const across = sign(home.latitude) * m.angle / max(m.half, 0.0001);
   const moon = lost ? HIDDEN : [span * across, low + (high - low) * min(1, sqrt(sin(m.height) / 0.94))];
-  return { lunar: { phase, height: lost ? -1 : m.height, across }, ...palette(hour), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
+  return { lunar: { phase, height: lost ? -1 : m.height, across }, ...palette(hour, now), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
 }
 
 export const HEAVENS = `

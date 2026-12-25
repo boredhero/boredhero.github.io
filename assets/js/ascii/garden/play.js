@@ -26,11 +26,10 @@ let shadowRevision = 0; // growth and harvest change silhouettes, a passing rust
 
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
-let chosen = null; // a month picked from the calendar, or null for today
+let chosen = null; // a date picked from the calendar, or null for today
 export function month() {
-  if (chosen !== null) return chosen;
-  if (pinned !== null) return Number(pinned) % 12;
-  const now = new Date();
+  if (chosen === null && pinned !== null) return Number(pinned) % 12;
+  const now = chosen ?? new Date();
   return now.getMonth() + (now.getDate() - 1) / 31;
 }
 // Weights for spring, summer, autumn and winter that sum to 1.
@@ -166,8 +165,9 @@ function remember(id, slot_) {
 }
 PLANTS.forEach(fill);
 export const today = () => holiday(chosen);
-export function setMonth(value) {
-  chosen = value;
+export function setDate(date) {
+  chosen = date;
+  grownFor = -1; // every day grows a little differently
   shadowRevision++;
   PLANTS.forEach((plant, row) => { updateState(plant, row); dirty.add(row); });
 }

@@ -16,11 +16,11 @@ test("plant rows retain geometry and individual harvest times through season cha
     setItem() {},
   } });
   t.after(() => { delete globalThis.location; delete globalThis.sessionStorage; });
-  const { cards, setMonth, press } = await import("../assets/js/ascii/garden/play.js");
+  const { cards, setDate, press } = await import("../assets/js/ascii/garden/play.js");
   const { array, width, height } = cards.data;
   const view = { scroll: 0, time: 0, pointer: [0, 0], turn: 0, pitch: 0 };
   const row = id * width * 4, first = row + PICK_AT * 4;
-  setMonth(6.45);
+  setDate(new Date(2026, 6, 15));
   const before = array.slice();
   assert.equal(array[first], 70);
   assert.equal(array[first + 1], -1e4);
@@ -34,10 +34,10 @@ test("plant rows retain geometry and individual harvest times through season cha
   assert.equal(array[first + 1], now);
 
   const summer = cards.casters().slice();
-  setMonth(0.45);
+  setDate(new Date(2026, 0, 15));
   assert.notDeepEqual(cards.casters(), summer);
   assert.equal(cards.update(view).dirty.length, height);
-  setMonth(6.45);
+  setDate(new Date(2026, 6, 15));
   assert.deepEqual(cards.casters(), summer);
   // Only the shake time and the newly picked fruit differ from the original summer.
   before[row + 18] = now;

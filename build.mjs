@@ -1,5 +1,6 @@
 import { cp, rm } from "node:fs/promises";
 import { build } from "esbuild";
+import { trimDrawings } from "./build/drawings.mjs";
 
 // Keep the same URLs in the source tree and the Pages artifact.
 await rm("dist", { recursive: true, force: true });
@@ -21,6 +22,7 @@ await build({
 for (const [entry, format] of [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]]) {
   await build({
     entryPoints: [`assets/js/${entry}.js`],
+    plugins: entry === "background" ? [trimDrawings] : [],
     outdir: "dist/assets/js",
     format,
     bundle: true,

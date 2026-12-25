@@ -52,6 +52,8 @@ uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
 layout(location = 0) out vec4 outCell;
 layout(location = 1) out vec4 outDye;
+layout(location = 2) out float outAway; // how far off, 1/40 more each step, so falling things know what hides them
+float away = 1e4;
 vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
 ${MATERIALS}
 ${NOISE}
@@ -82,6 +84,7 @@ void main() {
     level = mix(level, past.r, same);
     outDye.rgb = mix(outDye.rgb, pastDye.rgb, same * step(0.01, outDye.a) * step(0.01, pastDye.a));
   }
+  outAway = clamp((log2(max(away, 0.25)) + 2.0) / 9.0, 0.0, 1.0);
   outCell = vec4(level, c.y / 32.0, clamp(c.z, 0.0, 1.0), fract(c.w));
 }`;
 

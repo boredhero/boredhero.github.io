@@ -1,5 +1,6 @@
 // Draws a scene at one sample per character, then draws the characters.
 import { Cards, cardShaders } from "./cards.js";
+import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
 import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
@@ -109,7 +110,7 @@ export class Renderer {
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
-    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s])];
+    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...(scene.falling ? [scene.falling.shaders] : [])];
     const needed = ([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at;
     const fresh = sources.filter(needed);
     for (const family of families) {
@@ -203,19 +204,20 @@ export class Renderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
   }
 
-  buildMarks() {
-    const gl = this.gl, n = MARK_SIZE, sheet = document.createElement("canvas"), ctx = sheet.getContext("2d");
-    sheet.width = n * [...MARKS[0]].length;
-    sheet.height = n * MARKS.length;
+  buildMarks(rows = MARKS, n = MARK_SIZE) { // characters to draw at any size and angle
+    const gl = this.gl, sheet = document.createElement("canvas"), ctx = sheet.getContext("2d");
+    sheet.width = n * [...rows[0]].length;
+    sheet.height = n * rows.length;
     ctx.fillRect(0, 0, sheet.width, sheet.height);
     Object.assign(ctx, { fillStyle: "#fff", textAlign: "center", textBaseline: "middle", font: `600 ${Math.round(n * 0.84)}px ${FONT}` });
-    MARKS.forEach((row, y) => [...row].forEach((glyph, x) => ctx.fillText(glyph, (x + 0.5) * n, (y + 0.53) * n)));
-    this.textures.marks = this.texture();
+    rows.forEach((row, y) => [...row].forEach((glyph, x) => ctx.fillText(glyph, (x + 0.5) * n, (y + 0.53) * n)));
+    const marks = this.texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2); // further, and neighbours run together
     gl.generateMipmap(gl.TEXTURE_2D);
+    return marks;
   }
 
   target() {
@@ -231,8 +233,11 @@ export class Renderer {
     const dye = this.texture();
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.cols, this.rows);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, dye, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    return { t, fb, dye };
+    const away = this.texture();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, this.cols, this.rows);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, away, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+    return { t, fb, dye, away };
   }
 
   resize(level, open = false) {
@@ -265,7 +270,7 @@ export class Renderer {
     this.rows = rows;
     for (const key of ["now", "before", "past"]) {
       const old = this.textures[key];
-      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteFramebuffer(old.fb); }
+      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteTexture(old.away); gl.deleteFramebuffer(old.fb); }
       this.textures[key] = this.target();
     }
     this.mix = 1;
@@ -358,7 +363,7 @@ export class Renderer {
       this.buildAtlas();
       this.atlasKey = this.cellKey;
     }
-    if (!this.textures.marks) this.buildMarks();
+    this.textures.marks ||= this.buildMarks();
     const scene = this.sceneProgram(this.scene);
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
@@ -440,5 +445,6 @@ export class Renderer {
       gl.uniform3f(text.at[name], ...mixColor(this.from[key], this.palette[key], this.mix));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.scene.falling) drawFalling(this, state, view, level);
   }
 }

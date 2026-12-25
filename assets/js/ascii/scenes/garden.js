@@ -15,8 +15,9 @@ import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
+import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
-import { FOCAL, camera, cards, choose, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
+import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
 // Every row has the same columns. Both shadow distances increase with either
 // axis gap, so the nearest column and row give the nearest bed for both.
@@ -35,6 +36,7 @@ export default {
   mist: 0.13,
   tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
   uniforms(state, view) {
+    weather.update({ step: state.step, date: currentDate(), hour: state.hour, calm: state.calm });
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
@@ -55,7 +57,7 @@ export default {
     current?.drop();
     return new Light(renderer, growth, holiday, prepared);
   },
-  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate },
+  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate, weather },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};

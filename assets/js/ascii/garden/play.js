@@ -27,6 +27,7 @@ let shadowRevision = 0; // growth and harvest change silhouettes, a passing rust
 // ?month=6.5 pins the season for testing (0 = January).
 const pinned = new URLSearchParams(location.search).get("month");
 let chosen = null; // a date picked from the calendar, or null for today
+export const date = () => chosen ?? new Date();
 export function month() {
   if (chosen === null && pinned !== null) return Number(pinned) % 12;
   const now = chosen ?? new Date();

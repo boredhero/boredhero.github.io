@@ -66,7 +66,7 @@ export function describe({ kind, strength, wind }) {
 export const air = {
   cover: 0, rain: 0, snow: 0, fog: 0, storm: 0, wind: 0.2, // 0 to 1
   wet: 0, // the ground, which dries slowly
-  breeze: [0.4, 0.1], drift: [0, 0], // metres a second, gusts included, and how far it has carried things
+  breeze: [-0.4, 0.1], drift: [0, 0], // metres a second, gusts included, and how far it has carried things
   blown: 0, // seconds by which swaying things run ahead, since a wind hurries them
   flash: 0, bolt: [0, 0], // lightning: its light, then which way it is and which shape it has
 };
@@ -102,7 +102,7 @@ export function update({ step = 0, date, hour, calm = false }) {
   clock += step;
   const gust = 0.5 + 0.5 * Math.sin(clock * 0.43) * Math.sin(clock * 0.19 + 2), speed = 0.25 + 13 * air.wind ** 2 * (0.65 + 0.7 * gust);
   const veer = 0.35 * Math.sin(clock * 0.05);
-  air.breeze = [speed * Math.cos(veer), speed * Math.sin(veer)];
+  air.breeze = [-speed * Math.cos(veer), speed * Math.sin(veer)]; // from the right as you come in, as in the menu
   for (let i = 0; i < 2; i++) air.drift[i] += air.breeze[i] * step;
   air.blown += step * 2.2 * Math.max(0, air.wind - 0.2) * (0.7 + 0.6 * gust);
   lightning(step, calm);

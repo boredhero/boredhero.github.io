@@ -107,7 +107,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
   float shake = !shadow && age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
   float blow = foot.z > ${GLASS.from.toFixed(1)} && foot.z < ${GLASS.to.toFixed(1)} && abs(foot.x) < ${GLASS.half.toFixed(1)} ? 0.0 : uGale.y * uGale.y; // no wind under glass
-  float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) + 0.1 * blow * side.x;
+  float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) - 0.1 * blow * side.x;
   if (it.x > 99.5) gust = 0.0;
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < ${SLOTS}; i++) {

@@ -18,6 +18,11 @@ const qualitySelect = document.querySelector("#scene-quality");
 const autoOption = qualitySelect.querySelector('[value="auto"]');
 const ultraOption = qualitySelect.querySelector('[value="ultra"]');
 const monthSelect = document.querySelector("#scene-month");
+const timeButton = document.querySelector("#scene-time");
+const clock = document.querySelector("#scene-clock");
+const clockRange = document.querySelector("#clock-range");
+const clockLabel = document.querySelector("#clock-label");
+const clockStops = clock.querySelectorAll("[data-hour]");
 const sheet = document.querySelector("#scene-sheet");
 const moreButton = document.querySelector("#scene-more");
 const showFps = document.querySelector("#show-fps");
@@ -61,11 +66,41 @@ function configureQuality() {
 configureQuality();
 ultraDisplay.addEventListener("change", configureQuality);
 
-// Weights for dawn, day, dusk and night from the visitor's own clock.
+// The hour to show: the one picked, or the visitor's own clock.
+let chosenHour = null; // null follows the clock
 function hourNow() {
+  if (chosenHour !== null) return chosenHour;
   const now = new Date();
   return params.has("hour") ? Number(params.get("hour")) : now.getHours() + now.getMinutes() / 60;
 }
+// How far the clock has to turn to reach the hour wanted, the short way round. The light follows smoothly.
+let hourGoal = state.hour;
+function turnClock(step) {
+  if (state.hour === hourGoal) return;
+  const left = ((hourGoal - state.hour + 36) % 24) - 12;
+  state.hour = Math.abs(left) < 0.01 ? hourGoal : (state.hour + left * (1 - Math.exp(-step * 2.5)) + 24) % 24;
+  state.sky = skyFor(state.hour);
+}
+function setHour(hour, glide) {
+  chosenHour = hour;
+  hourGoal = hourNow();
+  const still = !request;
+  if (!glide || still || reducedMotion.matches) turnClock(Infinity);
+  auto.reset();
+  showHour();
+  if (renderer && still) paint();
+}
+function showHour() {
+  const hour = hourNow(), now = chosenHour === null;
+  const time = new Date(2026, 0, 1, Math.floor(hour), Math.floor((hour % 1) * 60 + 0.01)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  timeButton.textContent = now ? "Now" : time;
+  timeButton.setAttribute("aria-label", `Time of day: ${now ? "now" : time}`);
+  clockLabel.textContent = now ? `Now, ${time}` : time;
+  if (Number(clockRange.value) % 24 !== hour) clockRange.value = hour; // both ends of the slider are midnight
+  clockRange.setAttribute("aria-valuetext", now ? `Now, ${time}` : time);
+  for (const stop of clockStops) stop.setAttribute("aria-pressed", stop.dataset.hour === String(chosenHour ?? ""));
+}
+// Weights for dawn, day, dusk and night.
 function skyFor(hour) {
   const bump = (mid, half) => Math.max(0, 1 - Math.abs(hour - mid) / half);
   const dawn = Math.min(1, bump(6.5, 1.75) * 1.6);
@@ -94,6 +129,7 @@ function frame(now) {
   else if (speed.active) showSpeed(gap);
   state.step = step;
   if (playing) state.time += step;
+  turnClock(step);
   const ease = 1 - Math.exp(-step * 5);
   const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
   state.scroll += moved;
@@ -179,9 +215,14 @@ document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement !== root) gardenFullscreen = false;
 });
 
+const menuOpen = () => [sheet, clock].some((menu) => menu.matches(":popover-open"));
+function closeMenus() {
+  for (const menu of [clock, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
+}
+
 // Hides the page's windows so the whole scene can be played with.
 function setBare(value, event) {
-  if (sheet.matches(":popover-open")) sheet.hidePopover();
+  closeMenus();
   root.classList.toggle("bare", value);
   clearButton.setAttribute("aria-pressed", value);
   clearButton.textContent = value ? "Show windows" : "Hide windows";
@@ -295,6 +336,15 @@ monthSelect.addEventListener("change", async () => {
   } catch (error) { fail(error); }
   if (state.roam) monthSelect.blur(); // so the walking keys work again
 });
+// Dragging follows the finger. The buttons turn the clock smoothly instead.
+clockRange.addEventListener("input", () => setHour(Number(clockRange.value) % 24, false));
+for (const stop of clockStops) stop.addEventListener("click", () => setHour(stop.dataset.hour === "" ? null : Number(stop.dataset.hour), true));
+clock.addEventListener("beforetoggle", (event) => { // over its button and clear of the controls, which may have wrapped
+  if (event.newState !== "open") return;
+  const at = timeButton.getBoundingClientRect();
+  clock.style.right = `${Math.max(16, root.clientWidth - at.right)}px`;
+  clock.style.bottom = `${innerHeight - controls.getBoundingClientRect().top + 8}px`;
+});
 reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
 document.addEventListener("visibilitychange", run);
 
@@ -396,18 +446,23 @@ addEventListener("pointermove", (event) => {
 // Small screens keep only the essentials out; the rest moves into a sheet.
 let monthRow;
 function arrange() {
-  if (sheet.matches(":popover-open")) sheet.hidePopover();
+  closeMenus();
+  timeButton.hidden = compact.matches;
   moreButton.hidden = !compact.matches;
   if (compact.matches) {
     const row = document.createElement("label");
     row.append("Quality", qualitySelect);
     monthRow = document.createElement("label");
     monthRow.append("Month", monthSelect);
-    sheet.replaceChildren(nameLabel, switchButton, monthRow, row, fpsRow);
+    clock.removeAttribute("popover"); // open in the sheet, where you can watch the sky while you drag
+    clock.removeAttribute("style");
+    controls.prepend(timeButton);
+    sheet.replaceChildren(nameLabel, switchButton, clock, monthRow, row, fpsRow);
   } else {
     controls.prepend(nameLabel, switchButton);
     monthRow = undefined;
-    moreButton.before(monthSelect, qualitySelect);
+    clock.popover = "auto";
+    moreButton.before(monthSelect, timeButton, clock, qualitySelect);
     sheet.replaceChildren();
   }
 }
@@ -415,12 +470,12 @@ arrange();
 compact.addEventListener("change", () => { arrange(); label(); resetSpeed(); });
 // A tap that only closes the sheet must not also pick something.
 let closing = false;
-addEventListener("pointerdown", () => { closing = sheet.matches(":popover-open"); }, { capture: true, passive: true });
+addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true, passive: true });
 
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
-addEventListener("keydown", (event) => { if (event.key === "Escape" && !sheet.matches(":popover-open") && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { if (renderer) label(); });
+addEventListener("keydown", (event) => { if (event.key === "Escape" && !menuOpen() && root.classList.contains("bare")) setBare(false); });
+addEventListener("resize", () => { if (clock.matches(":popover-open")) clock.hidePopover(); if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
@@ -433,9 +488,10 @@ canvas.addEventListener("webglcontextrestored", async () => { try { await begin(
 async function boot() {
   try {
     await begin();
-    const tell = () => { state.hour = hourNow(); state.sky = skyFor(state.hour); };
-    tell();
-    setInterval(tell, 60_000);
+    hourGoal = hourNow();
+    turnClock(Infinity);
+    showHour();
+    setInterval(() => { hourGoal = hourNow(); if (!request) turnClock(Infinity); showHour(); }, 60_000);
     state.scroll = scrollGoal();
     label();
     paint();

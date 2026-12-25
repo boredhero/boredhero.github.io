@@ -12,10 +12,11 @@ import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
 import { moonBeam, MOONLIGHT } from "../garden/moon.js";
 import { SoilContacts } from "../garden/soil.js";
 import { prepareFoliage } from "../garden/foliage.js";
+import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { SUNBEAMS } from "../garden/percy.js";
-import { FOCAL, camera, cards, choose, press, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
+import { FOCAL, camera, cards, choose, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
 // Every row has the same columns. Both shadow distances increase with either
 // axis gap, so the nearest column and row give the nearest bed for both.
@@ -45,6 +46,7 @@ export default {
     };
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
+  falling: { shaders: falling.shaders, now: (state, view, level) => falling.now(state, view, level, seasons(), nightWeight(state.hour)) },
   shaders: LIGHT_SHADERS,
   prepareLight: (url) => prepareFoliage(url, sizes()),
   light(renderer, prepared, current) {
@@ -396,27 +398,6 @@ vec4 beyond(vec3 rd) {
   paint(mix(mix(air, lit, wisp), mix(shade, lit, heap.y), heap.x) / max(day, 0.01), 0.95);
   return vec4(bright * mix(0.86 - 0.16 * high + 0.2 * wisp, 0.84 + 0.6 * heap.y, heap.x), WATER, 0.0, 0.0);
 }
-// Petals, fireflies, leaves or snow, drifting in layers.
-bool drifting(vec2 p, float best, inout vec4 c) {
-  if (indoors(eye)) return false;
-  for (int i = 0; i < 3; i++) {
-    float f = float(i), size = 3.2 + f * 2.2, deep = 2.5 + f * 2.5;
-    if (deep > best) return false;
-    float fall = seasonal(vec3(0.16), vec3(-0.015), vec3(0.2), vec3(0.24)).x;
-    vec2 at = p * size + vec2(sin(uTime * 0.35 + f * 2.0) * 0.35 + uTime * 0.05, uTime * fall * (1.6 - 0.25 * f) + f * 7.0);
-    vec2 g = floor(at), d = fract(at) - 0.5 - (vec2(hash(g + f), hash(g + 8.0 + f)) - 0.5) * 0.7;
-    float s = hash(g + 21.0 + f), few = seasonal(vec3(0.86), vec3(0.94), vec3(0.84), vec3(0.3)).x;
-    vec2 one = vec2(0.6, 1.0) * cellHeight() * size * (uSeason.w > 0.5 ? 0.5 : 0.85 - 0.15 * f);
-    if (s < few || (uSeason.y > 0.5 && p.y > 0.55) || any(greaterThan(abs(d), one))) continue;
-    float fly = uSeason.y > 0.5 ? smoothstep(0.1, 0.9, sin(uTime * 0.7 + s * 200.0)) : 0.75;
-    if (fly < 0.05) continue;
-    paint(seasonal(vec3(1.0, 0.76, 0.85), vec3(1.0, 0.92, 0.55), mix(vec3(0.96, 0.6, 0.35), vec3(0.95, 0.78, 0.4), s), vec3(0.93, 0.93, 1.0)), 0.95);
-    c = uSeason.w > 0.5 || uSeason.y > 0.5 ? vec4(fly * 0.85, SPARK, 0.0, 0.0) : vec4(fly, STROKE, 0.0, 0.5 + sin(uTime + s * 40.0) * 0.4);
-    return true;
-  }
-  return false;
-}
-
 // Snow lies in soft drifts, blue in the hollows, with a glint here and there
 vec4 snowfield(vec2 at, float pad) {
   float drift = 0.6 * noise(at * vec2(0.8, 1.1) + 3.0) + 0.3 * noise(at * 2.3) + 0.1 * noise(at * 9.0) * smoothstep(0.12, 0.04, pad);
@@ -532,7 +513,6 @@ vec4 scene(vec2 p) {
   vec3 boardNormal = vec3(0, 1, 0);
   float fruitY = 0.0;
 
-  if (drifting(p, 1e4, c)) { vec4 flake = c, tone = dye; if (hash(floor(p * 40.0)) > -1.0) { dye = tone; return flake; } }
 
   // String lights over the path outside, grow lamps inside
   float ahead = f.z < 0.0 ? -1.0 : 1.0, first = floor(eye.z / LAMP_GAP);
@@ -800,6 +780,7 @@ vec4 scene(vec2 p) {
     float extra = c.x - 0.74;
     c.x = 0.74 + 0.26 * extra / (0.26 + extra);
   }
+  away = best;
   return c;
 }`,
 };

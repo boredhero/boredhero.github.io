@@ -1,5 +1,6 @@
 // Draws a scene at one sample per character, then draws the characters.
 import { Cards, cardShaders } from "./cards.js";
+import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
 import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
@@ -109,7 +110,7 @@ export class Renderer {
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
-    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s])];
+    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...(scene.falling ? [scene.falling.shaders] : [])];
     const needed = ([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at;
     const fresh = sources.filter(needed);
     for (const family of families) {
@@ -231,8 +232,11 @@ export class Renderer {
     const dye = this.texture();
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.cols, this.rows);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, dye, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    return { t, fb, dye };
+    const away = this.texture();
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, this.cols, this.rows);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, away, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
+    return { t, fb, dye, away };
   }
 
   resize(level, open = false) {
@@ -265,7 +269,7 @@ export class Renderer {
     this.rows = rows;
     for (const key of ["now", "before", "past"]) {
       const old = this.textures[key];
-      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteFramebuffer(old.fb); }
+      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteTexture(old.away); gl.deleteFramebuffer(old.fb); }
       this.textures[key] = this.target();
     }
     this.mix = 1;
@@ -440,5 +444,6 @@ export class Renderer {
       gl.uniform3f(text.at[name], ...mixColor(this.from[key], this.palette[key], this.mix));
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+    if (this.scene.falling) drawFalling(this, state, view, level);
   }
 }

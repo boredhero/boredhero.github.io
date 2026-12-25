@@ -7,7 +7,7 @@ import { GRID, MIN, SIZE, THICKEST, leaves, sameSizes } from "./foliage.js";
 const f = (v) => v.toFixed(3);
 const list = (v) => v.map(f).join(", ");
 
-const LAMPS = `
+export const LAMPS = `
 const vec3 MAP_MIN = vec3(${list(MIN)}), MAP_SIZE = vec3(${list(SIZE)});
 const float GLASS_FROM = ${f(GLASS.from)}, GLASS_TO = ${f(GLASS.to)}, GLASS_HALF = ${f(GLASS.half)};
 const float LAMP_GAP = 1.15, LAMPS_FROM = ${f(FENCE.from + 1)}, LAMPS_TO = 48.0;

@@ -1,15 +1,13 @@
 // Ray-traced light for the garden. Leaves become a coarse 3D map of how much light they stop.
 // Rays from every point to the lamps nearby dim as they pass through it, then bounce once.
-// The lamps never move, so this is traced once, into 3D textures the scene reads for each
-// character. Only the lantern under the pointer is traced live.
+// The lamps stay put, so each character samples the precomputed light.
 import { FENCE, GLASS } from "./plan.js";
 import { GRID, MIN, SIZE, THICKEST } from "./foliage.js";
 
 const f = (v) => v.toFixed(3);
 const list = (v) => v.map(f).join(", ");
 
-const TRACE = `
-uniform highp sampler3D uLeaves;
+const LAMPS = `
 const vec3 MAP_MIN = vec3(${list(MIN)}), MAP_SIZE = vec3(${list(SIZE)});
 const float GLASS_FROM = ${f(GLASS.from)}, GLASS_TO = ${f(GLASS.to)}, GLASS_HALF = ${f(GLASS.half)};
 const float LAMP_GAP = 1.15, LAMPS_FROM = ${f(FENCE.from + 1)}, LAMPS_TO = 48.0;
@@ -20,7 +18,6 @@ vec3 lampAt(float z, float side) {
   return growLamp(z) ? vec3(side * 2.15, 2.22, z) : vec3(side * 1.05, 2.3 - 0.16 * abs(sin(z * 1.366)), z);
 }
 vec3 onMap(vec3 q) { return (q.xzy - MAP_MIN) / MAP_SIZE; }
-float leaves(vec3 q) { return q.y > MAP_SIZE.z ? 0.0 : texture(uLeaves, onMap(q)).r * ${f(THICKEST)}; }
 uniform float uHoliday; // see holidays.js
 vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
   vec3 warm = vec3(1.0, 0.86, 0.66);
@@ -32,7 +29,16 @@ vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
   if (day == 4) return n == 0 ? vec3(1.0, 0.32, 0.32) : n == 2 ? vec3(0.4, 0.55, 1.0) : vec3(1.0, 0.97, 0.94);
   if (day == 6) return n == 0 ? vec3(1.0, 0.45, 0.7) : n == 1 ? vec3(1.0, 0.8, 0.36) : n == 2 ? vec3(0.4, 0.8, 1.0) : vec3(0.7, 0.5, 1.0);
   return n % 2 == 0 ? vec3(1.0, 0.8, 0.36) : vec3(1.0, 0.96, 0.9);
-}
+}`;
+
+const BAKE = `#version 300 es
+precision highp float;
+precision highp int;
+uniform float uLayer;
+layout(location = 0) out vec4 result;
+${LAMPS}
+uniform highp sampler3D uLeaves;
+float leaves(vec3 q) { return q.y > MAP_SIZE.z ? 0.0 : texture(uLeaves, onMap(q)).r * ${f(THICKEST)}; }
 // What a bulb casts. Coloured ones are deepened, or neighbours would blend back to white, at the same strength
 vec3 lampLight(float z, float side) {
   vec3 warm = vec3(1.22, 0.96, 0.62), c = bulbColor(z, side), part = vec3(0.3, 0.5, 0.2);
@@ -46,17 +52,9 @@ float through(vec3 a, vec3 b, int steps) {
   float sum = 0.0;
   for (int i = 0; i < steps; i++) sum += leaves(a + d * (float(i) + 0.5));
   return exp(-sum * length(d));
-}`;
-
-const BAKE = `#version 300 es
-precision highp float;
-precision highp int;
-uniform float uLayer;
-layout(location = 0) out vec4 result;
-${TRACE}
+}
 vec3 here() { return (MAP_MIN + MAP_SIZE * vec3(gl_FragCoord.xy, uLayer + 0.5) / vec3(${list(GRID)})).xzy; }`;
 
-// Both the baked lamps and the live lantern see the same glass and doorways.
 const WALLS = `
 float walls(vec3 a, vec3 b) { // the greenhouse: brick stops light, glass lets most of it through
   if (max(a.z, b.z) < GLASS_FROM || min(a.z, b.z) > GLASS_TO) return 1.0;
@@ -122,19 +120,13 @@ void main() {
   lampOnly = vec4(sqrt(clamp(lamps * 0.5, 0.0, 1.0)), open / most);
 }`;
 
-// For the scene pass, which defines eye, FOCAL and dye
 export const LIGHT_IN_SCENE = `
-#define OWN_POINTER
-${TRACE}
-${WALLS}
+${LAMPS}
 uniform highp sampler3D uLight, uLampOnly;
 uniform vec4 uPercy;
-// Keep the light reaching this character for material shading, including occlusion.
-struct LampLight { float baked; float lantern; vec3 direction; };
-// q: the point seen, along rd. ahead: the direction under the pointer. halo: distance from the pointer, squared
-void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool carded, bool ground, float moonlight, inout vec4 c, out LampLight lamps) {
-  lamps = LampLight(0.0, 0.0, vec3(0, 1, 0));
-  if (carded && (c.y == LIGHT || c.y == EYE)) return; // shines by itself, as cats' eyes do
+// Return the lamp intensity for material highlights and moonlight shading.
+float relight(vec3 q, vec3 rd, float fog, float sky, bool carded, bool ground, float moonlight, inout vec4 c) {
+  if (carded && (c.y == LIGHT || c.y == EYE)) return 0.0; // shines by itself, as cats' eyes do
   bool fur = c.y == FUR, petal = carded && c.y >= PETAL && c.y <= SEED;
   vec3 s = q - rd * 0.14; // just in front of the surface
   s.y = max(s.y, 0.0) + (ground ? 0.07 : 0.03);
@@ -154,10 +146,8 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
     l.rgb = mix(l.rgb, night, uNight);
     if (!inside) l.rgb += moonFill(l.a, lampPower, moonlight);
   }
-  vec3 cat = uPercy.xyz + vec3(0, 0.23, 0);
   if (!carded) l *= 1.0 - 0.6 * (1.0 - smoothstep(0.1, 0.42, length((q - uPercy.xyz) * vec3(1, 2, 1)))); // Percy's shadow
   float lit = dot(l.rgb, vec3(0.3, 0.5, 0.2)), around = inside ? 0.5 : 0.66 * sky * mix(0.3, 1.0, l.a);
-  lamps.baked = inside ? lit : mix(lit, lampPower, uNight);
   c.x *= (fur ? 0.72 * sky + 0.5 * lit : petal ? 1.15 * around + 0.8 * lit : around + 2.0 * lit) * mix(0.55, 1.0, fog);
   c.z = clamp(c.z + lit * (ground ? 0.3 : 0.16), 0.0, 0.7);
   vec3 hue = l.rgb / max(lit, 0.02);
@@ -177,28 +167,7 @@ void relight(vec3 q, vec3 rd, vec3 ahead, float halo, float fog, float sky, bool
     dye.rgb *= mix(vec3(1), tone, weight);
     c.x *= 1.0 + weight * (0.3 * exposure - 0.06);
   }
-  if (uPointerOn < 0.01) return;
-  // The pointer is a lantern, 2.6 m into the scene or just above the ground
-  float near = uPointerOn * exp(-halo * 40.0);
-  c.x += near * 0.3 * (0.3 + c.x);
-  c.z = max(c.z, near * 0.6);
-  vec3 at = eye + ahead * min(2.6, ahead.y < 0.0 ? (eye.y - 0.3) / -ahead.y : 9.0), v = at - s;
-  float d2 = max(dot(v, v), 0.00001);
-  if (d2 > 20.0) return;
-  float w = uPointerOn / (1.0 + 0.8 * d2) * (1.0 - smoothstep(8.0, 20.0, d2)) * walls(s, at);
-  if (w <= 0.0) return;
-  w *= through(s, at, 10);
-  if (!fur) { // Percy blocks it too
-    float k = clamp(dot(cat - s, v) / d2, 0.0, 1.0);
-    w *= 1.0 - 0.9 * (1.0 - smoothstep(0.16, 0.4, length((s + v * k - cat) * vec3(1, 0.8, 1))));
-  }
-  lamps.direction = v * inversesqrt(d2);
-  float back = carded && (c.y == STROKE || c.y >= LEAFY) ? smoothstep(-0.1, 0.5, dot(lamps.direction, rd)) : 0.0; // shining through leaves
-  w /= 1.0 + 0.7 * w; // so that nearby ground keeps its texture
-  lamps.lantern = w;
-  c.x += w * (1.2 + 0.7 * back) * (0.1 + c.x);
-  c.z = max(c.z, w * (0.6 - 0.35 * back));
-  dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.15, 1.2, 0.55), back * w);
+  return inside ? lit : mix(lit, lampPower, uNight);
 }`;
 
 export const LIGHT_SHADERS = [DIRECT, BOUNCE];
@@ -206,7 +175,7 @@ export class Light {
   constructor(renderer, foliage, holiday) {
     const { gl } = renderer;
     this.gl = gl;
-    this.leaves = this.volume(gl.R8);
+    const leaves = this.volume(gl.R8);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, ...GRID, gl.RED, gl.UNSIGNED_BYTE, foliage);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
@@ -219,7 +188,7 @@ export class Light {
       const { p, at } = renderer.program(source);
       gl.useProgram(p);
       gl.uniform1f(at.uHoliday, holiday);
-      this.use(at.uLeaves, 11, this.leaves);
+      this.use(at.uLeaves, 11, leaves);
       this.use(at.uDirect, 12, from);
       if (source === BOUNCE) gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
       for (let y = 0; y < GRID[2]; y++) {
@@ -231,6 +200,7 @@ export class Light {
     }
     gl.deleteFramebuffer(fb);
     gl.deleteTexture(direct);
+    gl.deleteTexture(leaves);
   }
   volume(format) {
     const { gl } = this, t = gl.createTexture();
@@ -247,9 +217,8 @@ export class Light {
     gl.bindTexture(gl.TEXTURE_3D, texture);
     if (place) gl.uniform1i(place, unit);
   }
-  drop() { for (const t of [this.leaves, this.light, this.lampOnly]) this.gl.deleteTexture(t); }
+  drop() { for (const t of [this.light, this.lampOnly]) this.gl.deleteTexture(t); }
   bind({ at }) {
-    this.use(at.uLeaves, 11, this.leaves);
     this.use(at.uLight, 12, this.light);
     this.use(at.uLampOnly, 5, this.lampOnly);
   }

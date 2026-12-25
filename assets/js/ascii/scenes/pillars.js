@@ -134,7 +134,6 @@ vec4 scene(vec2 p) {
   // The lamp threads the gap between the centre and its neighbours
   float la = uTime * 0.11 + 1.4;
   lamp = vec3(cos(la) * 2.2, 2.7 + 1.1 * sin(uTime * 0.17), sin(la) * 2.2);
-  lamp += side * uPointer.x * 0.5 * uPointerOn;
 
   float ground = rd.y < -1e-3 ? -eye.y / rd.y : 1e4;
   Hit h = trace(eye, rd, min(ground, FAR), 18, 42);

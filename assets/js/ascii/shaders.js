@@ -43,8 +43,8 @@ float eyeChar(int place) { return pow((float(place) + 0.5) / 12.0, 1.0 / 0.72); 
 
 export const sceneShader = (body) => `#version 300 es
 precision highp float;
-uniform vec2 uCell, uCenter, uPointer;
-uniform float uScale, uTime, uScroll, uPointerOn;
+uniform vec2 uCell, uCenter;
+uniform float uScale, uTime, uScroll;
 uniform sampler2D uPast, uPastDye; // the previous frame
 uniform float uKeep; // how much of it to keep
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
@@ -72,15 +72,7 @@ void main() {
     ring += w;
   }
   vec4 c = scene(p);
-#ifdef OWN_POINTER
-  float lamp = 0.0; // the scene lights things from the pointer itself
-#else
-  float lamp = uPointerOn * exp(-dot(p - uPointer, p - uPointer) * 9.0);
-#endif
-  if (c.y > 0.5) {
-    c.x += (lamp * 0.38 + ring * 0.3) * (0.3 + c.x);
-    c.z = max(c.z, lamp * 0.75 * (c.y == LIGHT || c.y == SPARK ? 0.0 : 1.0));
-  }
+  if (c.y > 0.5) c.x += ring * 0.3 * (0.3 + c.x);
   outDye = clamp(dye, 0.0, 1.0);
   float level = pow(clamp(c.x, 0.0, 1.0), 0.72);
   if (uKeep > 0.0) { // ease towards the new brightness, so small sways do not flicker
@@ -93,14 +85,56 @@ void main() {
   outCell = vec4(level, c.y / 32.0, clamp(c.z, 0.0, 1.0), fract(c.w));
 }`;
 
+const FLOW = `${WIND}
+// The sky shares these strokes, but keeps its own pace.
+float flowTime(int kind) { return kind == 22 ? uTime : windTime(); }
+bool flows(int mat) { return mat > 20 && mat < 24; }`;
+
+// Both paths use the same motion equations. Only coverage depends on the pixel.
+const MOTION = `vec2 z = vec2(n);
+        float h1 = hash(z + 3.0), h2 = hash(z + 11.0), a = s.a * 6.28318 + (h1 - 0.5) * 0.35;
+        float life = fract(time * 0.95 * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
+        vec2 way = vec2(cos(a), sin(a)), mid = (z + 0.5 + (vec2(h2, h1) - 0.5) * 0.9) * uCell + way * (life - 0.5) * uCell.y * (0.9 + 0.45 * uDream);
+        float reach = uCell.y * (0.5 + 0.4 * h2) * (0.55 + 0.45 * shown)`;
+
+const CACHED_MOTION = `vec4 geometry = uintBitsToFloat(texelFetch(uGeometry, n, 0));
+        vec4 shape = uintBitsToFloat(texelFetch(uShape, n, 0));
+        vec2 way = geometry.xy, mid = geometry.zw;
+        float h1 = shape.x, h2 = shape.y, shown = shape.z, reach = shape.w`;
+
+// One texel per character cell. Store float bits exactly in integer targets.
+export const STROKES = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uNow;
+uniform vec2 uCell;
+uniform float uTime, uDream;
+layout(location = 0) out uvec4 outGeometry;
+layout(location = 1) out uvec4 outShape;
+${NOISE}
+${FLOW}
+void main() {
+  ivec2 n = ivec2(gl_FragCoord.xy);
+  vec4 s = texelFetch(uNow, n, 0);
+  int kind = int(s.g * 32.0 + 0.5);
+  if (!flows(kind)) {
+    outGeometry = outShape = uvec4(0);
+    return;
+  }
+  float time = flowTime(kind);
+  ${MOTION};
+  outGeometry = floatBitsToUint(vec4(way, mid));
+  outShape = floatBitsToUint(vec4(h1, h2, shown, reach));
+}`;
+
 // Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.
-export const TEXT = `#version 300 es
+const textShader = (cached) => `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore, uMarks;
 uniform vec2 uCell, uSize;
 uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uDream;
-uniform bool uRich;
+uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape;" : ""}
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
 ${NOISE}
@@ -123,10 +157,7 @@ vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
   vec3 own = mix(mix(lo, hi, c.r), dye.rgb * (0.4 + 0.6 * c.r), dye.a);
   return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
-${WIND}
-// The sky shares these strokes, but keeps its own pace.
-float flowTime(int kind) { return kind == 22 ? uTime : windTime(); }
-bool flows(int mat) { return mat > 20 && mat < 24; }
+${FLOW}
 bool dabbed(int mat) { return mat == 19; } // painted, not lettered
 void main() {
   vec2 f = gl_FragCoord.xy;
@@ -214,11 +245,7 @@ void main() {
         int kind = int(s.g * 32.0 + 0.5);
         if (!flows(kind)) continue;
         float time = flowTime(kind);
-        vec2 z = vec2(n);
-        float h1 = hash(z + 3.0), h2 = hash(z + 11.0), a = s.a * 6.28318 + (h1 - 0.5) * 0.35;
-        float life = fract(time * 0.95 * (0.16 + 0.12 * h2) * (0.5 + 0.5 * uDream) + h1 * 7.0), shown = sin(life * 3.14159);
-        vec2 way = vec2(cos(a), sin(a)), mid = (z + 0.5 + (vec2(h2, h1) - 0.5) * 0.9) * uCell + way * (life - 0.5) * uCell.y * (0.9 + 0.45 * uDream);
-        float reach = uCell.y * (0.5 + 0.4 * h2) * (0.55 + 0.45 * shown), t = dot(f - mid, way) / reach;
+        ${cached ? CACHED_MOTION : MOTION}, t = dot(f - mid, way) / reach;
         if (abs(t) > 1.0) continue;
         float off = abs(dot(f - mid, vec2(-way.y, way.x)) - uCell.y * 0.16 * sin(t * 2.2 + h1 * 6.3 + time * 0.855)), thick = uCell.y * (0.07 + 0.05 * h2) * sqrt(1.0 - t * t);
         float ink = smoothstep(thick + 0.5 * uPx, thick - 0.4 * uPx, off) * shown;
@@ -266,6 +293,9 @@ void main() {
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);
 }`;
+
+export const TEXT = textShader(false);
+export const CACHED_TEXT = textShader(true);
 
 // Large characters that ride the currents: a row each for trees, sky and grass
 export const MARKS = ["&%§@8SQ{}G∂$∞↺↻∑╭╯ßæ", "~≈∞∫°oO*↺↻()╭╮╯╰+◊∂«", "/|(){}lJfjt!∫√╱╲╯╰Y¡"];

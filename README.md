@@ -43,6 +43,11 @@ The inline ASCII meadow appears while the first scene loads. If it takes more th
 half a second, CSS animates the fireflies unless the visitor prefers reduced motion.
 The first WebGL frame fades in over the meadow as soon as it's ready.
 
+During startup, the renderer keeps at most two shader programs in flight
+when WebGL supports `KHR_parallel_shader_compile`. It submits the next
+program as soon as either finishes. This helps keep scrolling responsive
+while the garden loads. Without the extension it submits the whole batch.
+
 The renderer compiles shaders for other scenes when you first select them.
 The current scene stays visible during that first switch. Returning to a
 scene reuses its compiled shaders.
@@ -86,6 +91,13 @@ reduces moiré as those details shrink into the distance. The path gradually
 emphasizes every second and then every fourth grout line to keep the brick
 pattern visible farther down the walk.
 
+On Medium, High and Ultra, the garden computes the motion of each flowing
+stroke once per character cell per frame. The text pass reads the result
+from two full-precision textures and draws the stroke edges at screen
+resolution. The textures use 32 bytes per cell (about 8 MiB for a 960 × 270
+grid). During scene transitions or if the cache is unavailable, the text
+pass computes the same motion directly.
+
 `cards.js` places plants and Percy the cat in the scene with depth sorting and
 click detection. The garden groups visible cards into distance bands, then
 sorts by exact distance within each band. It reuses the sorting buffers
@@ -121,8 +133,8 @@ visibility. To build the foliage map, it calculates each plant's density by
 height and distance from the stem separately, then combines those values
 for each cell. At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
-character. The pointer lantern and fixed lamps share the same rules for
-greenhouse brick, glass and open doorways.
+character. Greenhouse brick blocks lamp light, glass lets most of it through
+and open doorways let it pass freely.
 
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)

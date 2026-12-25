@@ -1,10 +1,12 @@
 // Draws a scene at one sample per character, then draws the characters.
 import { Cards, cardShaders } from "./cards.js";
-import { VERTEX, TEXT, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
+import { createStrokeCache } from "./strokes.js";
+import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
-const pause = () => new Promise((r) => setTimeout(r, 25));
+const STARTUP_LIMIT = 2;
+const pause = (ms = 25) => new Promise((r) => setTimeout(r, ms));
 const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const mixColor = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 const paletteOf = (scene) =>
@@ -23,6 +25,10 @@ export class Renderer {
     this.parallel = gl.getExtension("KHR_parallel_shader_compile");
     this.built = new Map();
     this.text = undefined;
+    this.strokeCache = null;
+    this.strokePass = null;
+    this.cachedText = null;
+    this.strokesDisabled = false;
     this.programs = new Map();
     this.textures = {};
     this.atlasKey = "";
@@ -65,18 +71,47 @@ export class Renderer {
     }
     return made;
   }
+  // A burst of shader links can stall scrolling during the first page load.
+  // Refill the queue as any program finishes, even if an earlier one is still busy.
+  async compilePrograms(sources) {
+    const { gl, parallel, built } = this;
+    const limit = parallel && !built.size ? STARTUP_LIMIT : sources.length;
+    const pending = new Set();
+    let next = 0;
+    while (next < sources.length || pending.size) {
+      if (gl.isContextLost() || built !== this.built) return;
+      const start = next;
+      while (next < sources.length && pending.size < limit) {
+        pending.add(this.compile(...sources[next++]).p);
+      }
+      if (!parallel) return;
+      if (next !== start && limit < sources.length) gl.flush();
+      for (const p of pending) {
+        if (gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) pending.delete(p);
+      }
+      if (next < sources.length) {
+        if (pending.size === limit) await pause(8);
+      } else if (pending.size) await pause();
+    }
+  }
+
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
-    const sources = [[TEXT], [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...families.map((f) => cardShaders(scene, f))];
+    const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
+    const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...families.map((f) => cardShaders(scene, f))];
     if (scene.cards?.contacts) sources.push(scene.cards.contacts.shaders);
     const fresh = sources.filter(([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at);
     if (!fresh.length) return;
-    const programs = fresh.map((s) => this.compile(...s).p);
-    if (this.parallel) while (!gl.isContextLost() && !programs.every((p) => gl.getProgramParameter(p, this.parallel.COMPLETION_STATUS_KHR))) await pause();
+    const built = this.built;
+    await this.compilePrograms(fresh);
+    if (gl.isContextLost() || built !== this.built) return;
     await this.settled();
     if (gl.isContextLost()) return;
-    for (const s of fresh) this.program(...s);
+    for (const s of fresh) {
+      if (s[0] !== STROKES && s[0] !== CACHED_TEXT) this.program(...s);
+    }
+    if (this.useStrokes(scene)) this.prepareStrokes();
     if (families.length) { this.cardsOf(scene).warm(families); await this.settled(); }
   }
   // Waits for the graphics card to catch up. Asking it anything else directly would freeze the page until it had.
@@ -92,9 +127,25 @@ export class Renderer {
     return this.programs.get(scene.id);
   }
 
+  useStrokes(scene) {
+    return scene.strokes && this.rich && !this.strokesDisabled;
+  }
+
+  prepareStrokes() {
+    try {
+      this.strokePass ||= this.program(STROKES);
+      this.cachedText ||= this.program(CACHED_TEXT);
+    } catch (error) {
+      // A driver can reject the optional integer outputs or samplers.
+      this.strokesDisabled = true;
+      console.warn("Using direct stroke rendering", error);
+    }
+  }
+
   texture() {
     const gl = this.gl;
     const t = gl.createTexture();
+    if (!t) return null;
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
@@ -164,6 +215,7 @@ export class Renderer {
 
   resize(level, open = false) {
     const gl = this.gl;
+    this.rich = level.rich;
     const box = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, level.maxDpr);
     const small = box.width < 700;
@@ -182,8 +234,13 @@ export class Renderer {
     this.canvas.width = width;
     this.canvas.height = height;
     this.cellKey = this.cell.join();
-    this.cols = Math.ceil(width / this.cell[0]);
-    this.rows = Math.ceil(height / this.cell[1]);
+    const cols = Math.ceil(width / this.cell[0]), rows = Math.ceil(height / this.cell[1]);
+    if (cols !== this.cols || rows !== this.rows) {
+      this.strokeCache?.drop();
+      this.strokeCache = null;
+    }
+    this.cols = cols;
+    this.rows = rows;
     for (const key of ["now", "before", "past"]) {
       const old = this.textures[key];
       if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteFramebuffer(old.fb); }
@@ -248,6 +305,34 @@ export class Renderer {
     return done ? cards.ask(...at, done) : cards.under(...at);
   }
 
+  // A quality change can enable strokes without switching scenes.
+  strokesForFrame() {
+    if (!this.useStrokes(this.scene)) {
+      this.strokeCache?.drop();
+      this.strokeCache = null;
+      return null;
+    }
+    // Fades can take strokes from either scene, so use the original text pass.
+    if (this.mix < 1) return null;
+    if (!this.strokeCache) {
+      this.prepareStrokes();
+      if (this.strokesDisabled) return null;
+      this.strokeCache = createStrokeCache(this);
+      if (!this.strokeCache) this.strokesDisabled = true;
+    }
+    return this.strokeCache;
+  }
+
+  // Both passes use the same cell geometry and animation clock.
+  useCells(program, state) {
+    const { gl } = this, { p, at } = program;
+    gl.useProgram(p);
+    gl.uniform1i(at.uNow, 0);
+    gl.uniform2f(at.uCell, ...this.cell);
+    gl.uniform1f(at.uTime, state.time);
+    gl.uniform1f(at.uDream, state.dream ?? 2);
+  }
+
   draw(state, level) {
     const gl = this.gl;
     // The initial resize happens during font loading. Rasterize only when ready to draw.
@@ -272,8 +357,6 @@ export class Renderer {
     gl.uniform1f(scene.at.uScale, this.scale);
     gl.uniform1f(scene.at.uTime, state.time);
     gl.uniform1f(scene.at.uScroll, state.scroll);
-    gl.uniform2f(scene.at.uPointer, ...state.pointer);
-    gl.uniform1f(scene.at.uPointerOn, state.pointerOn);
     if (view) {
       gl.uniform3f(scene.at.uEye, ...view.eye);
       gl.uniform3f(scene.at.uTarget, ...view.target);
@@ -296,7 +379,8 @@ export class Renderer {
     this.lightOf(this.scene)?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
-    const text = (this.text ||= this.program(TEXT));
+    const strokes = this.strokesForFrame();
+    const text = strokes ? this.cachedText : (this.text ||= this.program(TEXT));
     // Only a transition needs the old scene. Otherwise reuse the frame we just drew.
     const before = this.mix < 1 ? this.textures.before : now;
     gl.activeTexture(gl.TEXTURE1);
@@ -310,23 +394,25 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, now.t);
     gl.generateMipmap(gl.TEXTURE_2D);
+    if (strokes) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, strokes.fb);
+      this.useCells(this.strokePass, state);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(text.p);
-    gl.uniform1i(text.at.uNow, 0);
+    this.useCells(text, state);
+    strokes?.bind(text.at);
     gl.uniform1i(text.at.uBefore, 1);
+    gl.uniform1f(text.at.uMix, this.mix);
     gl.uniform1i(text.at.uAtlas, 2);
     gl.activeTexture(gl.TEXTURE13);
     gl.bindTexture(gl.TEXTURE_2D, this.textures.marks);
     gl.uniform1i(text.at.uMarks, 13);
     gl.uniform1i(text.at.uDye, 4);
     gl.uniform1i(text.at.uDyeBefore, 5);
-    gl.uniform2f(text.at.uCell, ...this.cell);
     gl.uniform1f(text.at.uPx, this.dpr);
-    gl.uniform1f(text.at.uMix, this.mix);
-    gl.uniform1f(text.at.uTime, state.time);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
-    gl.uniform1f(text.at.uDream, state.dream ?? 2);
     gl.uniform1f(text.at.uSun, state.sky[1] + 0.3 * (state.sky[0] + state.sky[2]));
     const horizon = view ? view.horizon : this.scene.horizon;
     gl.uniform1f(text.at.uHorizon, (this.center[1] + horizon * this.scale) / this.canvas.height);

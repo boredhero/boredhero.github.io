@@ -26,9 +26,10 @@
   <!-- The canvas fits its own box, so it needs one even if the stylesheet is missing or out of date -->
   <style>#ascii { position: fixed; z-index: -1; inset: 0 0 auto; width: 100%; height: 100vh; }</style>
   <!-- Raise v with each release, so a browser never pairs new files with old saved ones -->
-  <link rel="stylesheet" href="assets/css/site.css?v=11">
+  <link rel="stylesheet" href="assets/css/site.css?v=12">
   <script src="assets/js/site.js?v=3" defer></script>
-  <script src="assets/js/background.js?v=57" type="module"></script>
+  <noscript><style>#loading { display: none; }</style></noscript>
+  <script src="assets/js/background.js?v=57" type="module" onerror="document.documentElement.classList.add('no-ascii')"></script>
 
   <script type="application/ld+json">
   {
@@ -203,6 +204,29 @@
     <i style="left:73%;--y:.61">+</i>
     <i style="left:82%;--y:.69">+</i>
     <i style="left:92%;--y:.48">*</i>
+    <!-- Wildflower. Reserve the full width so the word stays put as the flowers appear. -->
+    <div id="loading">
+      <svg viewBox="-4 -6 738 144" fill="white" stroke="white" stroke-width="1.18" stroke-linejoin="round">
+        <text y="13"> .o*o.                            .o*</text>
+        <text y="24.5">  *O*                              *o   .*.</text>
+        <text y="36">  o*o                              o*   '*'</text>
+        <text y="47.5">  *O*        .o*o.   .o*o.     .o*o*o        .o*.o*.     .o*o*.</text>
+        <text y="59">  o*o       *O* *O* *'  *O*   *O*  o*  .o*    *o' *O*   *O*  o*</text>
+        <text y="70.5">  *O*      o*    *o  .o*o*o  o*    *o   *o    o*   *o  o*    *o</text>
+        <text y="82">  o*o   ,* *O    O* o*   O*  *O    o*   o*    *o   o*  *O    o*</text>
+        <text y="93.5">  *O*  oO   *o. .o* *o. .o*   *o. .o*   *o    o*   *o   *o. .o*</text>
+        <text y="105">.*o*o*O*.    '*o*'   '*o' *.   '*o' *. .o*.  .o*. .o*.   '*o'*o</text>
+        <text y="116.5">                                                        *.   o*</text>
+        <text y="128">                                                         '*o*'</text>
+        <g id="loading-flower">
+          <text x="624" y="82">.*.</text>
+          <text x="624" y="93.5">*O*</text>
+          <text x="624" y="105">'*'</text>
+        </g>
+        <use href="#loading-flower" x="38.4"/>
+        <use href="#loading-flower" x="76.8"/>
+      </svg>
+    </div>
   </div>
 
   <header class="bar">

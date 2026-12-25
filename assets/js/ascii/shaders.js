@@ -102,7 +102,47 @@ const CACHED_MOTION = `vec4 geometry = uintBitsToFloat(texelFetch(uGeometry, n, 
         vec2 way = geometry.xy, mid = geometry.zw;
         float h1 = shape.x, h2 = shape.y, shown = shape.z, reach = shape.w`;
 
-// One texel per character cell. Store float bits exactly in integer targets.
+// One floating character per block. Both paths use the same anchor and motion.
+const MARK_GRID = `
+vec2 markBlock(bool big) { return uCell * (big ? vec2(9.0, 5.0) : vec2(4.0, 2.4)); }
+float markSeed(bool big) { return big ? 200.0 : 71.0; }
+float markFade(float life) { return smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.75, life); }
+// Large blocks come first. Each layer has a one-block border for the 3 x 3 search.
+int smallStart(int rows) { return (rows + 4) / 5 + 2; }`;
+
+const MARK_POSITION = `float h1 = hash(z + seed), h2 = hash(z + seed + 12.0), h3 = hash(z + seed + 26.0);
+  vec2 seat = (z + 0.5 + (vec2(h1, h2) - 0.5) * 0.8) * block;
+  ivec2 n = ivec2(seat / uCell)`;
+
+const MARK_MOTION = `float beat = flowTime(kind) * 0.95 * (big ? 0.07 + 0.05 * h2 : 0.1 + 0.08 * h2) * (0.5 + 0.5 * uDream) + h1 * 9.0;
+  float life = fract(beat), shown = markFade(life);
+  float a = s.a * 6.28318 + (h2 - 0.5) * 0.4;
+  float size = uCell.y * (big ? 2.6 + 2.2 * h1 * h1 + 1.0 * s.r : 1.2 + 0.7 * h1 + 0.6 * s.r) * (0.75 + 0.25 * shown);
+  vec2 way = vec2(cos(a), sin(a))`;
+
+const DIRECT_MARK = `${MARK_POSITION};
+          if (h3 < (big ? 0.3 : 0.45) || h3 < top) continue;
+          if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
+          vec4 s = cellAt(n);
+          int kind = int(s.g * 32.0 + 0.5);
+          if (!flows(kind)) continue;
+          ${MARK_MOTION}`;
+
+const CACHED_MARK = `ivec2 at = offset + ivec2(z);
+          vec4 geometry = uintBitsToFloat(texelFetch(uGeometry, at, 0));
+          float h3 = geometry.z;
+          if (h3 == 0.0 || h3 < top) continue;
+          vec2 seat = geometry.xy;
+          float size = geometry.w;
+          vec4 shape = uintBitsToFloat(texelFetch(uShape, at, 0));
+          vec2 way = shape.xy;
+          float beat = shape.z, h2 = shape.w, life = fract(beat), shown = markFade(life);
+          ivec2 n = ivec2(seat / uCell);
+          vec4 s = texelFetch(uNow, n, 0);
+          int kind = int(s.g * 32.0 + 0.5)`;
+
+// One texel per stroke cell, plus a strip on the right for the two layers of
+// floating characters. Store float bits exactly in the same integer targets.
 export const STROKES = `#version 300 es
 precision highp float;
 precision highp int;
@@ -113,8 +153,33 @@ layout(location = 0) out uvec4 outGeometry;
 layout(location = 1) out uvec4 outShape;
 ${NOISE}
 ${FLOW}
+${MARK_GRID}
+void mark(ivec2 pos, ivec2 grid) {
+  outGeometry = outShape = uvec4(0);
+  int split = smallStart(grid.y);
+  bool big = pos.y < split;
+  vec2 z = vec2(pos - ivec2(1, big ? 1 : split + 1));
+  vec2 block = markBlock(big);
+  float seed = markSeed(big);
+  ${MARK_POSITION};
+  if (h3 < (big ? 0.3 : 0.45)) return;
+  if (any(lessThan(n, ivec2(0))) || any(greaterThanEqual(n, grid))) return;
+  vec4 s = texelFetch(uNow, n, 0);
+  int kind = int(s.g * 32.0 + 0.5);
+  if (!flows(kind)) return;
+  ${MARK_MOTION};
+  if (shown < 0.05) return; // even a solid glyph would be below the ink cutoff
+  outGeometry = floatBitsToUint(vec4(seat, h3, size));
+  outShape = floatBitsToUint(vec4(way, beat, h2));
+}
 void main() {
   ivec2 n = ivec2(gl_FragCoord.xy);
+  ivec2 grid = textureSize(uNow, 0);
+  if (n.x >= grid.x) {
+    mark(n - ivec2(grid.x, 0), grid);
+    return;
+  }
+  if (n.y >= grid.y) { outGeometry = outShape = uvec4(0); return; }
   vec4 s = texelFetch(uNow, n, 0);
   int kind = int(s.g * 32.0 + 0.5);
   if (!flows(kind)) {
@@ -158,6 +223,7 @@ vec3 tint(vec4 c, vec3 lo, vec3 hi, vec4 dye) {
   return mix(own, uAccent, c.b * (1.0 - 0.55 * dye.a)) * (0.45 + 0.55 * c.r);
 }
 ${FLOW}
+${MARK_GRID}
 bool dabbed(int mat) { return mat == 19; } // painted, not lettered
 void main() {
   vec2 f = gl_FragCoord.xy;
@@ -258,22 +324,14 @@ void main() {
       // Among the strokes, whole characters ride the current, turning as it turns: big ones, then small over them
       for (int layer = 0; layer < 2; layer++) {
         bool big = layer == 0;
-        vec2 block = uCell * (big ? vec2(9.0, 5.0) : vec2(4.0, 2.4)), home = floor(f / block);
+        vec2 block = markBlock(big), home = floor(f / block);${cached ? `
+        ivec2 offset = ivec2(last.x + 2, 1 + (big ? 0 : smallStart(last.y + 1)));` : ""}
         vec4 mark = vec4(0);
-        float top = -1.0, seed = big ? 200.0 : 71.0;
+        float top = -1.0, seed = markSeed(big);
         for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
           vec2 z = home + vec2(x, y);
-          float h1 = hash(z + seed), h2 = hash(z + seed + 12.0), h3 = hash(z + seed + 26.0);
-          if (h3 < (big ? 0.3 : 0.45) || h3 < top) continue;
-          vec2 seat = (z + 0.5 + (vec2(h1, h2) - 0.5) * 0.8) * block;
-          ivec2 n = ivec2(seat / uCell);
-          if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
-          vec4 s = cellAt(n);
-          int kind = int(s.g * 32.0 + 0.5);
-          if (!flows(kind)) continue;
-          float beat = flowTime(kind) * 0.95 * (big ? 0.07 + 0.05 * h2 : 0.1 + 0.08 * h2) * (0.5 + 0.5 * uDream) + h1 * 9.0, life = fract(beat), shown = smoothstep(0.0, 0.25, life) * smoothstep(1.0, 0.75, life);
-          float a = s.a * 6.28318 + (h2 - 0.5) * 0.4, size = uCell.y * (big ? 2.6 + 2.2 * h1 * h1 + 1.0 * s.r : 1.2 + 0.7 * h1 + 0.6 * s.r) * (0.75 + 0.25 * shown);
-          vec2 way = vec2(cos(a), sin(a)), d = (f - seat - way * (life - 0.5) * uCell.y * (big ? 2.4 : 1.6) * (0.6 + 0.4 * uDream)) / size;
+          ${cached ? CACHED_MARK : DIRECT_MARK};
+          vec2 d = (f - seat - way * (life - 0.5) * uCell.y * (big ? 2.4 : 1.6) * (0.6 + 0.4 * uDream)) / size;
           d = kind == 23 ? vec2(d.x * way.y - d.y * way.x, dot(d, way)) : vec2(dot(d, way), d.y * way.x - d.x * way.y); // grass stands along its current, the rest reads along it
           if (kind != 23 && way.x < 0.0) d = -d; // never upside down
           if (max(abs(d.x), abs(d.y)) > 0.5) continue;

@@ -1,5 +1,6 @@
 import { hash } from "node:crypto";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { build } from "esbuild";
 import { trimDrawings } from "./build/drawings.mjs";
 import { fillPage, finishApp } from "./build/garden-app.mjs";
@@ -10,8 +11,13 @@ const files = [
   "CNAME", "LICENSE.txt", "roman_dinner",
   "assets/files", "assets/fonts", "assets/images",
 ];
+// Keep the former background and favicon in source only.
+const archived = new Set([
+  resolve("assets/images/old-page-bj.jpg"),
+  resolve("assets/images/author_image.ico"),
+]);
 for (const path of files) {
-  await cp(path, `dist/${path}`, { recursive: true });
+  await cp(path, `dist/${path}`, { recursive: true, filter: (src) => !archived.has(resolve(src)) });
 }
 
 // Full CSS minification can round translucent colors to 8-bit alpha.

@@ -39,7 +39,15 @@ test("the Pages build versions each delivered asset independently", async (t) =>
     return versions;
   }
 
+  const archived = ["assets/images/old-page-bj.jpg", "assets/images/author_image.ico"];
+  const nested = "assets/images/site/author_image.ico";
+  await appendFile(join(dir, nested), "fixture");
   let previous = await build();
+  for (const path of archived) {
+    await assert.rejects(read("dist/" + path), { code: "ENOENT" });
+    assert.deepEqual(await readFile(join(dir, path)), await readFile(join(root, path)));
+  }
+  assert.equal(await read("dist/" + nested), "fixture");
   assert.deepEqual(await build(), previous);
   for (const [path, change] of [
     [worker, "\nself.changed = true;"],

@@ -112,16 +112,32 @@ test("the worker keeps out of the portfolio", async () => {
   assert.equal(await worker.visit("/assets/css/site.css?v=18", "no-cors"), undefined);
 });
 
+test("install can reuse fresh HTTP entries and retries only the checksum mismatch", async () => {
+  const app = await make(), page = `${ORIGIN}/garden/`;
+  const worker = startWorker(app.worker, (url, { cache }) => {
+    if (url === page && cache !== "reload") throw new Error("cached page is from the previous release");
+    return reply(url);
+  });
+  await worker.send("install");
+  for (const [path, checksum] of Object.entries(app.files)) {
+    const url = new URL(path, page).href;
+    const requests = worker.asked.filter(([address]) => address === url);
+    assert.deepEqual(requests.map(([, options]) => options.cache ?? "default"), url === page ? ["default", "reload"] : ["default"], path);
+    assert.ok(requests.every(([, options]) => options.integrity === checksum), path);
+  }
+  assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
+});
+
 test("online shows the newest page, offline and slow show the saved one", async () => {
   let network = reply;
   const app = await make(), worker = startWorker(app.worker, (...request) => network(...request));
   await worker.send("install");
   assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
-  assert.ok(worker.asked.every(([, { cache, integrity }]) => cache === "no-cache" && integrity.startsWith("sha256-")));
   const page = `${ORIGIN}/garden/`, saved = worker.stores.get(`percys-garden-${app.release}`).get(page);
   const newest = { ok: true, status: 200 };
   network = () => newest;
   assert.equal(await worker.visit("/garden/?hour=19"), newest);
+  assert.equal(worker.asked.at(-1)[1].cache, "no-cache");
   for (const bad of [() => { throw new Error("offline"); }, () => ({ ok: false, status: 503 }), () => new Promise(() => {})]) {
     network = bad;
     assert.equal(await worker.visit("/garden/"), saved);

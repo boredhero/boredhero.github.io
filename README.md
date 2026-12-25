@@ -5,6 +5,25 @@
 A responsive portfolio over an animated ASCII background, drawn on the GPU with plain
 WebGL2. The source runs directly in the browser. GitHub Pages serves a bundled copy.
 
+![Percy, an orange cat, sitting on a brick path at night between flowers and vegetable beds, under a full moon and a swirling blue sky, all drawn in text characters](docs/screenshots/hero.webp)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/percy.webp" alt="Percy, an orange cat with green eyes, tilting his head on the edge of a raised bed between beets and radishes, drawn in text characters"><br>Percy</td>
+    <td width="50%"><img src="docs/screenshots/peppers.webp" alt="Yellow banana peppers and red and orange chilies hanging from leafy plants in a raised bed beside the brick path"><br>Peppers in August</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/halloween.webp" alt="Percy in a purple witch hat on the garden path at dusk, with glowing jack-o'-lanterns and a small white ghost"><br>Halloween</td>
+    <td width="50%"><img src="docs/screenshots/christmas.webp" alt="Snow around the shingled cottage at sunset, with two decorated trees, presents, a wreath on the door and Percy in a Santa hat"><br>Christmas</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/pittsburgh.webp" alt="Downtown Pittsburgh at dusk drawn in purple and amber characters, with the fountain at the Point in front"><br>Pittsburgh</td>
+    <td width="50%"><img src="docs/screenshots/phone.webp" alt="Three phone screens of the garden app: a summer midday, the calendar open on October, and a snowy winter night, each with the walking pad"><br>The garden on a phone</td>
+  </tr>
+</table>
+
 ## Local preview
 
 From the repository root:
@@ -32,8 +51,10 @@ For garden drawings, it removes GLSL line comments and indentation from the bund
 shader strings while keeping line numbers intact. It also trims whitespace from the
 published stylesheet while preserving the original color values.
 The build adds a content version to each published script, worker, stylesheet
-and font URL. The page and stylesheet share the same font URLs. Images, fonts,
-résumé, custom domain and redirect page are copied unchanged.
+and font URL. The page and stylesheet share the same font URLs. The build copies
+the current images, fonts, résumé, custom domain and redirect page unchanged.
+The old background and favicon (`assets/images/old-page-bj.jpg` and
+`assets/images/author_image.ico`) stay in the repository and are omitted from Pages.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
@@ -53,6 +74,10 @@ for offline use. A file that only a script loads has to be named in the page too
 foliage worker in `data-foliage`.
 
 The build names each release after a hash of those files, so there is no version to raise.
+When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
+It checks each file against the release checksum and retries a mismatch once from the
+network. If the update fails, the previous offline copy stays available.
+
 The page comes from the network when it answers within three seconds, and from the saved
 copy otherwise. The worker lives in `/garden/` and cannot control the portfolio.
 

@@ -43,6 +43,11 @@ The inline ASCII meadow appears while the first scene loads. If it takes more th
 half a second, CSS animates the fireflies unless the visitor prefers reduced motion.
 The first WebGL frame fades in over the meadow as soon as it's ready.
 
+During startup, the renderer keeps at most two shader programs in flight
+when WebGL supports `KHR_parallel_shader_compile`. It submits the next
+program as soon as either finishes. This helps keep scrolling responsive
+while the garden loads. Without the extension it submits the whole batch.
+
 The renderer compiles shaders for other scenes when you first select them.
 The current scene stays visible during that first switch. Returning to a
 scene reuses its compiled shaders.

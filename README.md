@@ -165,6 +165,8 @@ Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
+The controls include a month (garden only) and a time of day. Changing the time turns the clock smoothly to the new hour.
+
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
 `?phase=0.5` (full moon when above the horizon), `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.

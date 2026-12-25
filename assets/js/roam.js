@@ -31,7 +31,7 @@ addEventListener("keydown", (event) => {
   if (!active) return;
   roamInput.hurry = event.shiftKey;
   const move = KEYS[event.code];
-  if (!move || event.ctrlKey || event.metaKey || event.altKey || event.target.matches("select")) return;
+  if (!move || event.ctrlKey || event.metaKey || event.altKey || event.target.matches("select, input")) return;
   event.preventDefault();
   held.add(move);
   hint.hidden = true;

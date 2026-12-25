@@ -5,6 +5,25 @@
 A responsive portfolio over an animated ASCII background, drawn on the GPU with plain
 WebGL2. The source runs directly in the browser. GitHub Pages serves a bundled copy.
 
+![Percy, an orange cat, sitting on a brick path at night between flowers and vegetable beds, under a full moon and a swirling blue sky, all drawn in text characters](docs/screenshots/hero.webp)
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/percy.webp" alt="Percy, an orange cat with green eyes, tilting his head on the edge of a raised bed between beets and radishes, drawn in text characters"><br>Percy</td>
+    <td width="50%"><img src="docs/screenshots/peppers.webp" alt="Yellow banana peppers and red and orange chilies hanging from leafy plants in a raised bed beside the brick path"><br>Peppers in August</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/halloween.webp" alt="Percy in a purple witch hat on the garden path at dusk, with glowing jack-o'-lanterns and a small white ghost"><br>Halloween</td>
+    <td width="50%"><img src="docs/screenshots/christmas.webp" alt="Snow around the shingled cottage at sunset, with two decorated trees, presents, a wreath on the door and Percy in a Santa hat"><br>Christmas</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/pittsburgh.webp" alt="Downtown Pittsburgh at dusk drawn in purple and amber characters, with the fountain at the Point in front"><br>Pittsburgh</td>
+    <td width="50%"><img src="docs/screenshots/phone.webp" alt="Three phone screens of the garden app: a summer midday, the calendar open on October, and a snowy winter night, each with the walking pad"><br>The garden on a phone</td>
+  </tr>
+</table>
+
 ## Local preview
 
 From the repository root:

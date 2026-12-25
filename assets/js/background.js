@@ -7,6 +7,8 @@ import { Calendar } from "./calendar.js";
 import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
 import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
+import { Sound } from "./sound.js";
+import { SoundMenu } from "./sound-menu.js";
 import { WeatherMenu } from "./weather-menu.js";
 
 const SWITCH_SECONDS = 1.1;
@@ -22,6 +24,7 @@ nameButton.title = "Switch animation";
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const supportRow = document.querySelector("#scene-support"); // only while playing
+const soundRow = document.querySelector("#scene-sound"); // likewise
 const qualitySelect = document.querySelector("#scene-quality");
 const qualityLabel = document.createElement("span"); // lies under the list, whose own text is see-through
 qualityLabel.className = "scene-value";
@@ -57,6 +60,7 @@ let renderer;
 let current = app ? -1 : scenes.findIndex((s) => s.id === params.get("scene"));
 if (current < 0) current = scenes.findIndex((s) => s.id === "garden");
 let playing = !reducedMotion.matches;
+let silenced = false; // by the pause button. Asking for less motion is not asking for silence
 let pointerGoal = [0, 0];
 let pointerWanted = 0;
 let nextRipple = 0;
@@ -87,6 +91,8 @@ function hourNow() {
   const now = new Date();
   return params.has("hour") ? Number(params.get("hour")) : now.getHours() + now.getMinutes() / 60;
 }
+const sound = new Sound();
+const soundMenu = new SoundMenu(soundRow, sound);
 // How far the clock has to turn to reach the hour wanted, the short way round. The light follows smoothly.
 let hourGoal = state.hour;
 function turnClock(step) {
@@ -166,6 +172,8 @@ function frame(now) {
   }
   if (renderer.mix < 1) renderer.mix = Math.min(1, renderer.mix + step / SWITCH_SECONDS);
   paint();
+  if (state.roam) sound.update(now, state, scenes[current].play);
+  soundMenu.update(now, playing && !state.calm);
 }
 
 // The row says what you are getting. The list under it says what was asked for, which may be Auto.
@@ -198,6 +206,7 @@ function run() {
   cancelAnimationFrame(request);
   request = 0;
   resetSpeed();
+  sound.play(Boolean(renderer && state.roam) && !silenced, document.hidden);
   if (!renderer || document.hidden) return;
   if (playing || state.roam) {
     pacer = new FramePacer(performance.now(), Boolean(state.roam));
@@ -278,7 +287,7 @@ function label() {
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
   if (weatherRow) weatherRow.hidden = forecastButton.hidden;
-  supportRow.hidden = !state.roam;
+  soundRow.hidden = supportRow.hidden = !state.roam;
   if (installRow) installRow.hidden = !canInstall() || !(play || app);
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
@@ -350,7 +359,7 @@ async function bringOn(scene) {
   } catch (error) { fail(error); }
 }
 watchOffers(() => { if (renderer) label(); });
-pauseButton.addEventListener("click", () => setPlaying(!playing));
+pauseButton.addEventListener("click", () => { silenced = playing; setPlaying(!playing); });
 showFps.addEventListener("change", () => resetSpeed());
 qualitySelect.addEventListener("change", () => {
   auto.restart();
@@ -395,7 +404,8 @@ for (const menu of [weatherBox, whenMenu]) menu.addEventListener("toggle", (even
   weatherMenu.show(event.newState === "open");
   if (menu === weatherBox && event.newState === "open") weatherMenu.focus();
 });
-reducedMotion.addEventListener("change", () => { state.calm = reducedMotion.matches; setPlaying(!state.calm); });
+sheet.addEventListener("toggle", (event) => soundMenu.toggle(event.newState === "open"));
+reducedMotion.addEventListener("change", () => { state.calm = reducedMotion.matches; silenced = false; setPlaying(!state.calm); });
 document.addEventListener("visibilitychange", run);
 
 // Passive listeners only: touch must never fight scrolling.
@@ -479,7 +489,7 @@ function pressScene(event) {
   if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", event.clientX, event.clientY);
   if (result?.counted) note(result.counted, "#ffd878", event.clientX, event.clientY - 26);
   if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
-  if (result?.picked) add(result, event.clientX, event.clientY);
+  if (result?.picked) { add(result, event.clientX, event.clientY); sound.pluck(); }
   // The way into the game: press anywhere in the garden while reading, and the page falls away.
   // A stray click in the garden shouldn't bring the page back.
   if (play.startRoam && !root.classList.contains("bare")) setBare(true, event);
@@ -513,7 +523,7 @@ function arrange() {
     controls.prepend(timeButton);
     if (clearButton) pauseButton.before(clearButton);
     moreButton.before(weatherBox, calendarMenu);
-    fill(nameLabel, switchButton, clock, dateRow, weatherRow, row, fpsRow, installRow, supportRow); // you can watch the sky while you drag
+    fill(nameLabel, switchButton, clock, dateRow, weatherRow, row, fpsRow, soundRow, installRow, supportRow); // you can watch the sky while you drag
   } else {
     dateRow = weatherRow = undefined;
     for (const button of [dateButton, forecastButton, switchButton]) button?.remove(); // the name and one button for both do their work here
@@ -522,7 +532,7 @@ function arrange() {
     nameButton.replaceChildren(nameLabel);
     controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
     moreButton.before(timeButton);
-    fill(clearButton, row, installRow, supportRow);
+    fill(clearButton, row, soundRow, installRow, supportRow);
   }
 }
 arrange();
@@ -539,6 +549,7 @@ addEventListener("resize", () => { for (const menu of compact.matches ? panels :
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
 }
+for (const type of ["pointerup", "click", "keydown"]) addEventListener(type, () => sound.gesture(), { passive: true }); // after everything that may start play
 root.addEventListener("pointerleave", () => { pointerWanted = 0; });
 
 canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelLook(); cancelAnimationFrame(request); });

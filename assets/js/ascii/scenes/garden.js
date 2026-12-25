@@ -58,7 +58,7 @@ export default {
     current?.drop();
     return new Light(renderer, growth, holiday, prepared);
   },
-  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate, weather },
+  play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate, seasons, weather },
   body: `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};

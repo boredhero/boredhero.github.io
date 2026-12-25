@@ -26,10 +26,11 @@
   <!-- The canvas fits its own box, so it needs one even if the stylesheet is missing or out of date -->
   <style>#ascii { position: fixed; z-index: -1; inset: 0 0 auto; width: 100%; height: 100vh; }</style>
   <!-- Raise v with each release, so a browser never pairs new files with old saved ones -->
-  <link rel="stylesheet" href="assets/css/site.css?v=12">
+  <link rel="stylesheet" href="assets/css/site.css?v=13">
   <script src="assets/js/site.js?v=3" defer></script>
   <noscript><style>#loading { display: none; }</style></noscript>
-  <script src="assets/js/background.js?v=57" type="module" onerror="document.documentElement.classList.add('no-ascii')"></script>
+  <script src="assets/js/background.js?v=58" type="module"
+          onerror="document.documentElement.classList.add('no-ascii'); document.getElementById('meadow')?.takeTap?.()"></script>
 
   <script type="application/ld+json">
   {
@@ -462,5 +463,41 @@
       <label>Show FPS <input id="show-fps" type="checkbox" autocomplete="off"></label>
     </div>
   </div>
+
+  <!-- A tap can finish before the background module even arrives. Keep only
+       the intent to enter the garden, never coordinates for a later pick. -->
+  <script>
+    if (!document.documentElement.classList.contains("no-ascii")) {
+      const meadow = document.getElementById("meadow");
+      const listeners = new AbortController();
+      const options = { passive: true, signal: listeners.signal };
+      let down, tap;
+      const cancel = () => { down = tap = null; };
+      const moved = (event) => Math.hypot(event.clientX - down.clientX, event.clientY - down.clientY) > 10;
+
+      addEventListener("pointerdown", (event) => {
+        cancel();
+        if (event.isPrimary && event.button === 0) down = event;
+      }, options);
+      addEventListener("pointermove", (event) => {
+        if (down?.pointerId === event.pointerId && moved(event)) cancel();
+      }, options);
+      addEventListener("pointerup", (event) => {
+        if (down?.pointerId !== event.pointerId) return;
+        if (!moved(event) && event.timeStamp - down.timeStamp < 500) {
+          tap = { target: down.target, pointerType: down.pointerType };
+        }
+        down = null;
+      }, options);
+      for (const type of ["scroll", "pointercancel", "blur", "keydown", "visibilitychange"]) {
+        addEventListener(type, cancel, options);
+      }
+      meadow.takeTap = () => {
+        listeners.abort();
+        delete meadow.takeTap;
+        return tap;
+      };
+    }
+  </script>
 </body>
 </html>

@@ -75,7 +75,7 @@ export class Renderer {
   // Refill the queue as any program finishes, even if an earlier one is still busy.
   async compilePrograms(sources) {
     const { gl, parallel, built } = this;
-    const limit = parallel && !built.size ? STARTUP_LIMIT : sources.length;
+    const limit = built.size ? sources.length : STARTUP_LIMIT;
     const pending = new Set();
     let next = 0;
     while (next < sources.length || pending.size) {
@@ -84,7 +84,14 @@ export class Renderer {
       while (next < sources.length && pending.size < limit) {
         pending.add(this.compile(...sources[next++]).p);
       }
-      if (!parallel) return;
+      if (!parallel) {
+        // Without per-program completion queries, let the GPU finish this pair
+        // before submitting more. ready() already waits for the final batch.
+        if (next === sources.length) return;
+        await this.settled(8);
+        pending.clear();
+        continue;
+      }
       if (next !== start && limit < sources.length) gl.flush();
       for (const p of pending) {
         if (gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) pending.delete(p);
@@ -115,10 +122,10 @@ export class Renderer {
     if (families.length) { this.cardsOf(scene).warm(families); await this.settled(); }
   }
   // Waits for the graphics card to catch up. Asking it anything else directly would freeze the page until it had.
-  async settled() {
+  async settled(interval) {
     const gl = this.gl, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
-    while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await pause();
+    while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await pause(interval);
     gl.deleteSync(sync);
   }
 

@@ -763,11 +763,6 @@ footer p {
   cursor: pointer;
 }
 
-.scene-controls > #scene-quality {
-  /* Reserve space for the live Auto label so the other controls stay put. */
-  min-width: calc(15ch + 3rem);
-}
-
 .scene-controls select option {
   color: var(--cream);
   background: var(--plum-black);
@@ -801,7 +796,7 @@ footer p {
 
 .scene-controls .scene-time {
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23f5f0dc' stroke-width='1.5'%3E%3Ccircle cx='7' cy='7' r='6'/%3E%3Cpath d='M7 3.5V7l2.5 1.5'/%3E%3C/svg%3E");
-  min-width: calc(8ch + 4.625rem); /* room for any time, so the other controls stay put */
+  min-width: calc(16ch + 4.625rem); /* room for any date and time, so the other controls stay put */
 }
 
 .scene-controls select:hover,
@@ -818,8 +813,8 @@ footer p {
   font: 600 0.8125rem var(--mono);
 }
 
-.scene-clock[popover],
-.scene-calendar {
+.scene-calendar[popover],
+.scene-when {
   position: fixed;
   inset: auto 1rem 5rem auto;
   width: 22rem;
@@ -885,6 +880,14 @@ footer p {
   border: 2px solid #1b101d;
   border-radius: 0;
   box-shadow: 0 0 0 1px var(--cream);
+}
+
+.scene-when {
+  background: #1b101d;
+}
+
+.scene-when .scene-calendar:not([hidden]) + .scene-clock {
+  border-top: 1px solid var(--line);
 }
 
 /* The date: a month at a time */
@@ -1132,6 +1135,16 @@ footer p {
 .scene-controls .menu-stops [aria-pressed="true"] {
   color: #1b101d;
   background: var(--accent);
+}
+
+.scene-controls .scene-next {
+  padding: 0 2.25rem 0 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23f5f0dc' stroke-width='1.5'%3E%3Cpath d='M1 4.5h11M9 1.5l3 3-3 3M13 9.5H2M5 6.5l-3 3 3 3'/%3E%3C/svg%3E") right 0.875rem center / 0.875rem no-repeat;
+  border-left: 0;
+}
+
+.scene-controls .scene-next:hover {
+  background-color: var(--plum);
 }
 
 .scene-pause {
@@ -1432,29 +1445,6 @@ footer {
   to { opacity: 0; transform: translate(-50%, -330%); }
 }
 
-/* Between a phone and a wide window the controls take two rows. Two rows still clear the walking pad. */
-@media (min-width: 601px) and (max-width: 880px) and (min-height: 501px), (min-width: 601px) and (max-width: 880px) and (pointer: fine) {
-  .scene-controls {
-    flex-wrap: wrap;
-    max-width: min(36rem, calc(100vw - 2rem));
-  }
-
-  .scene-controls > * {
-    flex-grow: 1;
-  }
-
-  .scene-controls > select,
-  .scene-controls > .scene-date,
-  .scene-controls > .scene-time,
-  .scene-controls > .scene-install {
-    box-shadow: 0 -1px var(--line);
-  }
-
-  .roam-hint {
-    bottom: 7.75rem;
-  }
-}
-
 @media (max-width: 1000px) {
   .bar-links {
     display: none;
@@ -1597,6 +1587,15 @@ footer {
   background: #2d1c2f;
 }
 
+.scene-controls .scene-sheet #scene-clear { /* in the menu it needs no hiding */
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 2.75rem;
+  padding: 0 var(--s2);
+  clip-path: none;
+}
+
 .scene-controls .scene-sheet label {
   gap: var(--s2);
   padding-right: 0;
@@ -1636,6 +1635,23 @@ footer {
   font-size: 1rem; /* below this iOS zooms the page on focus */
   text-align: right;
   text-align-last: right;
+}
+
+.scene-controls .scene-sheet label:has(.scene-value) {
+  position: relative;
+}
+
+.scene-value {
+  padding-right: 2.25rem;
+  color: var(--accent);
+  font-size: 1rem;
+}
+
+.scene-controls .scene-sheet .scene-value + select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  color: transparent;
 }
 
 .scene-sheet #show-fps {

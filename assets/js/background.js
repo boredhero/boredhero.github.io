@@ -13,15 +13,22 @@ const root = document.documentElement;
 const canvas = document.querySelector("#ascii");
 const controls = document.querySelector("#scene-controls");
 const nameLabel = document.querySelector("#scene-name");
-const switchButton = document.querySelector("#scene-switch"); // the garden app has neither of these two
+const switchButton = document.querySelector("#scene-switch"); // the garden app has neither this nor the next one
+const nameButton = document.createElement("button"); // on wide windows the name itself switches the animation
+nameButton.type = "button";
+nameButton.className = "scene-next";
+nameButton.title = "Switch animation";
 const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const qualitySelect = document.querySelector("#scene-quality");
-const autoOption = qualitySelect.querySelector('[value="auto"]');
+const qualityLabel = document.createElement("span"); // lies under the list, whose own text is see-through
+qualityLabel.className = "scene-value";
+qualityLabel.setAttribute("aria-hidden", "true");
 const ultraOption = qualitySelect.querySelector('[value="ultra"]');
 const dateButton = document.querySelector("#scene-date");
 const calendarMenu = document.querySelector("#scene-calendar");
 const timeButton = document.querySelector("#scene-time");
+const whenMenu = document.querySelector("#scene-when");
 const clock = document.querySelector("#scene-clock");
 const clockRange = document.querySelector("#clock-range");
 const clockLabel = document.querySelector("#clock-label");
@@ -36,7 +43,7 @@ const ultraDisplay = matchMedia("(min-resolution: 2dppx), (pointer: fine) and (m
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock.
 const params = new URLSearchParams(location.search);
-const speed = { active: false, elapsed: 0, frames: 0 };
+const speed = { elapsed: 0, frames: 0 };
 
 const state = {
   time: START_TIME, scroll: 0, pointer: [0, 0], pointerOn: 0, dream: Number(params.get("dream") ?? 2), hour: 22, sky: [0, 0, 0, 1], step: 0, turn: 0, pitch: 0, ripples: new Float32Array(12).fill(-1),
@@ -93,11 +100,16 @@ function setHour(hour, glide) {
   showHour();
   if (renderer && still) paint();
 }
+// One button for both: "Today, now" until something is picked
+function labelWhen(time) {
+  const date = scenes[current].play?.setDate ? `${dateButton.textContent}, ` : "", text = date + time;
+  timeButton.textContent = text[0].toUpperCase() + text.slice(1);
+  timeButton.setAttribute("aria-label", `Date and time: ${text}`);
+}
 function showHour() {
   const hour = hourNow(), now = chosenHour === null;
   const time = new Date(2026, 0, 1, Math.floor(hour), Math.floor((hour % 1) * 60 + 0.01)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
-  timeButton.textContent = now ? "Now" : time;
-  timeButton.setAttribute("aria-label", `Time of day: ${now ? "now" : time}`);
+  labelWhen(now ? "now" : time);
   clockLabel.textContent = now ? `Now, ${time}` : time;
   if (Number(clockRange.value) % 24 !== hour) clockRange.value = hour; // both ends of the slider are midnight
   clockRange.setAttribute("aria-valuetext", now ? `Now, ${time}` : time);
@@ -129,7 +141,7 @@ function frame(now) {
   const step = Math.min(gap, 100) / 1000;
   if (state.roam) scenes[current].play.move(state.roam, roamInput.read(), step, roamInput.hurry);
   if (qualitySelect.value === "auto" && auto.sample(gap)) resetSpeed();
-  else if (speed.active) showSpeed(gap);
+  else showSpeed(gap);
   state.step = step;
   if (playing) state.time += step;
   turnClock(step);
@@ -146,19 +158,17 @@ function frame(now) {
   paint();
 }
 
+// The row says what you are getting. The list under it says what was asked for, which may be Auto.
 function labelSpeed(fps) {
-  const name = level().name;
-  const initial = name[0].toUpperCase();
-  const rate = fps == null ? "" : ` ${fps}`;
-  const desktopAuto = !compact.matches && qualitySelect.value === "auto";
-  const text = desktopAuto ? `Auto ${initial}${name.slice(1)}${rate}` : "Auto";
-  if (autoOption.textContent !== text) autoOption.textContent = text;
-  if (!speedLabel.hidden) speedLabel.textContent = initial + rate;
+  const name = level().name, initial = name[0].toUpperCase();
+  const counted = fps != null && (!compact.matches || showFps.checked);
+  const text = `${initial}${name.slice(1)}${counted ? ` ${fps} fps` : ""}`;
+  if (qualityLabel.textContent !== text) qualityLabel.textContent = text;
+  if (!speedLabel.hidden) speedLabel.textContent = `${initial}${fps == null ? "" : ` ${fps}`}`;
 }
 
 function resetSpeed() {
   speedLabel.hidden = !compact.matches || !showFps.checked || !state.roam;
-  speed.active = !speedLabel.hidden || (!compact.matches && qualitySelect.value === "auto");
   speed.elapsed = 0;
   speed.frames = 0;
   labelSpeed();
@@ -218,7 +228,7 @@ document.addEventListener("fullscreenchange", () => {
   if (document.fullscreenElement !== root) gardenFullscreen = false;
 });
 
-const panels = [calendarMenu, clock, installMenu].filter(Boolean); // each opens over its button
+const panels = [whenMenu, calendarMenu, installMenu].filter(Boolean); // each opens over its button
 const menuOpen = () => [sheet, ...panels].some((menu) => menu.matches(":popover-open"));
 function closeMenus() {
   for (const menu of [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
@@ -253,7 +263,8 @@ function label() {
   const { play } = scenes[current];
   if (!app) document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
   const small = innerWidth < 1000 || compact.matches;
-  dateButton.hidden = !play?.setDate;
+  dateButton.hidden = calendarMenu.hidden = !play?.setDate;
+  showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
   if (installRow && !app) installRow.hidden = !play; // the app is only the garden
   root.classList.toggle("playable", Boolean(play));
@@ -261,6 +272,7 @@ function label() {
   if (!play) root.classList.remove("can-pick");
   const mobileHarvest = compact.matches && root.classList.contains("bare");
   showBoard(play && (!small || mobileHarvest), compact.matches);
+  nameButton.setAttribute("aria-label", `${scenes[current].name}. Switch animation`);
   nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
   root.style.setProperty("--accent", scenes[current].colors.accent);
 }
@@ -306,7 +318,7 @@ async function begin() {
   }
 }
 
-switchButton?.addEventListener("click", (event) => {
+for (const button of [switchButton, nameButton]) button?.addEventListener("click", (event) => {
   current = (current + 1) % scenes.length;
   if (root.classList.contains("bare")) setBare(true, event);
   else { cancelLook(); label(); }
@@ -337,6 +349,7 @@ const calendar = new Calendar(calendarMenu, async (date) => {
   const text = date ? new Intl.DateTimeFormat([], { month: "short", day: "numeric" }).format(date) : "Today";
   dateButton.textContent = text;
   dateButton.setAttribute("aria-label", `Date in the garden: ${date ? text : "today"}`);
+  showHour();
   if (!renderer || !scene.play?.setDate) return;
   scene.play.setDate(date);
   try {
@@ -352,17 +365,18 @@ clockRange.addEventListener("input", () => setHour(Number(clockRange.value) % 24
 for (const stop of clockStops) stop.addEventListener("click", () => setHour(stop.dataset.hour === "" ? null : Number(stop.dataset.hour), true));
 // Menus open over their button and clear of the controls, which may have wrapped.
 // On small screens the calendar takes the place of the sheet it was opened from.
-for (const [menu, button] of [[clock, timeButton], [calendarMenu, dateButton], [installMenu, installRow]]) menu?.addEventListener("beforetoggle", (event) => {
+for (const [menu, button] of [[calendarMenu, dateButton], [sheet, moreButton], [whenMenu, timeButton], [installMenu, moreButton]]) menu?.addEventListener("beforetoggle", (event) => {
   if (event.newState !== "open") return;
+  if (menu === sheet && compact.matches) { sheet.style.cssText = ""; return; } // the stylesheet places it on small screens
   const at = (compact.matches ? sheet : button).getBoundingClientRect(), right = root.clientWidth - at.right;
   if (compact.matches && root.classList.contains("bare")) menu.style.cssText = `right:${right}px;top:${at.top}px;bottom:auto;max-height:${innerHeight - at.top - 8}px`;
   else {
     const above = compact.matches ? at.bottom : controls.getBoundingClientRect().top - 8;
-    menu.style.cssText = `right:${Math.max(compact.matches ? 0 : 16, right)}px;bottom:${innerHeight - above}px;max-height:${above - 8}px`;
+    menu.style.cssText = `right:${Math.max(compact.matches ? 0 : 16, right)}px;top:auto;bottom:${innerHeight - above}px;max-height:${above - 8}px`;
   }
-  if (menu === calendarMenu) calendar.open();
+  if (menu === calendarMenu || menu === whenMenu) calendar.open();
 });
-calendarMenu.addEventListener("toggle", (event) => { if (event.newState === "open") calendar.focus(); });
+for (const menu of [calendarMenu, whenMenu]) menu.addEventListener("toggle", (event) => { if (event.newState === "open") calendar.focus(); });
 reducedMotion.addEventListener("change", () => setPlaying(!reducedMotion.matches));
 document.addEventListener("visibilitychange", run);
 
@@ -466,24 +480,29 @@ addEventListener("pointermove", (event) => {
 let dateRow;
 function arrange() {
   closeMenus();
+  const fill = (...rows) => sheet.replaceChildren(...rows.filter(Boolean)); // some pages have fewer
+  const row = document.createElement("label");
+  row.append("Quality", qualityLabel, qualitySelect);
   timeButton.hidden = compact.matches;
-  moreButton.hidden = !compact.matches;
+  for (const part of [calendarMenu, clock]) part.removeAttribute("style");
   if (compact.matches) {
-    const row = document.createElement("label");
-    row.append("Quality", qualitySelect);
+    nameButton.remove();
     dateRow = document.createElement("label");
     dateRow.append("Date", dateButton);
-    clock.removeAttribute("popover"); // open in the sheet, where you can watch the sky while you drag
-    clock.removeAttribute("style");
+    calendarMenu.popover = "auto"; // too tall to share the sheet, so it opens over it
     controls.prepend(timeButton);
-    sheet.replaceChildren(...[nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow].filter(Boolean));
+    if (clearButton) pauseButton.before(clearButton);
+    moreButton.before(calendarMenu);
+    fill(nameLabel, switchButton, clock, dateRow, row, fpsRow, installRow); // you can watch the sky while you drag
   } else {
-    controls.prepend(...[nameLabel, switchButton].filter(Boolean));
     dateRow = undefined;
-    clock.popover = "auto";
-    moreButton.before(dateButton, timeButton, clock, qualitySelect);
-    sheet.replaceChildren();
-    if (app && installRow) moreButton.before(installRow); // the portfolio's bar is full
+    for (const button of [dateButton, switchButton]) button?.remove(); // the name and one button for both do their work here
+    calendarMenu.removeAttribute("popover");
+    whenMenu.replaceChildren(calendarMenu, clock);
+    nameButton.replaceChildren(nameLabel);
+    controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
+    moreButton.before(timeButton);
+    fill(clearButton, row, installRow);
   }
 }
 arrange();
@@ -495,7 +514,7 @@ addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton?.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !menuOpen() && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { for (const menu of panels) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
+addEventListener("resize", () => { for (const menu of compact.matches ? panels : [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
@@ -517,7 +536,8 @@ async function boot() {
     paint();
     new ResizeObserver(() => { if (renderer && !playing) paint(); }).observe(canvas);
     controls.hidden = false;
-    if (switchButton) switchButton.hidden = scenes.length < 2;
+    nameButton.disabled = scenes.length < 2;
+    if (switchButton) switchButton.hidden = nameButton.disabled;
     canvas.classList.add("ready");
     const tap = document.querySelector("#meadow")?.takeTap?.();
     if (app) {

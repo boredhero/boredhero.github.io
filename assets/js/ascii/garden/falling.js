@@ -1,4 +1,4 @@
-// What drifts through the garden: snow in winter, blossom in spring, leaves in autumn. In summer,
+// What drifts through the garden, all of it written in characters: snow in winter, blossom in spring, leaves in autumn. In summer,
 // dandelion seeds by day and fireflies after dark.
 import { FALLING_FRAGMENT, FALLING_VERTEX } from "../falling.js";
 import { NOISE } from "../shaders.js";
@@ -6,6 +6,11 @@ import { LAMPS } from "./light.js";
 
 const SNOW = 0, LEAF = 1, PETAL = 2, SEED = 3, FIREFLY = 4;
 const COUNT = { [SNOW]: 5200, [LEAF]: 620, [PETAL]: 900, [SEED]: 110, [FIREFLY]: 900 };
+
+// Snow by size, then a ramp from faint to full for leaves and one for petals, then odds and ends
+const FLAKES = "·°+*", LEAFY = "»s∂§&8%@", PETALS = "‹»°∞§&8", STALK = "|";
+export const LETTERS = FLAKES + LEAFY + PETALS + STALK;
+const at = (row) => LETTERS.indexOf(row);
 
 const VERTEX = `#version 300 es
 precision highp float;
@@ -16,9 +21,11 @@ ${FALLING_VERTEX}
 uniform float uTime, uKind;
 uniform vec4 uSky;
 uniform vec2 uDrift, uWind; // how far the air has carried things, and how fast it moves now
-out vec2 vQ;
+uniform vec2 uCell;
+flat out vec2 vMiddle; // on screen, in pixels
+flat out vec4 vOnto; // from pixels to the leaf's own plane
 flat out vec4 vTone; // color, and how solid
-flat out vec4 vShape; // kind, species or arms, light on this side, size in pixels
+flat out vec4 vShape; // kind, species or how far it has turned, light on this side, size in pixels
 flat out float vAway;
 vec4 four(float n) { // four random numbers for each
   vec4 p = fract(n * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -48,7 +55,6 @@ void main() {
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   vec3 at, u, v, tone; // where it is, and which way it lies
   float solid = 1.0, size, facing = 1.0, sort = 0.0;
-  bool flat_ = true; // turned to the viewer
   float night = uSky.w;
   if (kind == ${SNOW}) {
     bool far = n > ${(COUNT[SNOW] * 0.42).toFixed(1)}; // the rest fill the distance, falling in a larger square
@@ -59,8 +65,8 @@ void main() {
     at = vec3(c.x + sway * sin(t), down * high, c.z + sway * cos(t * 0.8));
     size = 0.011 + 0.021 * big + (far ? 0.008 : 0.0);
     solid = smoothstep(1.0, 0.8, c.y) * smoothstep(1.0, 0.85, down) * smoothstep(0.0, 0.03, down);
-    float turn = t * 0.35 * (b.y - 0.5); u = aside * cos(turn) + above * sin(turn); v = above * cos(turn) - aside * sin(turn);
-    tone = vec3(0.95, 0.96, 1.0); sort = b.z;
+    u = aside; v = above;
+    tone = vec3(0.95, 0.96, 1.0); sort = t * 0.35 * (b.y - 0.5);
   } else if (kind == ${LEAF} || kind == ${PETAL}) {
     bool leaf = kind == ${LEAF};
     float wide = 15.0, high = leaf ? 6.0 : 5.0, fall = leaf ? 0.75 + 0.4 * a.w : 0.6 + 0.35 * a.w, rest = leaf ? 9.0 : 6.0; // seconds on the ground
@@ -77,23 +83,22 @@ void main() {
     at = vec3(c.x, high - fall * air, c.z);
     at.xz += way * (tumbles ? 0.35 * air * (b.y - 0.3) : (leaf ? 0.2 : 0.11) * cos(swing)) * (1.0 - 0.6 * landed);
     at.y += (tumbles ? 0.0 : 0.05 * abs(sin(swing))) * (1.0 - landed) + 0.012;
-    size = leaf ? 0.07 + 0.045 * b.y : 0.03 + 0.012 * b.y;
+    size = leaf ? 0.085 + 0.05 * b.y : 0.036 + 0.014 * b.y;
     float flatAt = tumbles ? floor(tilt / 3.14159 + 0.5) * 3.14159 : 0.0;
     tilt = mix(tilt, flatAt + 0.7 * (b.z - 0.5), landed);
     u = vec3(-way.y, 0.0, way.x);
     v = vec3(way.x * cos(tilt), sin(tilt), way.y * cos(tilt));
-    flat_ = false;
     facing = dot(cross(u, v), normalize(uEye - at));
     solid = smoothstep(1.0, 0.85, c.y) * smoothstep(0.0, 0.8, age) * smoothstep(total, total - 1.5, age);
     sort = floor(b.x * 7.9) / 8.0;
     tone = leaf ? a.w < 0.25 ? vec3(0.86, 0.24, 0.13) : a.w < 0.5 ? vec3(0.98, 0.5, 0.14) : a.w < 0.78 ? vec3(1.0, 0.75, 0.24) : vec3(0.72, 0.45, 0.24)
-      : mix(vec3(1.0, 0.7, 0.82), vec3(1.0, 0.9, 0.94), a.w);
+      : mix(vec3(1.0, 0.55, 0.74), vec3(1.0, 0.78, 0.88), a.w);
     tone *= 0.88 + 0.24 * b.y;
   } else if (kind == ${SEED}) {
     float high = 3.4, t = uTime * 0.5 + a.x * 50.0; vec3 c = around(a.xy, uDrift * 1.2, 15.0);
     at = vec3(c.x + 0.3 * sin(t), 0.25 + high * (0.5 + 0.5 * sin(uTime * 0.05 * (0.6 + a.w) + a.z * 40.0)) + 0.1 * sin(t * 1.7), c.z + 0.3 * cos(t * 0.7));
     size = 0.034 + 0.012 * a.w; solid = 0.85 * smoothstep(1.0, 0.8, c.y);
-    float lean = 0.3 * sin(t * 1.3); u = aside * cos(lean) + above * sin(lean); v = above * cos(lean) - aside * sin(lean);
+    u = aside; v = above;
     tone = vec3(1.0, 0.98, 0.92);
   } else { // Photinus pyralis: a slow flash every five to seven seconds, rising at the end like a J
     float every = 5.2 + 1.8 * a.w, beat = uTime / every + a.z, no = floor(beat), t = fract(beat) * every;
@@ -102,7 +107,7 @@ void main() {
     float lit = smoothstep(0.0, 0.18, t) * smoothstep(0.95, 0.4, t), s = clamp(t / 0.95, 0.0, 1.0), yaw = e.w * 6.28318;
     if (lit < 0.01) return;
     at = vec3(c.x + cos(yaw) * 0.3 * s, 0.45 + 1.0 * e.z - 0.12 * sin(s * 3.14159) + 0.3 * s * s, c.z + sin(yaw) * 0.3 * s);
-    size = 0.2; solid = lit * smoothstep(1.0, 0.8, c.y); u = aside; v = above;
+    size = 0.11; solid = lit * smoothstep(1.0, 0.8, c.y); u = aside; v = above;
     tone = vec3(0.86, 1.0, 0.34);
   }
   // Glass keeps it out: neither inside, nor on its way in through the wall when the wind slants it
@@ -111,45 +116,35 @@ void main() {
   vec3 off = at - uEye; float deep = dot(off, ahead);
   if (deep < 0.35) return;
   solid *= smoothstep(0.35, 0.8, deep);
-  // Too small to see is drawn a little larger and fainter, or it would flicker
-  float px = pixels(size, deep), least = (kind == ${SNOW} ? 1.15 : 1.0) * uScale * 0.002 + 0.5, grown = max(px, least);
-  if (kind != ${FIREFLY}) solid *= mix(1.0, px / grown, 0.6);
-  size *= grown / px;
-  off += (u * q.x + v * q.y) * size * 1.08;
-  deep = dot(off, ahead);
-  gl_Position = onScreen(off, max(deep, 0.05));
-  vQ = q * 1.08;
+  // It is written in characters as large as the garden's own, except for snow close by
+  float px = pixels(size, deep);
+  vec2 cross_ = pixels(1.0, deep) * size * vec2(dot(u, aside), dot(u, above)), along = pixels(1.0, deep) * size * vec2(dot(v, aside), dot(v, above));
+  float wide_ = length(cross_), det = cross_.x * along.y - cross_.y * along.x, thin = 0.5 * uCell.y;
+  vec2 square = vec2(-cross_.y, cross_.x) / max(wide_, 1e-3); // seen edge on, it still takes a line of them
+  if (abs(det) / max(wide_, 1e-3) < thin) { along += square * (det < 0.0 ? -1.0 : 1.0) * (thin - abs(det) / max(wide_, 1e-3)); det = cross_.x * along.y - cross_.y * along.x; }
+  vOnto = vec4(along.y, -along.x, -cross_.y, cross_.x) / (abs(det) < 1e-3 ? 1e-3 : det);
+  vec2 reach = kind == ${SNOW} ? vec2(max(px * 2.0, uCell.y * 0.8)) : kind == ${SEED} ? uCell * vec2(1.0, 1.5) : kind == ${FIREFLY} ? max(vec2(px), uCell * 1.5) : abs(cross_) + abs(along) + uCell;
+  vMiddle = vec2(dot(off, aside), dot(off, above)) * uFocal * uScale / deep + uCenter;
+  if (kind == ${SNOW}) solid *= mix(0.5, 1.0, smoothstep(0.1, 0.45, px / uCell.y));
+  gl_Position = vec4((vMiddle + q * reach) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
   vAway = length(at - uEye);
   vec3 glow = kind == ${FIREFLY} ? vec3(0) : lampGlow(at);
   vec3 sky = night * (kind == ${SNOW} ? vec3(0.74, 0.8, 1.0) : vec3(0.55, 0.56, 0.78)) + uSky.y * vec3(1.0) + (uSky.x + uSky.z) * vec3(0.92, 0.7, 0.72);
   if (kind != ${FIREFLY}) tone *= sky + glow * (0.25 + 0.95 * night);
   vTone = vec4(min(tone, 1.0), solid);
-  vShape = vec4(uKind, sort, facing, grown);
+  vShape = vec4(uKind, sort, facing, px);
 }`;
 
 const FRAGMENT = `#version 300 es
 precision highp float;
 precision highp int;
+${NOISE}
 ${FALLING_FRAGMENT}
 uniform float uShown;
-in vec2 vQ;
-flat in vec4 vTone, vShape;
+flat in vec2 vMiddle;
+flat in vec4 vOnto, vTone, vShape;
 flat in float vAway;
 out vec4 outColor;
-float line(float off, float half_, float soft) { return smoothstep(half_ + soft, half_ - soft, off); }
-// Six arms, each with a pair of twigs. They are all alike, so fold the plane onto one
-float crystal(vec2 q, float sort, float soft) {
-  float turn = 1.047198, a = atan(q.y, q.x), r = length(q);
-  a = abs(mod(a + turn * 0.5, turn) - turn * 0.5);
-  vec2 p = r * vec2(cos(a), sin(a));
-  float thick = max(0.055, soft * 0.7), ink = line(p.y, thick, soft) * step(p.x, 0.96);
-  for (int i = 0; i < 2; i++) {
-    float from = 0.34 + 0.3 * float(i) + 0.1 * sort, long_ = (0.36 - 0.12 * float(i)) * (0.7 + 0.6 * sort);
-    vec2 d = p - vec2(from, 0.0); float along = dot(d, vec2(0.5, 0.866));
-    if (along > 0.0 && along < long_) ink = max(ink, line(abs(dot(d, vec2(-0.866, 0.5))), thick * 0.85, soft));
-  }
-  return max(ink, sort > 0.5 ? line(abs(r - 0.24), thick, soft) : line(r, 0.13, soft));
-}
 // Three kinds of leaf. Returns how far inside the edge, and how close to a vein
 vec2 leafAt(vec2 q, float sort) {
   float x = abs(q.x), y = q.y;
@@ -172,41 +167,64 @@ vec2 leafAt(vec2 q, float sort) {
   float wide = 0.6 * pow(sin(3.14159 * pow(t, 0.72)), 0.9) * (1.0 + 0.09 * (abs(fract(t * 11.0) - 0.5) - 0.25)); // birch: a drop with a toothed edge
   return vec2(wide - x, min(x, abs(fract(t * 5.0 - x * 0.9) - 0.5) * 0.34));
 }
+// How far inside a cherry petal: a rounded heart
+float petalAt(vec2 q) {
+  float t = q.y * 0.5 + 0.5;
+  if (t < 0.0 || t > 1.0) return -1.0;
+  return min(0.82 * sqrt(max(t * (1.12 - t) * 3.1, 0.0)) * (0.55 + 0.45 * t) - abs(q.x), 0.96 - 0.2 * smoothstep(0.3, 0.0, abs(q.x)) - q.y);
+}
 void main() {
   if (hidden(vAway)) discard;
   int kind = int(vShape.x + 0.5);
-  float px = vShape.w, soft = 0.75 / px, r = length(vQ), ink = 0.0, light = 1.0;
+  vec2 d = gl_FragCoord.xy - vMiddle;
   vec3 tone = vTone.rgb;
-  if (kind == ${SNOW}) {
-    if (px > 5.0 * uPx) ink = crystal(vQ, vShape.y, soft);
-    else ink = smoothstep(1.0, 0.25, r);
-  } else if (kind == ${LEAF}) {
-    vec2 leaf = leafAt(vQ, vShape.y);
-    ink = smoothstep(-soft, soft, leaf.x);
-    float stem = line(abs(vQ.x + 0.05 * sin(vQ.y * 5.0)), max(0.035, soft * 0.6), soft) * step(vQ.y, -0.35);
-    float vein = line(leaf.y, 0.025, max(soft, 0.02)) * step(5.0 * uPx, px);
-    light = (vShape.z > 0.0 ? 0.92 : 0.7) * (0.72 + 0.4 * abs(vShape.z)) * (0.84 + 0.3 * smoothstep(0.0, 0.3, leaf.x)) + 0.3 * vein;
-    if (stem > ink) { ink = stem; light = 0.55; }
-  } else if (kind == ${PETAL}) { // cherry: a rounded heart, deeper pink at the base
-    float t = vQ.y * 0.5 + 0.5, wide = 0.82 * sqrt(max(t * (1.12 - t) * 3.1, 0.0)) * (0.55 + 0.45 * t), notch = 0.2 * smoothstep(0.3, 0.0, abs(vQ.x));
-    ink = smoothstep(-soft, soft, wide - abs(vQ.x)) * smoothstep(-soft, soft, 0.96 - notch - 0.12 * vQ.x * vQ.x - vQ.y);
-    tone *= mix(vec3(0.98, 0.62, 0.74), vec3(1.0), smoothstep(0.0, 0.55, t));
-    light = 0.78 + 0.26 * abs(vShape.z);
-  } else if (kind == ${SEED}) { // a tuft on a stalk
-    vec2 d = vQ - vec2(0.0, 0.25); float a = atan(d.y, d.x), len = length(d);
-    float ray = abs(fract(a * 11.0 / 6.28318) - 0.5) * 6.28318 / 11.0 * len;
-    if (d.y > -0.25) ink = 0.75 * line(ray, max(0.02, soft * 0.5), soft) * smoothstep(0.72, 0.55, len);
-    ink = max(ink, line(abs(vQ.x), max(0.025, soft * 0.6), soft) * step(vQ.y, 0.25) * step(-0.8, vQ.y));
-    if (length((vQ - vec2(0.0, -0.8)) / vec2(0.07, 0.16)) < 1.0) { ink = 1.0; tone *= vec3(0.6, 0.45, 0.35); }
-  } else {
-    float core = smoothstep(0.13, 0.05, r), halo = exp(-r * r * 9.0) * smoothstep(1.0, 0.6, r);
-    vec3 c = tone * (0.42 * halo * vTone.a + core) + vec3(0.5) * core;
-    outColor = vec4(c, core) * vTone.a * uShown;
+  float solid = vTone.a * uShown, px = vShape.w;
+  if (kind == ${SNOW}) { // one character, larger and fuller the nearer it is
+    float height = max(px * 4.0, uCell.y * 1.6), a = px > 0.3 * uCell.y ? vShape.y : 0.0;
+    int n = px < 0.24 * uCell.y ? 0 : px < 0.34 * uCell.y ? 1 : px < 0.46 * uCell.y ? 2 : 3;
+    d = vec2(d.x * cos(a) + d.y * sin(a), d.y * cos(a) - d.x * sin(a)) / height;
+    if (n == 3) d.y += 0.17; // an asterisk sits high on its line
+    float ink = letter(n, d, height) * solid;
+    if (ink < 0.03) discard;
+    outColor = vec4(tone * ink, ink);
     return;
   }
-  ink *= vTone.a * uShown;
-  if (ink < 0.02) discard;
-  outColor = vec4(min(tone * light, 1.0) * ink, ink);
+  // The rest is laid out on a grid of its own, which moves along with it
+  vec2 cell = floor(d / uCell + 0.5), mid = cell * uCell, in_ = (d - mid) / uCell.y;
+  bool heart = cell == vec2(0);
+  vec2 q = vec2(dot(vOnto.xy, mid), dot(vOnto.zw, mid)); // where on the leaf this character is
+  float pick = hash(cell + floor(vTone.rg * 90.0)), level, fill = 0.0;
+  int n;
+  if (kind == ${LEAF}) {
+    vec2 leaf = leafAt(q, vShape.y);
+    bool stem = abs(q.x) * px < 0.5 * uCell.x && q.y < -0.4 && q.y > -1.0;
+    if (leaf.x < 0.0 && !stem && !heart) discard;
+    float vein = leaf.y < 0.06 ? 0.3 : 0.0;
+    level = (vShape.z > 0.0 ? 0.86 : 0.66) * (0.72 + 0.34 * abs(vShape.z)) + vein + 0.2 * (pick - 0.5);
+    n = ${at(LEAFY)} + int(clamp(level, 0.0, 0.99) * ${LEAFY.length}.0);
+    fill = 0.3;
+  } else if (kind == ${PETAL}) {
+    if (petalAt(q) < 0.0 && !heart) discard;
+    level = 0.62 + 0.3 * abs(vShape.z) + 0.24 * (pick - 0.5);
+    n = ${at(PETALS)} + int(clamp(level, 0.0, 0.99) * ${PETALS.length}.0);
+    tone *= mix(vec3(0.98, 0.66, 0.78), vec3(1.0), smoothstep(-0.9, 0.2, q.y));
+    fill = 0.34;
+  } else if (kind == ${SEED}) { // a tuft over its stalk
+    if (cell.x != 0.0 || cell.y > 0.0 || cell.y < -1.0) discard;
+    level = 0.9; n = heart ? 3 : ${at(STALK)};
+    if (heart) in_.y += 0.12;
+  } else { // a spark, with fainter ones around it
+    float far = length(mid) / max(px, uCell.y * 1.2);
+    if (far > 1.0) discard;
+    level = heart ? 1.0 : 0.6 * (1.0 - far) * (0.6 + 0.4 * pick);
+    n = heart ? 3 : far < 0.5 ? 2 : 0;
+    if (heart) { in_.y += 0.12; tone = mix(tone, vec3(1.0, 1.0, 0.8), 0.6); }
+  }
+  float height = kind == ${FIREFLY} && heart ? 1.9 : 1.25, ink = letter(n, in_ / height, uCell.y * height), cover = max(ink, fill > 0.0 ? 0.8 : 0.0) * solid;
+  if (kind == ${FIREFLY}) cover = ink * level * solid;
+  if (cover < 0.02) discard;
+  vec3 color = tone * (kind == ${FIREFLY} ? 1.0 : fill * level + ink * (0.45 + 0.6 * level));
+  outColor = vec4(min(color, 1.0) * (fill > 0.0 ? solid : cover), cover);
 }`;
 
 export const shaders = [FRAGMENT, VERTEX];

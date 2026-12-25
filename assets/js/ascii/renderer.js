@@ -204,19 +204,20 @@ export class Renderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
   }
 
-  buildMarks() {
-    const gl = this.gl, n = MARK_SIZE, sheet = document.createElement("canvas"), ctx = sheet.getContext("2d");
-    sheet.width = n * [...MARKS[0]].length;
-    sheet.height = n * MARKS.length;
+  buildMarks(rows = MARKS, n = MARK_SIZE) { // characters to draw at any size and angle
+    const gl = this.gl, sheet = document.createElement("canvas"), ctx = sheet.getContext("2d");
+    sheet.width = n * [...rows[0]].length;
+    sheet.height = n * rows.length;
     ctx.fillRect(0, 0, sheet.width, sheet.height);
     Object.assign(ctx, { fillStyle: "#fff", textAlign: "center", textBaseline: "middle", font: `600 ${Math.round(n * 0.84)}px ${FONT}` });
-    MARKS.forEach((row, y) => [...row].forEach((glyph, x) => ctx.fillText(glyph, (x + 0.5) * n, (y + 0.53) * n)));
-    this.textures.marks = this.texture();
+    rows.forEach((row, y) => [...row].forEach((glyph, x) => ctx.fillText(glyph, (x + 0.5) * n, (y + 0.53) * n)));
+    const marks = this.texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 2); // further, and neighbours run together
     gl.generateMipmap(gl.TEXTURE_2D);
+    return marks;
   }
 
   target() {
@@ -362,7 +363,7 @@ export class Renderer {
       this.buildAtlas();
       this.atlasKey = this.cellKey;
     }
-    if (!this.textures.marks) this.buildMarks();
+    this.textures.marks ||= this.buildMarks();
     const scene = this.sceneProgram(this.scene);
     state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];

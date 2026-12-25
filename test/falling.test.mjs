@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 globalThis.location ??= { search: "" };
-const { now, shaders } = await import("../assets/js/ascii/garden/falling.js");
+const { LETTERS, now, shaders } = await import("../assets/js/ascii/garden/falling.js");
+const { GLYPHS } = await import("../assets/js/ascii/shaders.js");
 const { drawFalling } = await import("../assets/js/ascii/falling.js");
 
 const view = { eye: [0, 1.42, 2], target: [0, 1, 8] };
@@ -19,6 +20,10 @@ test("each season has its own things in the air", () => {
   assert.deepEqual(kinds([1, 0, 0, 0], 0), [2]); // petals
   assert.deepEqual(kinds([0, 1, 0, 0], 0), [3]); // seeds by day
   assert.deepEqual(kinds([0, 1, 0, 0], 1), [4]); // fireflies after dark
+});
+
+test("everything in the air is written in characters the font has", () => {
+  for (const letter of LETTERS) assert.ok(GLYPHS.join("").includes(letter), letter);
 });
 
 test("fewer things fall at lower quality", () => {

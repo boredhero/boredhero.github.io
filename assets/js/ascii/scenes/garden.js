@@ -46,7 +46,7 @@ export default {
     };
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
-  falling: { shaders: falling.shaders, now: (state, view, level) => falling.now(state, view, level, seasons(), nightWeight(state.hour)) },
+  falling: { shaders: falling.shaders, letters: falling.LETTERS, now: (state, view, level) => falling.now(state, view, level, seasons(), nightWeight(state.hour)) },
   shaders: LIGHT_SHADERS,
   prepareLight: (url) => prepareFoliage(url, sizes()),
   light(renderer, prepared, current) {

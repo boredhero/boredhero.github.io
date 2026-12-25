@@ -31,14 +31,17 @@ background and its foliage worker separately and minifies all three JavaScript e
 For garden drawings, it removes GLSL line comments and indentation from the bundled
 shader strings while keeping line numbers intact. It also trims whitespace from the
 published stylesheet while preserving the original color values.
-The HTML, images, fonts, résumé, custom domain and redirect page are copied unchanged.
+The build adds a content version to each published script, worker, stylesheet
+and font URL. The page and stylesheet share the same font URLs. Images, fonts,
+résumé, custom domain and redirect page are copied unchanged.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
 Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
 
-When changing a script or stylesheet, bump its `?v=` in `index.html`. Changes to any
-background module or the foliage worker use the version on `background.js`.
+Leave these URLs unversioned in the source. The build calculates `?v=` from
+the final file bytes. A worker-only change updates its URL on the module
+script without invalidating the background bundle.
 
 ## ASCII background
 
@@ -73,6 +76,10 @@ the portfolio and exits fullscreen if the garden requested it.
 Hold an arrow to walk and swipe the garden with another finger to look
 around. The camera stops turning when you lift the swiping finger.
 Hold two adjacent directions to walk diagonally.
+
+Select the harvest total to see what you picked in this tab. On phones
+the list starts folded each time you enter the garden. The total updates
+with each pick, and the list refreshes when you open it.
 
 Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.

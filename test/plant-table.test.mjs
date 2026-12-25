@@ -68,6 +68,13 @@ test("a rabbit bothered too often holds a grudge, and forgives", async (t) => {
   assert.equal(killer(), 0);
   for (let i = 0; i < 6; i++) press([{ id, part: 0 }]);
   assert.ok(killer() > now); // now you've done it
+  assert.equal(press([{ id, part: 0 }]).counted, undefined); // no counting until you've seen it
+  now += 2;
+  assert.deepEqual([1, 2, 3].map(() => press([{ id, part: 0 }]).counted), ["One!", "Two!", "Five!"]);
+  assert.equal(cards.data.array[id * cards.data.width * 4 + 12], now); // thrown
+  now += 3;
+  for (let i = 0; i < 20; i++) assert.equal(press([{ id, part: 0 }]).counted, undefined); // nobody there
+  assert.ok(killer() < now);
   now += 60;
   assert.ok(until() < now); // over it
   const last = until();

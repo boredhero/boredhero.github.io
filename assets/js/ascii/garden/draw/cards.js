@@ -146,10 +146,15 @@ float outOfSoil(vec2 q, float wide) {
 // Potatoes and sweet potatoes stay under the soil until they are ready, then push up out of it: seeing one means it is ripe.
 // 0 buried, 1 showing. Pulled up, they show too.
 float surfaced() { return pulled() ? 1.0 : smoothstep(0.86, 0.97, ripeness(0)); }
+// Onions, garlic, beets and radishes stay down too. Only their leaves show until the whole plant is lifted by the
+// swelling root. How deep each starts, in metres:
+float buried(int shape, vec3 tone) { return shape == 54 ? 0.13 : shape == 4 ? 0.11 : shape == 6 ? 0.1 : shape == 62 ? (tone.r > 0.9 && tone.b < 0.4 ? 0.11 : 0.09) : 0.0; }
+float sunk = 0.0, sunkFruit = 0.0; // how far down this one is, and the same in units of its root
 // Onions, garlic, beets and radishes sit in the soil with only their shoulders showing. How far k is above it, in units of the bulb.
 // level: where the soil comes to. It curves round the front, as you look down on it. Pulled up, the whole bulb shows.
 float aboveSoil(vec2 k, float level) {
   if (pulled()) return 9.0;
+  level += sunkFruit;
   k = vec2(k.x * cos(askew) + k.y * sin(askew), k.y * cos(askew) - k.x * sin(askew)); // the soil stays level
   return k.y - level + 0.55 * sqrt(max(1.0 - k.x * k.x, 0.0)) - 0.09 * (noise(vec2(k.x * 6.0, float(vId))) - 0.5);
 }
@@ -167,6 +172,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   r = max(r, pad * 1.1);
   vec2 k = d / r;
   k.y *= vFace;
+  sunkFruit = sunk / r;
   if (abs(k.x) > 3.2 || abs(k.y) > 3.6) return false;
   vec3 rgb = mix(rawRgb, ripeRgb, smoothstep(0.55, 0.97, ripe)), green = vec3(0.6, 0.76, 0.48);
   float inside = 9.0, lum = 0.0, skin = SKIN, thin = pad / r, shine = smoothstep(1.3, 0.1, length(k - vec2(-0.35, 0.4)));
@@ -218,6 +224,10 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   q.x -= vHow.z * up * up;
   askew = it.x == 4.0 || it.x == 54.0 ? sin(it.y * 211.0 - turn) * mix(0.09, 0.22, fract(it.y * 57.0)) : 0.0;
   if (askew != 0.0) q = vec2(q.x * cos(askew) - q.y * sin(askew), q.x * sin(askew) + q.y * cos(askew));
+  sunk = pulled() ? 0.0 : buried(int(it.x + 0.5), tone.rgb) * grow;
+  if (sunk > 0.0) { sunk *= 1.0 - surfaced(); if (q.y < 0.006 * noise(vec2(q.x * 90.0, float(vId)))) sunk = -sunk; }
+  bool under = sunk < 0.0; // this part of it is still below ground
+  sunk = abs(sunk); q.y += sunk;
 #if FAMILY == 8
   {
     Ink ink = Ink(vec4(0), vec3(1), -2.0);
@@ -248,7 +258,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
 #elif FAMILY == 1
   if (part == 0) part = frPart;
 #endif
-  if (ink.c.y < 0.5) return false;
+  if (ink.c.y < 0.5 || under && sunk > 0.004) return false;
   if (it.w < 0.5 && uSeason.w > 0.5 && (ink.c.y == STROKE || ink.c.y >= LEAFY)) { // frost, fading in and out so it does not flicker
     float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);
     ink.rgb = mix(ink.rgb, vec3(0.9, 0.92, 1.0), frost * 0.85);

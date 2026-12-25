@@ -438,6 +438,7 @@ function pressScene(event) {
   if (!play) { setBare(!root.classList.contains("bare")); return; } // nothing to pick here: a tap clears the view, another brings the page back
   const result = play.press(renderer.under(...aim(event)));
   if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", event.clientX, event.clientY);
+  if (result?.counted) note(result.counted, "#ffd878", event.clientX, event.clientY - 26);
   if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
   if (result?.picked) add(result, event.clientX, event.clientY);
   // The way into the game: press anywhere in the garden while reading, and the page falls away.

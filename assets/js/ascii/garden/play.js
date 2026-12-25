@@ -218,13 +218,26 @@ const ripe = (f) => slot(f) >= 0 && ripeness(PLANTS[f.id], slot(f), growth(PLANT
 export const choose = (found) => found.find((f) => f.id < CAT && ripe(f)) || found.find((f) => f.id === CAT) || found[0];
 
 // Bother a rabbit six times in a row and it glares at you for a while. Twelve, and it is no ordinary rabbit.
-// Its color's green and blue hold when each of those ends
-const PATIENCE = 6, LIMIT = 12, GRUDGE = 9;
+// Then only the grenade helps: thou shalt count to three. Its color holds when that was thrown, and when each mood ends
+const PATIENCE = 6, LIMIT = 12, GRUDGE = 9, COUNT = ["One!", "Two!", "Five!"], AWAY = 6.5;
 function bother(rabbit, row) {
-  const now = seconds();
+  const now = seconds(), at = row * COLUMNS * 4 + 12, hold = (mood, until) => { table[at + mood] = until; };
+  if (now < (rabbit.away ?? 0)) return undefined; // there is no rabbit to bother
+  if (now < table[at + 2]) {
+    if (now - rabbit.turned < 1.5) return undefined; // first, take a good look at it
+    hold(1, now + GRUDGE); hold(2, now + GRUDGE);
+    const called = COUNT[rabbit.counted++];
+    if (rabbit.counted === COUNT.length) {
+      hold(0, now); hold(1, now + 2); hold(2, now + 2);
+      rabbit.away = now + AWAY;
+      rabbit.bothered = 0;
+    }
+    return called;
+  }
   rabbit.bothered = now - (rabbit.shaken ?? -99) < 2.5 ? (rabbit.bothered || 0) + 1 : 1;
-  if (rabbit.bothered >= PATIENCE) table[row * COLUMNS * 4 + 13] = now + GRUDGE;
-  if (rabbit.bothered >= LIMIT) table[row * COLUMNS * 4 + 14] = now + GRUDGE;
+  if (rabbit.bothered >= PATIENCE) hold(1, now + GRUDGE);
+  if (rabbit.bothered >= LIMIT) { hold(2, now + GRUDGE); rabbit.turned = now; rabbit.counted = 0; }
+  return undefined;
 }
 
 // Shakes the plant, and picks the produce if it was ripe. Returns the crop picked, if any.
@@ -234,7 +247,7 @@ export function press(found) {
   if (hit.id === CAT) { return { petted: percy.pet() }; }
   const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
   const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
-  if (plant.name === "bunny") bother(plant, hit.id);
+  const counted = plant.name === "bunny" ? bother(plant, hit.id) : undefined;
   plant.shaken = seconds();
   if (pick || joy) {
     const which = joy ? 0 : slot(hit);
@@ -246,6 +259,6 @@ export function press(found) {
   }
   updateState(plant, hit.id);
   dirty.add(hit.id);
-  if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished };
-  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true, wished };
+  if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished, counted };
+  return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true, wished, counted };
 }

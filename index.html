@@ -50,6 +50,8 @@
 <body>
   <a class="skip-link" href="#main">Skip to main content</a>
 
+  <!-- build/garden-app.mjs copies the parts marked "garden app" into /garden/ -->
+  <!-- garden app: scene -->
   <canvas id="ascii" aria-hidden="true"></canvas>
 
   <!-- Text only. The moon, sky and meadow can paint before the WebGL module arrives. -->
@@ -228,6 +230,7 @@
       </svg>
     </div>
   </div>
+  <!-- /garden app -->
 
   <header class="bar">
     <a class="portrait-link" href="#top" aria-label="Noah Martino, back to top">
@@ -414,6 +417,7 @@
     <p><a href="https://github.com/boredhero/boredhero.github.io" target="_blank" rel="noopener noreferrer">Source on GitHub<span class="sr-only"> (opens in a new tab)</span></a></p>
   </footer>
 
+  <!-- garden app: controls -->
   <aside id="harvest" class="harvest window" aria-label="Harvest" hidden>
     <button id="harvest-toggle" class="window-title" type="button" aria-expanded="true" aria-controls="harvest-list">
       <span>Harvest</span> <b id="harvest-total" aria-live="polite"></b>
@@ -478,8 +482,10 @@
     <button id="scene-more" class="scene-more" type="button" popovertarget="scene-sheet" aria-label="Scene settings" hidden></button>
     <div id="scene-sheet" class="scene-sheet" popover role="group" aria-label="Scene settings">
       <label>Show FPS <input id="show-fps" type="checkbox" autocomplete="off"></label>
+      <a id="scene-install" class="scene-install" href="garden/#install">Install app <span>Percy's Garden</span></a>
     </div>
   </div>
+  <!-- /garden app -->
 
   <!-- A tap can finish before the background module even arrives. Keep only
        the intent to enter the garden, never coordinates for a later pick. -->

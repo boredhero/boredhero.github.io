@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- The installable garden. build/garden-app.mjs fills in the shared parts from the main page. -->
+<html lang="en" class="garden-app bare playable" data-release="{{release}}">
+<head>
+  <meta charset="utf-8">
+  <!-- The game draws under the notch. The controls keep clear of it with safe-area insets -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Walk around a garden drawn in text, pick what is ripe and pet Percy the cat.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#2d1b2e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Percy's Garden">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+  <title>Percy's Garden</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="../assets/images/garden/icon-192.png" type="image/png" sizes="192x192">
+  <link rel="apple-touch-icon" href="../assets/images/garden/apple-touch-icon.png">
+  <link rel="preload" href="../assets/fonts/ibm-plex-mono-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="../assets/fonts/ibm-plex-mono-600-marks.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../assets/css/site.css">
+  <noscript><style>#loading { display: none; }</style></noscript>
+  <script src="../assets/js/background.js" type="module" data-foliage="../assets/js/foliage-worker.js"
+          onerror="document.documentElement.classList.add('no-ascii')"></script>
+</head>
+
+<body>
+  <h1 class="sr-only">Percy's Garden</h1>
+
+  {{scene}}
+
+  <p class="garden-failed window">The garden could not start. It needs a browser with WebGL 2. <a href="./">Try again</a></p>
+
+  {{controls}}
+</body>
+</html>

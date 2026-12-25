@@ -6,9 +6,9 @@ const PAGE = new URL("./", self.location).href;
 const SAVED = new Set(Object.keys(FILES).map((path) => new URL(path, self.location).href));
 const PATIENCE = 3000; // milliseconds to wait for a slow connection before using the saved page
 
-// The checksum rejects a file from another release, which a server can still hand out during a deploy.
-// Unchanged files are not downloaded again, unless what the browser kept turns out to be wrong.
-const download = (url, integrity) => fetch(url, { cache: "no-cache", integrity }).catch(() => fetch(url, { cache: "reload", integrity }));
+// Reuse fresh HTTP cache entries from the page load. If a checksum rejects an older
+// release at the same URL, retry from the network with the same checksum.
+const download = (url, integrity) => fetch(url, { integrity }).catch(() => fetch(url, { cache: "reload", integrity }));
 
 // If this fails, the old worker carries on and the browser tries again at the next visit.
 async function save() {

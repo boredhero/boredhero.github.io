@@ -39,9 +39,11 @@ background module or the foliage worker use the version on `background.js`.
 
 ## ASCII background
 
-The inline ASCII meadow appears while the first scene loads. If it takes more than
-half a second, CSS animates the fireflies unless the visitor prefers reduced motion.
-The first WebGL frame fades in over the meadow as soon as it's ready.
+The inline ASCII meadow and its “Loading” lettering appear while the first
+scene loads. The flower dots cycle from one to three every 1.35 seconds.
+Fireflies start moving after half a second. Both stay still for visitors
+who prefer reduced motion. The first WebGL frame fades in over the meadow
+as soon as it's ready.
 
 During startup, the renderer keeps at most two shader programs in flight
 when WebGL supports `KHR_parallel_shader_compile`. It submits the next

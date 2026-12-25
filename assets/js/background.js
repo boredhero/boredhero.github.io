@@ -3,6 +3,7 @@ import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
 import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
+import { LookDrag } from "./look.js";
 import { roamInput } from "./roam.js";
 
 const SWITCH_SECONDS = 1.1;
@@ -195,6 +196,7 @@ function setBare(value, event) {
     exitGardenFullscreen();
   }
   state.turn = 0;
+  cancelLook();
   roamInput.enable(Boolean(state.roam));
   label();
   run();
@@ -254,7 +256,8 @@ async function begin() {
 
 switchButton.addEventListener("click", (event) => {
   current = (current + 1) % scenes.length;
-  if (root.classList.contains("bare")) setBare(true, event); else label(); // each scene has its own way of being played with
+  if (root.classList.contains("bare")) setBare(true, event);
+  else { cancelLook(); label(); }
   bringOn(scenes[current]);
 });
 // The old scene plays on until the new one is ready
@@ -309,56 +312,50 @@ addEventListener("pointerdown", (event) => {
   nextRipple = (nextRipple + 1) % 4;
 }, { passive: true });
 // Drag or swipe sideways to look around. Vertical swipes are left to the browser.
-const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, footer");
+const onScene = (target) => !target.closest?.("a, button, select, .window, .bar, .scene-controls, #pad, footer");
 // iPhone Safari can report a tap's click as a mouse click (WebKit 282988).
 // Match Safari's Version token here since Chrome on iOS also ends in Safari/.
 const iphoneSafari = /\(iPhone;.*\) Version\/[\d.]+ Mobile\/\S+ Safari\/[\d.]+$/.test(navigator.userAgent);
 let safariTouch = false;
-let tap;
-const nearStart = (event) => Math.hypot(event.clientX - tap.clientX, event.clientY - tap.clientY) <= 10;
-const drag = { on: false, x: 0, y: 0, travelled: 0, speed: 0, at: 0 };
+const drag = new LookDrag();
+function cancelLook() {
+  drag.cancel();
+  root.classList.remove("looking");
+}
+addEventListener("blur", cancelLook);
+document.addEventListener("visibilitychange", cancelLook);
 const widest = () => scenes[current].play?.widest || 0;
 const swing = (by) => { if (state.roam) state.roam.yaw += by; else state.turn = Math.max(-widest(), Math.min(widest(), state.turn + by)); };
 addEventListener("pointerdown", (event) => {
+  if (drag.active) return;
   safariTouch = iphoneSafari && event.pointerType === "touch" && scenes[current].id === "garden";
-  tap = undefined;
   drag.travelled = 0;
   if (!renderer || !widest() || event.button !== 0 || !onScene(event.target)) return;
-  if (safariTouch && event.isPrimary && !closing) tap = event;
-  Object.assign(drag, { on: true, x: event.clientX, y: event.clientY, speed: 0, at: event.timeStamp });
+  drag.start(event, safariTouch && event.isPrimary && !closing);
 }, { passive: true });
 addEventListener("pointermove", (event) => {
-  if (!drag.on) return;
-  if (tap) {
-    if (event.pointerId === tap.pointerId && nearStart(event)) return;
-    tap = undefined; // A swipe stays a swipe even if the finger comes back.
-  }
+  if (!drag.active || !renderer) return;
   const { focal, highest } = scenes[current].play;
-  const by = event.clientX - drag.x;
-  // On touch screens up and down belongs to scrolling, unless the page is out of the way
-  const rise = event.pointerType === "touch" && !state.roam ? 0 : event.clientY - drag.y;
-  const angle = (-by * renderer.dpr) / renderer.scale / focal;
-  state.pitch = Math.max(-highest, Math.min(highest, state.pitch + (rise * renderer.dpr) / renderer.scale / focal));
-  drag.speed = angle / Math.max(0.008, (event.timeStamp - drag.at) / 1000);
-  Object.assign(drag, { x: event.clientX, y: event.clientY, at: event.timeStamp, travelled: drag.travelled + Math.abs(by) + Math.abs(rise) });
+  const delta = drag.move(event, renderer.dpr / renderer.scale / focal, state.roam);
+  if (!delta) return;
+  state.pitch = Math.max(-highest, Math.min(highest, state.pitch + delta.pitch));
   root.classList.toggle("looking", drag.travelled > 6);
-  swing(angle);
+  swing(delta.turn);
   if (!playing) paint();
 }, { passive: true });
 const letGo = (event) => {
-  if (event.timeStamp - drag.at > 80) drag.speed = 0;
-  drag.on = false;
+  const released = drag.release(event, state.roam);
+  if (!released) return;
   root.classList.remove("looking");
-  if (tap && event.type === "pointerup" && event.pointerId === tap.pointerId &&
-      event.timeStamp - tap.timeStamp < 500 && nearStart(event)) pressScene(event);
-  tap = undefined;
+  if (released.tap) pressScene(event);
 };
-addEventListener("pointerup", letGo, { passive: true });
-addEventListener("pointercancel", letGo, { passive: true });
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  addEventListener(type, letGo, { passive: true });
+}
 // Glide after a flick, and face forward again as you walk on.
 function look(step, moved) {
-  if (!drag.on && Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
-  if (drag.on) return;
+  if (drag.active) return;
+  if (Math.abs(drag.speed) > 0.01) { swing(Math.max(-3, Math.min(3, drag.speed)) * step); drag.speed *= Math.exp(-step * 4); }
   const settle = Math.exp(-Math.abs(moved) * (scenes[current].play?.walk || 0) * 0.45);
   state.turn *= settle;
   if (!state.roam) state.pitch *= settle;
@@ -428,7 +425,7 @@ for (const type of ["pointerup", "pointercancel"]) {
 }
 root.addEventListener("pointerleave", () => { pointerWanted = 0; });
 
-canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelAnimationFrame(request); });
+canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelLook(); cancelAnimationFrame(request); });
 canvas.addEventListener("webglcontextrestored", async () => { try { await begin(); run(); } catch (error) { fail(error); } });
 
 async function boot() {

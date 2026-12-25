@@ -98,22 +98,46 @@ function ripeness(plant, slot, stage) {
   return stage.ripe * Math.min(1, since / REGROW);
 }
 
-// One row per plant, read by draw/cards.js. It stays on the GPU, which works out growth,
-// shaking and ripening from the times stored here; only a click changes a row.
+// One row per plant, read by draw/cards.js. Geometry, colors and fruit positions
+// stay fixed. Seed the pick times once, after restoring the tab's harvest.
 function fill(plant, row) {
-  const { crop } = plant, stage = growth(plant), at = row * COLUMNS * 4;
-  table.set([plant.x, plant.z, crop.tall, crop.wide], at);
-  table.set([crop.shape, plant.seed, Math.min(SLOTS, plant.slots.length), plant.inside ? 1 : 0], at + 4);
-  table.set([...color(plant.leaf), crop.fruit], at + 8);
-  table.set([...color(plant.color), crop.whole ? 3 : crop.bySize ? 2 : crop.unripe ? 1 : 0], at + 12);
-  for (let i = 0; i < SLOTS; i++) {
-    const [x, y, z, r] = plant.slots[i] || [0, 0, 0, 0];
-    table.set([x, y, z, r * plant.scale], at + 20 + i * 4);
+  const { crop, slots, picked } = plant, at = row * COLUMNS * 4;
+  const count = Math.min(SLOTS, slots.length);
+  table[at] = plant.x;
+  table[at + 1] = plant.z;
+  table[at + 2] = crop.tall;
+  table[at + 3] = crop.wide;
+  table[at + 4] = crop.shape;
+  table[at + 5] = plant.seed;
+  table[at + 6] = count;
+  table[at + 7] = plant.inside ? 1 : 0;
+  table.set(color(plant.leaf), at + 8);
+  table[at + 11] = crop.fruit;
+  table.set(color(plant.color), at + 12);
+  table[at + 15] = crop.whole ? 3 : crop.bySize ? 2 : crop.unripe ? 1 : 0;
+  for (let i = 0; i < count; i++) {
+    const [x, y, z, r] = slots[i], pos = at + 20 + i * 4;
+    table[pos] = x;
+    table[pos + 1] = y;
+    table[pos + 2] = z;
+    table[pos + 3] = r * plant.scale;
   }
-  for (let i = 0; i < PICKS; i++) table[at + PICK_AT * 4 + i] = plant.picked[i] ?? -1e4;
-  const wasActive = table[at + STATE] > 0;
-  table.set([plant.scale * stage.size, plant.y ?? stage.dry, plant.shaken, stage.ripe], at + STATE);
-  if (wasActive !== (table[at + STATE] > 0)) order.invalidate();
+  const start = at + PICK_AT * 4;
+  table.fill(-1e4, start, start + PICKS);
+  for (let i = 0; i < Math.min(PICKS, picked.length); i++) table[start + i] = picked[i] ?? -1e4;
+  updateState(plant, row);
+}
+
+// Only one texel changes with growth and shaking. The shader computes
+// ripeness from the individual pick times, which survive season changes.
+function updateState(plant, row) {
+  const at = row * COLUMNS * 4 + STATE, stage = growth(plant);
+  const wasActive = table[at] > 0;
+  table[at] = plant.scale * stage.size;
+  table[at + 1] = plant.y ?? stage.dry;
+  table[at + 2] = plant.shaken;
+  table[at + 3] = stage.ripe;
+  if (wasActive !== (table[at] > 0)) order.invalidate();
 }
 // What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
 const KEEP = `picked-${PLANTS.length}`;
@@ -145,7 +169,7 @@ export const today = () => holiday(chosen);
 export function setMonth(value) {
   chosen = value;
   shadowRevision++;
-  PLANTS.forEach((plant, row) => { fill(plant, row); dirty.add(row); });
+  PLANTS.forEach((plant, row) => { updateState(plant, row); dirty.add(row); });
 }
 export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + STATE]);
 
@@ -169,7 +193,7 @@ function rustle() {
   if (at) GROWN.forEach((plant, id) => {
     if (Math.abs(plant.x - at[0]) > 0.5 || Math.abs(plant.z - at[1]) > 0.5 || t - plant.shaken < 1.4) return;
     plant.shaken = t;
-    fill(plant, id);
+    updateState(plant, id);
     dirty.add(id);
   });
 }
@@ -200,11 +224,12 @@ export function press(found) {
   if (pick || joy) {
     const which = joy ? 0 : slot(hit);
     plant.picked[which] = seconds();
+    if (which < PICKS) table[hit.id * COLUMNS * 4 + PICK_AT * 4 + which] = plant.picked[which];
     remember(hit.id, which);
     shadowRevision++;
     percy.noticed([plant.x, plant.z]);
   }
-  fill(plant, hit.id);
+  updateState(plant, hit.id);
   dirty.add(hit.id);
   if (joy) return { picked: "joy", crop: JOY, color: JOY.color, count: 1, wished };
   return pick ? { picked: plant.name, crop: plant.crop, color: plant.color, count: plant.crop.whole ? plant.slots.length : 1 } : { shaken: true, wished };

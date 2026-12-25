@@ -1,4 +1,4 @@
-// Things in the air: snow, leaves, petals. Each is made of characters, has a place in the world, and is drawn
+// Things in the air: rain, snow, leaves, petals. Each is made of characters, has a place in the world, and is drawn
 // over the finished scene, so it glides rather than hopping from one cell to the next. All of a kind go in one draw call, with
 // no buffers: the vertex shader works out where everything is from its number and the time. When nothing is
 // falling there is no pass at all.
@@ -6,7 +6,7 @@
 // A scene provides `falling`:
 //   shaders            [fragment, vertex], built on FALLING_VERTEX and FALLING_FRAGMENT
 //   letters            the characters it uses. They must all be in GLYPHS, so that the font has them
-//   now(state, view)   what is in the air: [{ count, uniforms }], in drawing order
+//   now(state, view)   what is in the air: [{ count, uniforms, arrays }], in drawing order. arrays: vec2 lists, by name
 const LETTER = 72; // pixels, so a snowflake close by is still sharp
 export const FALLING_VERTEX = `
 uniform vec2 uCenter, uCanvas;
@@ -52,8 +52,9 @@ export function drawFalling(renderer, state, view, level) {
   });
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); // premultiplied, so a light can add without covering
-  for (const { count, uniforms } of all) {
+  for (const { count, uniforms, arrays } of all) {
     renderer.setUniforms(program, { ...uniforms, uShown: [renderer.mix] });
+    for (const name in arrays) gl.uniform2fv(at[name], arrays[name]);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
   }
   gl.disable(gl.BLEND);

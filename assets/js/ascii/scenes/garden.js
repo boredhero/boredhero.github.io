@@ -15,6 +15,7 @@ import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
+import { AIR, STORM, airUniforms } from "../garden/storm.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -36,14 +37,14 @@ export default {
   mist: 0.13,
   tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
   uniforms(state, view) {
-    weather.update({ step: state.step, date: currentDate(), hour: state.hour, calm: state.calm });
+    const air = weather.update({ step: state.step, date: currentDate(), hour: state.hour, calm: state.calm });
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
-    const night = nightWeight(state.hour);
+    const night = nightWeight(state.hour), dim = ([x, y, z, light]) => [x, y, z, light * (1 - 0.94 * air.cover)]; // clouds take the shadows away
     return {
-      uDirectSun: directSun(state.hour), uMoonBeam: moonBeam(lunar, night), uNight: [night],
+      uDirectSun: dim(directSun(state.hour)), uMoonBeam: dim(moonBeam(lunar, night)), ...airUniforms(air, view), uNight: [night],
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },
@@ -73,6 +74,7 @@ uniform vec3 uGlowLow, uGlowMiddle, uGlowHigh, uGlowLit, uGlowShade; // dawn and
 vec3 WARM = vec3(1.0, 0.80, 0.58);
 void paint(vec3 rgb, float amount) { dye = vec4(rgb, amount); }
 
+${AIR}
 ${CARDS_IN_SCENE}
 ${MOONLIGHT}
 ${LIGHT_IN_SCENE}
@@ -306,7 +308,7 @@ vec4 beyond(vec3 rd) {
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
   // A slow breeze runs along the treeline. Tops lean, the ground stays put. Whole numbers of waves, so there is no seam
   float breeze = 0.65 * sin(az * 7.0 - wind_ * 0.55) + 0.35 * sin(az * 19.0 - wind_ * 0.9 + 1.7);
-  float lean = breeze * (0.012 + 0.012 * uDream) * smoothstep(-0.02, 0.17, el);
+  float lean = (breeze * (1.0 + 1.5 * uGale.y) + 1.6 * uGale.y * uGale.y) * (0.012 + 0.012 * uDream) * smoothstep(-0.02, 0.17, el);
   vec2 sky = way;
   float skyAz = az;
   az += lean;
@@ -467,7 +469,7 @@ ${SUNLIGHT}
 ${MATERIAL_LIGHTING}
 ${CONTACT_LIGHTING}
 void sunbeams(vec3 rd, float best, inout vec4 c) {
-  float day = smoothstep(0.4, 0.9, uSky.y);
+  float day = smoothstep(0.4, 0.9, uSky.y) * smoothstep(0.7, 0.2, uAir.x);
   if (day <= 0.0) return;
   for (int i = 0; i < BEAMS; i++) {
     vec3 w = eye - vec3(BEAM[i].x, 0.0, BEAM[i].y);
@@ -491,6 +493,7 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
     dye.rgb = mix(dye.rgb, vec3(1.0, 0.9, 0.6), 0.6 * shaft);
   }
 }
+${STORM}
 vec4 cottageInk;
 ${COTTAGE}
 vec4 scene(vec2 p) {
@@ -503,7 +506,7 @@ vec4 scene(vec2 p) {
   cellRight = r * (uCell.x / uScale / reach);
   cellUp = up * (uCell.y / uScale / reach);
   float cell = 0.5 * cellHeight() / FOCAL;
-  float sky = 0.95 + 0.75 * uSky.y + 0.2 * uSky.z + 0.2 * uSky.x;
+  float sky = (0.95 + 0.75 * uSky.y + 0.2 * uSky.z + 0.2 * uSky.x) * (1.0 - 0.3 * uAir.x);
   float best = 1e4, haze = 0.0, lamp = 0.0, halo = 0.0;
   vec3 haloTone = WARM;
   glare = 0.0;
@@ -668,7 +671,7 @@ vec4 scene(vec2 p) {
   }
   if (fenceCover < 1.0 && c.y < 0.5) {
     float t = -eye.y / rd.y;
-    if (rd.y > -0.002 || t > 60.0 || !lawn && t > max(min(leaving.x, leaving.y), 0.0) + 24.0) c = beyond(rd); // past the meadow, the trees
+    if (rd.y > -0.002 || t > 60.0 || !lawn && t > max(min(leaving.x, leaving.y), 0.0) + 24.0) { c = beyond(rd); overcast(rd, c); } // past the meadow, the trees
     else {
       best = t; ground = true;
       vec3 q = eye + rd * t;
@@ -686,6 +689,7 @@ vec4 scene(vec2 p) {
         float grout = mix(0.08, 0.5 + 0.2 * noise(q.xz * 8.0), snow);
         c = vec4(mix(face, grout, joint), snow * joint > 0.5 ? SNOW : BRICK, 0.0, 0.0);
         if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
+        if (uAir.y > 0.02 && !indoors(q)) puddles(q, rd, pad / 7.0, c);
       } else {
         float pad = cell * t / max(-rd.y, 0.1), clump = noise(q.xz * 1.5 + 0.35 * noise(q.xz * 5.0)), tuft = noise(q.xz * vec2(11.0, 7.0)), near_ = smoothstep(0.06, 0.02, pad);
         float foot_ = 9.0; // metres to the nearest thing the mower can't reach
@@ -781,6 +785,11 @@ vec4 scene(vec2 p) {
   if (!own && best < 1e3 && c.y != EYE && c.y != LIGHT && c.y != SPARK && c.x > 0.74) {
     float extra = c.x - 0.74;
     c.x = 0.74 + 0.26 * extra / (0.26 + extra);
+  }
+  if (uAir.x + uAir.z + uAir.w > 0.01) {
+    dye.rgb = mix(dye.rgb, vec3(dot(dye.rgb, vec3(0.3, 0.5, 0.2))) * vec3(0.96, 1.0, 1.08), 0.28 * uAir.x * (c.y == LIGHT ? 0.0 : 1.0));
+    if (best < 1e3 && uAir.w > 0.0) { c.x += uAir.w * (0.12 + 0.55 * c.x); dye.rgb = mix(dye.rgb, vec3(0.82, 0.87, 1.0), 0.4 * uAir.w); }
+    misty(rd, best, c);
   }
   away = best;
   return c;

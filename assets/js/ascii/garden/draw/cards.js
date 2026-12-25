@@ -1,4 +1,5 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
+import { GLASS } from "../plan.js";
 import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
 import field, { vines } from "./field.js";
@@ -44,7 +45,8 @@ float fruitScale(float ripe, bool bySize) {
 
 const shared = `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
-uniform float uPercySize, uHoliday;
+uniform float uPercySize, uHoliday, uBlown;
+uniform vec4 uGale; // rain, wind, and the lightning's place and shape
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
@@ -104,7 +106,9 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   if (it.x > 99.5) { foot.y = how.y; how.y = 0.0; } // a decoration: this is its height
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
   float shake = !shadow && age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
-  float gust = (noise(vec2(uTime * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (it.x > 99.5 ? 0.0 : 0.034);
+  float blow = foot.z > ${GLASS.from.toFixed(1)} && foot.z < ${GLASS.to.toFixed(1)} && abs(foot.x) < ${GLASS.half.toFixed(1)} ? 0.0 : uGale.y * uGale.y; // no wind under glass
+  float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) + 0.1 * blow * side.x;
+  if (it.x > 99.5) gust = 0.0;
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < ${SLOTS}; i++) {
     vec4 slot = texelFetch(uCards, ivec2(5 + i, id), 0);

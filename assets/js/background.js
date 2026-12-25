@@ -5,7 +5,7 @@ import scenes from "./ascii/scenes/index.js";
 import { add, note, picked, showBoard } from "./harvest.js";
 import { Calendar } from "./calendar.js";
 import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
-import { LookDrag } from "./look.js";
+import { LookDrag, GardenHover } from "./look.js";
 import { roamInput } from "./roam.js";
 import { Sound } from "./sound.js";
 import { SoundMenu } from "./sound-menu.js";
@@ -165,6 +165,10 @@ function frame(now) {
   const moved = (scrollGoal() - state.scroll) * (1 - Math.exp(-step * 2.5));
   state.scroll += moved;
   look(step, moved);
+  if (hover.point) {
+    const { roam, scroll, turn, pitch } = state;
+    hover.frame(now, roam?.stride ?? scroll * scenes[current].play.walk, roam?.yaw ?? turn, pitch);
+  }
   state.pointerOn += (pointerWanted - state.pointerOn) * ease;
   state.pointer = state.pointer.map((v, i) => v + (pointerGoal[i] - v) * ease);
   for (let i = 2; i < 12; i += 3) {
@@ -292,7 +296,7 @@ function label() {
   if (installRow) installRow.hidden = !canInstall() || !(play || app);
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
-  if (!play) root.classList.remove("can-pick");
+  if (!play) hover.clear();
   const mobileHarvest = compact.matches && root.classList.contains("bare");
   showBoard(play && (!small || mobileHarvest), compact.matches);
   nameButton.setAttribute("aria-label", `${scenes[current].name}. Switch animation`);
@@ -500,20 +504,25 @@ function pressScene(event) {
   if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", event.clientX, event.clientY);
   if (result?.counted) note(result.counted, "#ffd878", event.clientX, event.clientY - 26);
   if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
-  if (result?.picked) { add(result, event.clientX, event.clientY); sound.pluck(); }
+  if (result?.picked) {
+    add(result, event.clientX, event.clientY);
+    sound.pluck();
+    hover.refresh();
+  }
   // The way into the game: press anywhere in the garden while reading, and the page falls away.
   // A stray click in the garden shouldn't bring the page back.
   if (play.startRoam && !root.classList.contains("bare")) setBare(true, event);
   else if (result?.picked) label();
   if (result && !playing) paint();
 }
-let looked = 0;
+const hover = new GardenHover(
+  (x, y, done) => renderer.under(x, y, REACH.mouse, done),
+  (active) => root.classList.toggle("can-pick", active),
+);
 addEventListener("pointermove", (event) => {
-  const { play } = scenes[current];
-  if (!renderer || !play || event.pointerType === "touch" || event.timeStamp - looked < 60) return;
-  looked = event.timeStamp;
-  if (!onScene(event.target)) root.classList.remove("can-pick");
-  else renderer.under(...aim(event), (found) => root.classList.toggle("can-pick", Boolean(scenes[current].play && found.length)));
+  if (!renderer || !scenes[current].play || event.pointerType === "touch") return;
+  if (onScene(event.target)) hover.move(event.clientX, event.clientY);
+  else hover.clear();
 }, { passive: true });
 // Small screens keep only the essentials out; the rest moves into a sheet.
 let dateRow, weatherRow;
@@ -561,7 +570,7 @@ for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });
 }
 for (const type of ["pointerup", "click", "keydown"]) addEventListener(type, () => sound.gesture(), { passive: true }); // after everything that may start play
-root.addEventListener("pointerleave", () => { pointerWanted = 0; });
+root.addEventListener("pointerleave", () => { pointerWanted = 0; hover.clear(); });
 
 canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelLook(); cancelAnimationFrame(request); });
 canvas.addEventListener("webglcontextrestored", async () => { try { await begin(); run(); } catch (error) { fail(error); } });

@@ -51,3 +51,54 @@ export class LookDrag {
     this.speed = 0;
   }
 }
+
+// A stationary mouse can cross the reach limit as the player walks. Clear
+// the hint during motion and query the rendered cards once the view settles.
+const HOVER_MS = 60;
+export class GardenHover {
+  next = 0;
+
+  constructor(ask, show) {
+    this.ask = ask;
+    this.show = show;
+  }
+
+  move(x, y) {
+    this.point ??= { after: 0 };
+    this.point.x = x;
+    this.point.y = y;
+    this.refresh();
+  }
+
+  refresh() {
+    if (this.point) this.point.dirty = true;
+  }
+
+  clear() {
+    if (!this.point) return;
+    this.point = undefined;
+    this.show(false);
+  }
+
+  frame(now, position, yaw, pitch) {
+    const point = this.point;
+    // Ignore the tiny tail of the walking and scrolling easing curves.
+    if (point.position !== undefined && (Math.abs(position - point.position) > 0.0005 ||
+        Math.abs(yaw - point.yaw) > 0.0001 || Math.abs(pitch - point.pitch) > 0.0001)) {
+      if (!point.after) this.show(false);
+      point.dirty = true;
+      point.after = now + HOVER_MS;
+    }
+    point.position = position;
+    point.yaw = yaw;
+    point.pitch = pitch;
+    if (!point.dirty || now < point.after || now < this.next) return;
+    const next = now + HOVER_MS;
+    this.next = next;
+    point.after = 0;
+    point.dirty = false;
+    this.ask(point.x, point.y, (found) => {
+      if (this.point === point && this.next === next && !point.after) this.show(found.length > 0);
+    });
+  }
+}

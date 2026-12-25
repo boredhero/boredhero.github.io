@@ -19,6 +19,14 @@ WebGL2. The source runs directly in the browser. GitHub Pages serves a bundled c
     <td width="50%"><img src="docs/screenshots/christmas.webp" alt="Snow around the shingled cottage at sunset, with two decorated trees, presents, a wreath on the door and Percy in a Santa hat"><br>Christmas</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screenshots/storm.webp" alt="A bolt of lightning over the garden at night, with slanting rain, glowing string lights and puddles on the brick path"><br>A thunderstorm</td>
+    <td width="50%"><img src="docs/screenshots/rain.webp" alt="Rain on the garden path at night, with the string lights reflected in the puddles and the cottage at the end"><br>Rain</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/blizzard.webp" alt="The cottage in a blizzard, with snow blowing sideways and Percy by the door"><br>A blizzard</td>
+    <td width="50%"><img src="docs/screenshots/shelter.webp" alt="Percy sitting on a raised bed in the greenhouse, with rain falling outside the glass"><br>Percy, waiting out the rain</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screenshots/pittsburgh.webp" alt="Downtown Pittsburgh at dusk drawn in purple and amber characters, with the fountain at the Point in front"><br>Pittsburgh</td>
     <td width="50%"><img src="docs/screenshots/phone.webp" alt="Three phone screens of the garden app: a summer midday, the calendar open on October, and a snowy winter night, each with the walking pad"><br>The garden on a phone</td>
   </tr>
@@ -235,10 +243,10 @@ Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
-The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour.
+The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 
 Handy while developing:
-`?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January)
+`?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January), `?weather=storm,0.8,0.5` (kind, strength, wind)
 `?phase=0.5` (full moon when above the horizon), `?dream=1` to `3` (how much the backdrop moves), `?sky=2` (pins the sunrise or sunset) and `?holiday=halloween|christmas|easter|fourth|newyear|birthday`. The garden's beds, crops and holidays are in `assets/js/ascii/garden/`.
 
 ## Credits

@@ -11,56 +11,47 @@ const row = document.querySelector("#scene-install");
 if (installed || !(apple || prompts)) row.remove();
 export const installRow = row.isConnected ? row : undefined;
 
-if (app && installRow) {
-  for (const part of installMenu.querySelectorAll("[data-for]")) part.hidden = part.dataset.for !== (prompts ? "prompt" : "share");
-  // Opened from here and not with popovertarget, which would keep the sheet open behind it.
-  let offered = () => false;
-  if (prompts) offered = offerPrompt();
-  installRow.addEventListener("click", () => { if (!offered()) installMenu.showPopover(); });
-}
+let offer; // the browser's own install window, once it allows one. Each opens a single time
+// Whether there is anything to press. Chrome waits until someone has tapped and looked around for half a minute.
+export const canInstall = () => Boolean(installRow) && (!prompts || Boolean(offer));
 
-// Returns a function that opens the browser's install window, if the browser is ready.
-function offerPrompt() {
-  const note = installMenu.querySelector("#install-note");
-  const now = installMenu.querySelector("#install-now");
-  let offer; // the browser's own install window, once it allows it. Each one opens a single time
-  const show = (next, text) => {
-    offer = next;
-    now.disabled = !offer;
-    note.textContent = text;
-  };
-  const wait = () => show(undefined, "Your browser is getting ready. You can also look for Install or Add to Home screen in its menu.");
-  wait();
+// changed: called when that answer may have changed
+export function watchOffers(changed) {
+  if (!installRow) return;
+  if (!prompts) {
+    // Safari has no install window, so the app's page shows the steps. The portfolio links there.
+    if (app) installRow.addEventListener("click", () => installMenu.showPopover());
+    return;
+  }
+  const take = (next) => { offer = next; changed(); };
   addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault(); // the offer is in the settings, so no banner over the game
-    show(event, "It opens like any other app and works offline.");
+    event.preventDefault(); // the offer is in the settings, so no banner over the page
+    take(event);
   });
   addEventListener("appinstalled", () => {
-    show(undefined, "Installed. Open it like any other app.");
-    installRow.hidden = true;
+    take(undefined);
+    if (!app) register(new URL("garden/", document.baseURI)).catch(() => {}); // so even its first start works offline. It cannot control this page
   });
-  const open = () => {
+  installRow.addEventListener("click", (event) => {
+    event.preventDefault(); // no need for the app's page: the window opens right here
     const ready = offer;
-    if (!ready) return false;
-    wait();
-    ready.prompt();
-    return true;
-  };
-  now.addEventListener("click", open);
-  return open;
+    take(undefined);
+    ready?.prompt();
+  });
 }
 
 // The portfolio's settings link here with #install. Show the choice at once.
 export function arrive(open) {
   if (!app || location.hash !== "#install") return;
   history.replaceState(null, "", location.pathname); // so a reload is just the game
-  if (installRow) open();
+  if (installRow && !prompts) open();
 }
 
+const register = (home) => navigator.serviceWorker.register(new URL("sw.js", home), { scope: home.pathname, updateViaCache: "none" });
 // Offline copies, and new releases for an app that stays open for days.
 async function keep() {
   const worker = navigator.serviceWorker;
-  const registration = await worker.register("./sw.js", { scope: "./", updateViaCache: "none" });
+  const registration = await register(new URL("./", location));
   let replaced = false;
   worker.addEventListener("controllerchange", () => { replaced = true; });
   document.addEventListener("visibilitychange", async () => {

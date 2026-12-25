@@ -1083,11 +1083,6 @@ footer p {
   border-bottom: 1px solid var(--line);
 }
 
-.install-menu #install-note {
-  margin: 0;
-  padding: var(--s2);
-}
-
 .install-menu ol {
   margin: 0;
   padding: var(--s2) var(--s2) var(--s2) 2.5rem;
@@ -1099,20 +1094,6 @@ footer p {
 
 .install-menu li::marker {
   color: var(--accent);
-}
-
-.scene-controls #install-now {
-  width: 100%;
-  color: #1b101d;
-  background: var(--accent);
-  border: 0;
-  border-top: 1px solid var(--line);
-}
-
-.scene-controls #install-now:disabled {
-  color: var(--violet);
-  background: transparent;
-  cursor: default;
 }
 
 /* One-tap choices under the slider and the calendar */

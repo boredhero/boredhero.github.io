@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { PICK_AT } from "../assets/js/ascii/garden/draw/cards.js";
+import { PLANTS } from "../assets/js/ascii/garden/plan.js";
+
+test("plant rows retain geometry and individual harvest times through season changes and regrowth", async (t) => {
+  const id = PLANTS.findIndex((p) => p.inside && !p.crop.whole && !p.crop.trails && p.slots.length > 1);
+  assert.ok(id >= 0);
+  let now = 100;
+  const date = Date.now();
+  t.mock.method(Date, "now", () => date);
+  t.mock.method(performance, "now", () => now * 1000);
+  globalThis.location = { search: "?month=6.45" };
+  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
+    getItem: () => JSON.stringify({ started: date, [id + ".0"]: date - 30000 }),
+    setItem() {},
+  } });
+  t.after(() => { delete globalThis.location; delete globalThis.sessionStorage; });
+  const { cards, setMonth, press } = await import("../assets/js/ascii/garden/play.js");
+  const { array, width, height } = cards.data;
+  const view = { scroll: 0, time: 0, pointer: [0, 0], turn: 0, pitch: 0 };
+  const row = id * width * 4, first = row + PICK_AT * 4;
+  setMonth(6.45);
+  const before = array.slice();
+  assert.equal(array[first], 70);
+  assert.equal(array[first + 1], -1e4);
+  const initial = cards.update(view).shadowRevision;
+  assert.equal(press([{ id, part: 1 }]).shaken, true);
+  assert.equal(cards.update(view).shadowRevision, initial);
+  assert.equal(press([{ id, part: 2 }]).picked, PLANTS[id].name);
+  const picked = cards.update(view);
+  assert.deepEqual(picked.dirty, [id]);
+  assert.equal(picked.shadowRevision, initial + 1);
+  assert.equal(array[first + 1], now);
+
+  const summer = cards.casters().slice();
+  setMonth(0.45);
+  assert.notDeepEqual(cards.casters(), summer);
+  assert.equal(cards.update(view).dirty.length, height);
+  setMonth(6.45);
+  assert.deepEqual(cards.casters(), summer);
+  // Only the shake time and the newly picked fruit differ from the original summer.
+  before[row + 18] = now;
+  before[first + 1] = now;
+  assert.deepEqual(array, before);
+  assert.equal(press([{ id, part: 2 }]).shaken, true);
+  now += cards.regrow;
+  assert.equal(press([{ id, part: 2 }]).picked, PLANTS[id].name);
+  assert.equal(array[first], 70);
+  assert.equal(array[first + 1], now);
+});

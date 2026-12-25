@@ -31,6 +31,7 @@
   <script src="assets/js/site.js" defer></script>
   <noscript><style>#loading { display: none; }</style></noscript>
   <script src="assets/js/background.js" type="module" data-foliage="assets/js/foliage-worker.js"
+          data-sounds="assets/sounds/rain.mp3 assets/sounds/glass.mp3 assets/sounds/wind.mp3 assets/sounds/crickets.mp3 assets/sounds/cicadas.mp3 assets/sounds/minmin.mp3 assets/sounds/birds.mp3 assets/sounds/thunder.mp3 assets/sounds/steps.mp3 assets/sounds/pluck.mp3"
           onerror="document.documentElement.classList.add('no-ascii'); document.getElementById('meadow')?.takeTap?.()"></script>
 
   <script type="application/ld+json">
@@ -511,6 +512,17 @@
     <button id="scene-more" class="scene-more" type="button" popovertarget="scene-sheet" aria-label="Scene settings"></button>
     <div id="scene-sheet" class="scene-sheet" popover role="group" aria-label="Scene settings">
       <label>Show FPS <input id="show-fps" type="checkbox" autocomplete="off"></label>
+      <div id="scene-sound" class="scene-sound" role="group" aria-label="Sound" hidden>
+        <button id="sound-mute" type="button" aria-label="Mute sound" aria-pressed="false">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 6.75h2.75L8.5 3.5v11L4.75 11.25H2z"/><path class="on" d="M11.25 6.5a3.5 3.5 0 0 1 0 5M13.5 4.25a6.75 6.75 0 0 1 0 9.5"/><path class="off" d="m11.5 6.75 4.5 4.5m0-4.5-4.5 4.5"/></svg>
+          Sound
+        </button>
+        <span class="sound-track">
+          <span class="sound-meter" aria-hidden="true"><span></span><span></span></span>
+          <input id="sound-volume" type="range" min="0" max="100" step="5" value="50" aria-label="Volume" aria-valuetext="50%" autocomplete="off">
+        </span>
+        <output for="sound-volume">50%</output>
+      </div>
       <a id="scene-install" class="scene-install" href="garden/#install">Install app <span>Percy's Garden</span></a>
       <a id="scene-support" class="scene-support" href="https://ko-fi.com/noahmartino" target="_blank" rel="noopener noreferrer" hidden>Support me <span>Ko-fi<span class="sr-only"> (opens in a new tab)</span></span></a>
     </div>

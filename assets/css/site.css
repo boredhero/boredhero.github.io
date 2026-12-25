@@ -1739,6 +1739,122 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   color: var(--accent);
 }
 
+/* Sound: mute, and a volume slider whose track is a level meter in characters */
+.scene-controls .scene-sheet .scene-sound {
+  gap: var(--s2);
+}
+
+.scene-controls .scene-sheet .scene-sound button {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  margin-left: calc(-1 * var(--s2));
+  padding: 0 0 0 var(--s2);
+  color: var(--cream);
+  background: none;
+  border: 0;
+}
+
+.scene-controls .scene-sheet .scene-sound button:hover {
+  color: var(--accent);
+}
+
+.scene-sheet .scene-sound button:focus-visible {
+  outline-offset: -3px;
+}
+
+.scene-sound svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.scene-sound [aria-pressed="false"] .off,
+.scene-sound [aria-pressed="true"] .on {
+  display: none;
+}
+
+.scene-sound output {
+  flex: none;
+  width: 4ch;
+  color: var(--accent);
+  font-size: 1rem;
+  text-align: right;
+}
+
+.sound-track {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  height: 2.75rem;
+}
+
+.sound-track:has(input:focus-visible) {
+  outline: 3px solid var(--cream);
+}
+
+.sound-meter {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  font-size: 10px; /* 6 pixels a character. sound-menu.js counts on it */
+  line-height: 5px;
+  white-space: pre;
+}
+
+.sound-meter span {
+  position: absolute;
+  bottom: 0.625rem;
+  left: 0;
+  color: var(--violet);
+}
+
+.sound-meter span + span {
+  color: var(--accent);
+  clip-path: inset(-1rem calc(100% - 0.4375rem - var(--volume) * (100% - 0.875rem)) -1rem 0);
+}
+
+.sound-track input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  outline: 0;
+  cursor: ew-resize;
+  touch-action: none; /* a drag changes the volume, never scrolls the sheet */
+}
+
+.sound-track input::-webkit-slider-thumb {
+  width: 0.875rem;
+  height: 1.625rem;
+  appearance: none;
+  background: var(--cream);
+  border: 2px solid #1b101d;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--cream);
+}
+
+.sound-track input::-moz-range-track {
+  background: none;
+}
+
+.sound-track input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 0.875rem;
+  height: 1.625rem;
+  background: var(--cream);
+  border: 2px solid #1b101d;
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--cream);
+}
+
 /* A cup of coffee with a heart on it, in the accent colour of the garden */
 .scene-sheet .scene-support > span {
   padding-left: 1.75rem;

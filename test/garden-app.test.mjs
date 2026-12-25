@@ -70,12 +70,16 @@ test("everything saved for offline is in the build, with the right checksum", as
   }
   const page = text("dist/garden/index.html"), css = text("dist/assets/css/site.css");
   for (const [, path] of page.matchAll(/(?:src|href|data-foliage)="(?!https:)([^"#]+)"/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
+  const sounds = page.match(/data-sounds="([^"]+)"/)[1].split(" ");
+  assert.equal(sounds.length, 10);
+  for (const path of sounds) assert.ok(/\.mp3\?v=\w{16}$/.test(path) && saved.has(new URL(path, `${ORIGIN}/garden/`).href), path);
+  assert.ok(!existsSync("dist/assets/sounds/README.md"));
   for (const [, path] of css.matchAll(/url\("?(\.\.[^")]+)"?\)/g)) assert.ok(saved.has(new URL(path, `${ORIGIN}/assets/css/`).href), path);
 });
 
 test("the page has the game and no way to the portfolio", () => {
   const page = text("dist/garden/index.html");
-  for (const id of ["ascii", "meadow", "harvest", "pad", "scene-pause", "scene-date", "scene-time", "scene-quality", "show-fps", "install-menu"]) {
+  for (const id of ["ascii", "meadow", "harvest", "pad", "scene-pause", "scene-date", "scene-time", "scene-quality", "show-fps", "scene-sound", "install-menu"]) {
     assert.equal(page.split(`id="${id}"`).length, 2, id);
   }
   const support = /<a id="scene-support"[^>]*href="https:\/\/ko-fi\.com\/[^>]*>/; // the one link out

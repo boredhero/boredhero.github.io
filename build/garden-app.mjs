@@ -39,6 +39,7 @@ export function fillPage(template, index) {
 export function collect(page, css, manifest) {
   const named = [
     ...[...page.matchAll(/(?:src|href|data-foliage)="((?:\.\.\/assets\/|manifest)[^"]+)"/g)].map((match) => match[1]),
+    ...(page.match(/data-sounds="([^"]+)"/)?.[1].split(/\s+/) ?? []),
     ...[...css.matchAll(/url\("?\.\.\/([^")]+)"?\)/g)].map((match) => `../assets/${match[1]}`),
     ...JSON.parse(manifest).icons.map(({ src }) => `..${src}`),
   ];

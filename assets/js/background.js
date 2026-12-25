@@ -243,6 +243,7 @@ const panels = [whenMenu, calendarMenu, weatherBox, installMenu].filter(Boolean)
 const menuOpen = () => [sheet, ...panels].some((menu) => menu.matches(":popover-open"));
 function closeMenus() {
   for (const menu of [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover();
+  backToSheet = false; // everything goes
 }
 
 // Hides the page's windows so the whole scene can be played with.
@@ -395,6 +396,16 @@ for (const menu of [weatherBox, whenMenu]) menu.addEventListener("toggle", (even
   weatherMenu.show(event.newState === "open");
   if (menu === weatherBox && event.newState === "open") weatherMenu.focus();
 });
+// Leaving the calendar or the weather leads back to the sheet, which hides behind them. A tap outside would close both.
+let backToSheet = false;
+for (const menu of [calendarMenu, weatherBox]) {
+  menu.addEventListener("beforetoggle", (event) => { backToSheet = event.newState === "closed" && compact.matches && sheet.matches(":popover-open"); });
+  menu.addEventListener("toggle", (event) => {
+    if (event.newState === "closed" && backToSheet && compact.matches && !sheet.matches(":popover-open")) sheet.showPopover();
+    if (event.newState === "closed" && sheet.matches(":popover-open") && (document.activeElement === document.body || menu.contains(document.activeElement))) (menu === calendarMenu ? dateButton : forecastButton).focus({ preventScroll: true });
+    backToSheet = false;
+  });
+}
 reducedMotion.addEventListener("change", () => { state.calm = reducedMotion.matches; setPlaying(!state.calm); });
 document.addEventListener("visibilitychange", run);
 

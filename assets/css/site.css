@@ -1646,6 +1646,11 @@ footer {
   font-weight: 600;
 }
 
+/* One menu at a time: the sheet waits out of sight behind whatever it opened */
+body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-menu:popover-open) .scene-sheet {
+  visibility: hidden;
+}
+
 .scene-more {
   width: 2.75rem;
 }

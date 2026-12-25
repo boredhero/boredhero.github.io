@@ -66,7 +66,7 @@ export const CROPS = {
     at: () => [[0, 0.004, 0, 0.06]] },
   kale: { one: "bunch of kale", many: "bunches of kale", shape: 13, tall: 0.75, wide: 0.55, gap: 0.68, cols: 3, leaves: ["#74bc80", "#74bc80", "#8c5c9c"], fruit: 13, colors: ["#c2e0c0", "#c2e0c0", "#c890d0"], season: [6, 8, 8.5, 15, 16],
     at: (s) => ring(3, (i) => around(s * 7 + i * 2.1, 0.15, 0.47 + 0.1 * i, 0.085)) },
-  basil: { one: "sprig of basil", many: "sprigs of basil", shape: 3, tall: 0.5, wide: 0.4, gap: 0.5, cols: 4, leaves: ["#a0e66c", "#9a6ca8"], fruit: 13, colors: ["#d2ef9d", "#c088c4"], season: [4, 5, 5, 9.4, 9.9],
+  basil: { one: "sprig of basil", many: "sprigs of basil", shape: 3, tall: 0.5, wide: 0.4, gap: 0.5, cols: 4, leaves: ["#a0e66c", "#9a6ca8"], fruit: 78, colors: ["#d2ef9d", "#c088c4"], season: [4, 5, 5, 9.4, 9.9],
     at: (s) => ring(2, (i) => around(s * 7 + i * 2.6, 0.12, 0.36 + 0.08 * i, 0.07)) },
   rosemary: { one: "sprig of rosemary", many: "sprigs of rosemary", shape: 5, tall: 0.62, wide: 0.4, gap: 0.6, cols: 3, leaf: "#98cdb4", fruit: 13, color: "#cfdcf0", season: [0, 1, 0, 12, 13],
     at: (s) => ring(2, (i) => around(s * 7 + i * 2.6, 0.13, 0.45 + 0.08 * i, 0.055)) },

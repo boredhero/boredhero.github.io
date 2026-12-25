@@ -112,6 +112,14 @@ click detection. The garden groups visible cards into distance bands, then
 sorts by exact distance within each band. It reuses the sorting buffers
 across frames and preserves the original order for ties.
 
+All ten card families use the same vertex shader for placement. Each
+fragment shader includes the drawing for one family and its shared helpers.
+The `drawings` table in `assets/js/ascii/garden/draw/cards.js` lists those
+helpers in declaration order. When a drawing borrows a helper from another
+file, export the helper and add it to both families in the table. With
+`glslangValidator` on the path, `node --test` also checks that all ten
+shader pairs link, including those for plants out of season.
+
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.

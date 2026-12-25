@@ -4,8 +4,8 @@
 //
 // A scene provides `cards`:
 //   data: { array, width, height }   floats, one row per card, kept on the GPU
-//   art: GLSL defining  void place(int id, vec2 corner, out vec3 world, out vec2 q)   (vertex)
-//        and            bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part)
+//   art.vertex                 GLSL defining void place(int id, vec2 corner, out vec3 world, out vec2 q)
+//   art.fragment(family)       GLSL defining bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part)
 //   color.a: optional material data for the scene. Picking uses outWho independently.
 //   families, family(id)             one big program takes seconds to compile, so each family of cards
 //                                    has its own: the art is compiled with FAMILY defined as its number
@@ -16,8 +16,7 @@
 import { MATERIALS, NOISE } from "./shaders.js";
 
 const NEAR = 0.3; // metres
-const head = (family) => `#version 300 es
-#define FAMILY ${family}
+const head = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -28,14 +27,13 @@ uniform vec2 uCell, uCenter, uGrid;
 uniform vec3 uEye, uTarget;
 uniform float uScale, uTime, uNow, uFocal;
 `;
-const vertex = (scene, family) => `${head(family)}
+const vertex = (scene) => `${head}
 uniform vec4 uShadowBounds; // origin and size on the ground, zero for the ordinary camera
 layout(location = 0) in float aId;
 out vec2 vQ;
 flat out int vId;
 #define SHARED flat out
-#define VERTEX_STAGE
-${scene.cards.art}
+${scene.cards.art.vertex}
 void main() {
   vId = int(aId + 0.5);
   vec3 world;
@@ -52,14 +50,15 @@ void main() {
   vec2 p = vec2(dot(v, r), dot(v, cross(f, r))) * uFocal;
   gl_Position = vec4((p * uScale + uCenter * deep) / (uCell * uGrid) * 2.0 - deep, deep - ${(2 * NEAR).toFixed(2)}, deep);
 }`;
-const fragment = (scene, family) => `${head(family)}
+const fragment = (scene, family) => `${head}
+#define FAMILY ${family}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
 layout(location = 0) out vec4 outInk;
 layout(location = 1) out vec4 outDye;
 layout(location = 2) out vec4 outWho;
-${scene.cards.art}
+${scene.cards.art.fragment(family)}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
   vec4 ink; int part;
@@ -67,7 +66,7 @@ void main() {
   outInk = vec4(ink.x * 0.5, ink.y / 32.0, ink.z, fract(ink.w));
   outWho = vec4(float(vId & 255), float(vId >> 8), float(part), 255.0) / 255.0;
 }`;
-export const cardShaders = (scene, family) => [fragment(scene, family), vertex(scene, family)];
+export const cardShaders = (scene, family) => [fragment(scene, family), vertex(scene)];
 // For the scene pass: the distance along ray rd to the card in this character, or a very large number.
 export const CARDS_IN_SCENE = `
 uniform highp sampler2D uCardInk, uCardDye, uCardDepth;

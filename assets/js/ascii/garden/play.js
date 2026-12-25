@@ -1,7 +1,7 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
-import { JOY, decorations, holiday } from "./holidays.js";
+import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
 import { createDrawOrder } from "./order.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
@@ -169,7 +169,11 @@ export function setDate(date) {
   chosen = date;
   grownFor = -1; // every day grows a little differently
   shadowRevision++;
-  PLANTS.forEach((plant, row) => { updateState(plant, row); dirty.add(row); });
+  PLANTS.forEach((plant, row) => {
+    if (plant.name === "year") table[row * COLUMNS * 4 + 5] = yearSeenIn(date); // the sign's seed is the year itself
+    updateState(plant, row);
+    dirty.add(row);
+  });
 }
 export const sizes = () => GROWN.map((_, i) => table[i * COLUMNS * 4 + STATE]);
 

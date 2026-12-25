@@ -878,24 +878,27 @@ footer p {
 }
 
 .scene-controls .calendar-head button {
-  width: 3rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
   padding: 0;
   border: 0;
 }
 
-.calendar-head button::before {
-  display: block;
+.calendar-head button::before,
+.calendar-head .years::after {
   width: 0.5rem;
   height: 0.5rem;
-  margin: auto;
   content: "";
   border: solid currentcolor;
   border-width: 0 0 2px 2px;
-  transform: translateX(0.125rem) rotate(45deg);
+  transform: rotate(45deg);
 }
 
-.calendar-head button:last-child::before {
-  transform: translateX(-0.125rem) rotate(225deg);
+.calendar-head p ~ button::before,
+.calendar-head p ~ .years::after {
+  transform: rotate(225deg);
 }
 
 .scene-calendar table {
@@ -930,15 +933,6 @@ footer p {
 .scene-controls .scene-calendar .beyond {
   color: var(--lavender);
   opacity: 0.55;
-}
-
-.scene-controls .scene-calendar button:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-.scene-controls .scene-calendar button:disabled:hover {
-  background: transparent;
 }
 
 .scene-controls .scene-calendar [aria-current] {
@@ -997,7 +991,7 @@ footer p {
     animation-delay: -0.9s;
   }
 
-  .scene-calendar .feast:not(:disabled) svg {
+  .scene-calendar .feast svg {
     animation: hop 1.8s steps(2, jump-none) infinite alternate;
   }
 }

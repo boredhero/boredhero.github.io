@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { build } from "esbuild";
 import { trimDrawings } from "./build/drawings.mjs";
 import { fillPage, finishApp } from "./build/garden-app.mjs";
+import { responsivePhotos } from "./build/photos.mjs";
 
 // Keep stable paths for the raw preview and the Pages artifact.
 await rm("dist", { recursive: true, force: true });
@@ -45,7 +46,10 @@ async function version(file) {
 }
 
 const index = await readFile("index.html", "utf8");
-const pages = { "index.html": index, "garden/index.html": fillPage(await readFile("garden/index.html", "utf8"), index) };
+const pages = {
+  "index.html": await responsivePhotos(index),
+  "garden/index.html": fillPage(await readFile("garden/index.html", "utf8"), index),
+};
 let css = await readFile("dist/assets/css/site.css", "utf8");
 for (const font of new Set(css.match(/fonts\/[\w.-]+\.woff2/g))) {
   const url = `${font}?v=${await version("assets/" + font)}`;

@@ -56,9 +56,16 @@ the current images, fonts, résumé, custom domain and redirect page unchanged.
 The old background and favicon (`assets/images/old-page-bj.jpg` and
 `assets/images/author_image.ico`) stay in the repository and are omitted from Pages.
 
+For the portfolio, sharp also generates smaller WebP files from the originals.
+The published page offers the browser several widths for selected images, including the
+originals. The plant camera comparison and pool simulator retain full resolution
+for the timestamp, condensation and small menu text.
+The source preview uses the originals directly. The photo list, widths and layout
+hints live in `build/photos.mjs`.
+
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
-Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
+Dependabot checks the npm build dependencies and GitHub Actions for updates monthly.
 
 Leave these URLs unversioned in the source. The build calculates `?v=` from
 the final file bytes. A worker-only change updates its URL on the module

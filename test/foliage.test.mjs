@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { GRID, leaves } from "../assets/js/ascii/garden/light.js";
+import { GRID, leaves } from "../assets/js/ascii/garden/foliage.js";
 import { BED, PLANTS } from "../assets/js/ascii/garden/plan.js";
 
 test("leaf density preserves bed, overlapping canopy and sunflower profiles", () => {

@@ -239,11 +239,17 @@ async function begin() {
     new Promise((resolve) => setTimeout(resolve, 1500)),
   ]);
   made.resize(level());
-  await Promise.all([made.ready(scenes[current]), fonts]);
-  renderer = made;
-  renderer.resize(level());
-  renderer.scene = undefined;
-  renderer.show(scenes[current], true);
+  const scene = scenes[current];
+  const prepared = scene.prepareLight?.(import.meta.url);
+  try {
+    await Promise.all([made.ready(scene), fonts]);
+    renderer = made;
+    renderer.resize(level());
+    renderer.scene = undefined;
+    renderer.show(scenes[current], true, scene === scenes[current] ? prepared : undefined);
+  } finally {
+    prepared?.stop();
+  }
 }
 
 switchButton.addEventListener("click", (event) => {

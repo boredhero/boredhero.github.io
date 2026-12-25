@@ -27,7 +27,7 @@ python3 -m http.server 8000 --directory dist
 ```
 
 Open <http://localhost:8000>. The build recreates `dist/` each time. esbuild bundles the
-background modules into one file and minifies both JavaScript entry points. The HTML,
+background and its foliage worker separately and minifies all three JavaScript entry points. The HTML,
 CSS, images, fonts, résumé, custom domain and redirect page are copied unchanged.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
@@ -35,13 +35,18 @@ manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
 Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
 
 When changing a script or stylesheet, bump its `?v=` in `index.html`. Changes to any
-background module use the version on `background.js`.
+background module or the foliage worker use the version on `background.js`.
 
 ## ASCII background
 
 The inline ASCII meadow appears while the first scene loads. If it takes more than
 half a second, CSS animates the fireflies unless the visitor prefers reduced motion.
 The first WebGL frame fades in over the meadow as soon as it's ready.
+
+When Garden is the initial scene, one short-lived worker prepares plant
+density while the browser loads fonts and compiles shaders. If the worker
+is unavailable or late, the page computes the same map locally. Changing
+the month also uses the local calculation.
 
 On touchscreens, tapping into the garden requests fullscreen where supported.
 If the browser declines, play continues in the tab. **Show windows** restores

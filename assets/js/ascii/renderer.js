@@ -331,8 +331,6 @@ export class Renderer {
     gl.uniform1f(scene.at.uScale, this.scale);
     gl.uniform1f(scene.at.uTime, state.time);
     gl.uniform1f(scene.at.uScroll, state.scroll);
-    gl.uniform2f(scene.at.uPointer, ...state.pointer);
-    gl.uniform1f(scene.at.uPointerOn, state.pointerOn);
     if (view) {
       gl.uniform3f(scene.at.uEye, ...view.eye);
       gl.uniform3f(scene.at.uTarget, ...view.target);

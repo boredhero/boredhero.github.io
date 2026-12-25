@@ -673,19 +673,16 @@ vec4 scene(vec2 p) {
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
-    vec2 off = p - uPointer;
-    vec3 ahead = normalize(r * uPointer.x + up * uPointer.y + f * FOCAL);
     bool moonlit = uNight > 0.0 && !indoors(q) && c.y != LIGHT && c.y != EYE && c.y != SPARK;
     float moonlight = 0.0;
     if (moonlit && uMoonBeam.w > 0.0) {
       float visible = cardSun(q) * structureSun(q);
       moonlight = uMoonBeam.w * mix(0.09, 1.0, visible);
     }
-    LampLight lamps;
-    relight(q, rd, ahead, dot(off, off), exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, moonlight, c, lamps);
+    float lamps = relight(q, rd, exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, moonlight, c);
     float sun = uDirectSun.w > 0.0 ? shadeSun(q, ground, carded, fence, c) : 0.0;
     shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun + moonlight * 0.42, c);
-    if (moonlit) shadeMoon(moonlight, carded, lamps.baked, lamps.lantern, c);
+    if (moonlit) shadeMoon(moonlight, carded, lamps, c);
     if (!fence) shadeContacts(q, best, ground, carded, bedRim, bedWall, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge
       c.x = max(c.x, wood * 0.95 * uSky.w);

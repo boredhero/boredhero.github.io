@@ -31,14 +31,17 @@ background and its foliage worker separately and minifies all three JavaScript e
 For garden drawings, it removes GLSL line comments and indentation from the bundled
 shader strings while keeping line numbers intact. It also trims whitespace from the
 published stylesheet while preserving the original color values.
-The HTML, images, fonts, résumé, custom domain and redirect page are copied unchanged.
+The build adds a content version to each published script, worker, stylesheet
+and font URL. The page and stylesheet share the same font URLs. Images, fonts,
+résumé, custom domain and redirect page are copied unchanged.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
 Dependabot checks the npm build dependency and GitHub Actions for updates monthly.
 
-When changing a script or stylesheet, bump its `?v=` in `index.html`. Changes to any
-background module or the foliage worker use the version on `background.js`.
+Leave these URLs unversioned in the source. The build calculates `?v=` from
+the final file bytes. A worker-only change updates its URL on the module
+script without invalidating the background bundle.
 
 ## ASCII background
 

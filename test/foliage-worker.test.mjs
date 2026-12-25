@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { GRID, prepareFoliage } from "../assets/js/ascii/garden/foliage.js";
 
-const entry = "https://example.org/assets/js/background.js?v=44";
+const url = new URL("https://example.org/assets/js/foliage-worker.js?v=abc123");
 const sizes = [0.5, 0, 0.25];
 const bytes = new Uint8Array(GRID[0] * GRID[1] * GRID[2]);
 
@@ -15,7 +15,7 @@ function withWorker(t, factory) {
   });
 }
 
-test("a worker result must match the grid, the script version and the current season", (t) => {
+test("a worker result must match the grid, the worker version and the current season", (t) => {
   let worker;
   withWorker(t, class {
     constructor(url, options) {
@@ -27,8 +27,8 @@ test("a worker result must match the grid, the script version and the current se
     terminate() { this.stopped = true; }
   });
 
-  const job = prepareFoliage(entry, sizes);
-  assert.equal(worker.url, "https://example.org/assets/js/foliage-worker.js?v=44");
+  const job = prepareFoliage(url, sizes);
+  assert.equal(worker.url, "https://example.org/assets/js/foliage-worker.js?v=abc123");
   assert.equal(worker.options.type, "module");
   assert.deepEqual(worker.input, sizes);
   assert.equal(job.take(sizes), undefined);
@@ -38,7 +38,7 @@ test("a worker result must match the grid, the script version and the current se
   assert.equal(job.take([0.5]), undefined);
   assert.ok(worker.stopped);
 
-  const invalid = prepareFoliage(entry, sizes);
+  const invalid = prepareFoliage(url, sizes);
   worker.onmessage({ data: new Uint8Array(3) });
   assert.equal(invalid.take(sizes), undefined);
   assert.ok(worker.stopped);
@@ -55,10 +55,10 @@ test("blocked, failed and late workers leave the page free to calculate locally"
     postMessage() {}
     terminate() { this.stops++; }
   });
-  assert.equal(prepareFoliage(entry, sizes), undefined);
+  assert.equal(prepareFoliage(url, sizes), undefined);
   blocked = false;
   for (const event of ["onerror", "onmessageerror", null]) {
-    const job = prepareFoliage(entry, sizes);
+    const job = prepareFoliage(url, sizes);
     if (event) worker[event]();
     assert.equal(job.take(sizes), undefined);
     job.stop();

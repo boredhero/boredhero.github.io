@@ -287,7 +287,9 @@ async function begin() {
   ]);
   made.resize(level());
   const scene = scenes[current];
-  const prepared = scene.prepareLight?.(import.meta.url);
+  // The worker has its own version. Embedders without the attribute use the sibling module.
+  const worker = document.querySelector("script[data-foliage]")?.dataset.foliage;
+  const prepared = scene.prepareLight?.(worker ? new URL(worker, document.baseURI) : new URL("./foliage-worker.js", import.meta.url));
   try {
     await Promise.all([made.ready(scene), fonts]);
     renderer = made;

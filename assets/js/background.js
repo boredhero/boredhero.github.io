@@ -447,7 +447,6 @@ async function boot() {
     // Let the canvas fade over the meadow. With reduced motion there is no transition.
     Promise.allSettled(canvas.getAnimations().map((animation) => animation.finished)).then(removeMeadow);
     setPlaying(playing);
-    setTimeout(async () => { for (const scene of scenes) await renderer?.ready(scene); }, 3000); // so switching is instant
   } catch (error) { fail(error); }
 }
 // Let the text paint first; shader compilation can wait a frame.

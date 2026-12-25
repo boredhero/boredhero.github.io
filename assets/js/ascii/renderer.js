@@ -396,6 +396,7 @@ export class Renderer {
     gl.generateMipmap(gl.TEXTURE_2D);
     if (strokes) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, strokes.fb);
+      gl.viewport(0, 0, strokes.width, strokes.height);
       this.useCells(this.strokePass, state);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     }

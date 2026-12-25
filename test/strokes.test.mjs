@@ -26,7 +26,7 @@ test("the garden reuses two full-precision cell textures and releases them outsi
   const target = renderer.strokesForFrame();
   assert.ok(target);
   assert.equal(renderer.strokesForFrame(), target);
-  assert.deepEqual(storage, [[1, gl.RGBA32UI, 130, 154], [1, gl.RGBA32UI, 130, 154]]);
+  assert.deepEqual(storage, [[1, gl.RGBA32UI, 165, 154], [1, gl.RGBA32UI, 165, 154]]);
   renderer.rich = false;
   assert.equal(renderer.strokesForFrame(), null);
   assert.equal(textures.size, 0);
@@ -37,6 +37,18 @@ test("the garden reuses two full-precision cell textures and releases them outsi
   assert.equal(renderer.strokesForFrame(), null);
   assert.equal(textures.size, 0);
   assert.equal(buffers.size, 0);
+});
+
+test("the cache fits both padded block layers even on a short canvas", () => {
+  const { renderer, gl, storage } = fixture();
+  renderer.cols = 19;
+  renderer.rows = 7;
+  const { width, height } = renderer.strokesForFrame();
+  // Five small blocks across. Two large rows and three small rows,
+  // each layer with room for neighbors on either side.
+  assert.equal(width, 19 + 5 + 2);
+  assert.equal(height, 2 + 2 + 3 + 2);
+  assert.deepEqual(storage, Array(2).fill([1, gl.RGBA32UI, width, height]));
 });
 
 test("an incomplete stroke target frees both textures and falls back without retrying every frame", () => {

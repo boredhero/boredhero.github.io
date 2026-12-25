@@ -55,6 +55,10 @@ for offline use. A file that only a script loads has to be named in the page too
 foliage worker in `data-foliage`.
 
 The build names each release after a hash of those files, so there is no version to raise.
+When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
+It checks each file against the release checksum and retries a mismatch once from the
+network. If the update fails, the previous offline copy stays available.
+
 The page comes from the network when it answers within three seconds, and from the saved
 copy otherwise. The worker lives in `/garden/` and cannot control the portfolio.
 

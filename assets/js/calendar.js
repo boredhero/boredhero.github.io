@@ -11,6 +11,11 @@ const PICTURES = {
   easter: "...ppp...|..ppppp..|.ppppppp.|.ywywywy.|.wywywyw.|.bbbbbbb.|.vvvvvvv.|..vvvvv..|...vvv...",
   fourth: "r...w...b|.r..w..b.|..r.w.b..|...rwb...|wwwwywwww|...bwr...|..b.w.r..|.b..w..r.|b...w...r",
   newyear: "....y....|....y....|.y..w..y.|..y.w.y..|yywwwwwyy|..y.w.y..|.y..w..y.|....y....|....y....",
+  valentine: ".........|.rrr.rrr.|rrwrrrrrr|rwrrrrrrr|rrrrrrrrr|.rrrrrrr.|..rrrrr..|...rrr...|....r....",
+  patrick: "..gg.gg..|..ggggg..|...ggg...|.gg.g.gg.|gggggggg.|gggg.gggg|.gg.g.gg.|....g....|...gg....",
+  earth: "...bbb...|.bgggbbb.|.ggggbbg.|bggggbggg|bbggbbggg|bbbgbbbgb|.bbggbbb.|.bbbgbbb.|...bbb...",
+  thanks: "...oyo...|.o.nyn.o.|onyoooyno|.onobono.|yonwbwnoy|.onoyono.|..nnrnn..|..nnnnn..|...y.y...",
+  lunar: "....y....|...yyy...|..rrrrr..|.rrryrrr.|.rryyyrr.|.rrryrrr.|..rrrrr..|...yyy...|....y....",
   birthday: "..y.y.y..|..r.b.r..|.wwwwwww.|.wpwpwpw.|.ppppppp.|wwwwwwwww|wvwvwvwvw|vvvvvvvvv|vvvvvvvvv",
 };
 const picture = (name) => {

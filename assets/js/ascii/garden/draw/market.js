@@ -1,4 +1,4 @@
-// Heirloom tomatoes, beans, potatoes, sweet potatoes, onions, cabbages, romaine, leeks,
+// Heirloom tomatoes, potatoes, sweet potatoes, onions, cabbages, romaine, leeks,
 // mini white pumpkins and grapes: how each plant and its produce is drawn.
 // Shared strokes and leaves come from kit.js, and a few from fruiting.js and field.js.
 // Stalks use the same angles as the fruit slots in crops.js, where s is row / 37.
@@ -64,16 +64,6 @@ bool cabbageLeaf(vec2 q, vec2 at, vec2 dir, float len, float wide, float bend, f
   ink.c = vec4(lum, wide > pad * 3.0 ? LEAFY : STROKE, 0.0, atan(dir.y, dir.x) / 3.14159 + 2.0);
   ink.rgb = mix(rgb, pale, clamp(0.85 * rib + 0.55 * vein + 0.2 * marketBump(e, 0.88, 0.07), 0.0, 1.0));
   return true;
-}
-// A bean leaf: three broad pointed leaflets, the middle one on a longer stalk.
-void marketTrefoil(vec2 q, vec2 at, vec2 way, float len, float near, float pad, vec3 rgb, inout Ink ink) {
-  vec2 d = q - at, across = vec2(-way.y, way.x);
-  if (dot(d, d) > len * len * 1.7) return;
-  vec3 form = vec3(0.6, 1.0, 2.78);
-  vec2 wing = way * 0.36 + across * (dot(d, across) < 0.0 ? -0.933 : 0.933);
-  frBlade(q, at, wing, len * 0.86, len * 0.3, form, 0.16, 5.0, 0.0, 0.0, near, pad, rgb * 0.94, 0.0, ink);
-  frLine(q, at, at + way * len * 0.22, 0.0, 0.003, pad, 0.55, rgb, near + 0.01, ink);
-  frBlade(q, at + way * len * 0.2, way, len, len * 0.35, form, 0.2, 5.0, 0.0, 0.0, near + 0.015, pad, rgb, 0.0, ink);
 }
 // A bean flower: a broad notched hood over a small keel.
 void marketPea(vec2 q, vec2 at, float r, float near, float pad, vec3 rgb, inout Ink ink) {
@@ -166,37 +156,6 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
       if (smoothLeaf > 0.5) marketPinnate(q, at, way / flat_, len * clamp(flat_, 0.7, 1.0), 0.45 + 0.25 * r, 0.3, near, r, pad, rgb * vec3(0.92, 0.98, 0.94), ink);
       else frTomatoLeaf(q, at, way / flat_, len * clamp(flat_, 0.7, 1.0), 0.5 + 0.25 * r, near, r, pad, rgb, ink);
     }
-  } else if (kind == 51) { // pole bean, winding up a cane
-    if (abs(q.x) < max(0.012, pad * 0.6) && q.y < h * 1.04) { ink.c = vec4(0.52, WOOD, 0.1, 0.0); ink.rgb = vec3(0.86, 0.72, 0.56); ink.front = -0.3; }
-    vec3 vine = mix(rgb, vec3(0.72, 0.42, 0.7), 0.6);
-    for (int i = 0; i < 2; i++) {
-      float ph = q.y * 13.0 + row + float(i) * 2.6, x = 0.026 * sin(ph), w = max(0.0065, pad * 0.7), slope = 0.026 * 13.0 * cos(ph);
-      if (abs(q.x - x) < w * 1.05 && q.y > 0.0 && q.y < h * (1.0 - 0.14 * float(i)) && 0.6 * cos(ph) > ink.front) { ink.c = vec4(0.58 + 0.14 * cos(ph), STROKE, 0.0, atan(1.0, slope) / 3.14159); ink.rgb = vine; ink.front = 0.6 * cos(ph) - 0.3; }
-    }
-    for (int i = 0; i < 13; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 12.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d), y = h * (0.07 + 0.88 * k);
-      if (abs(q.y - y) > 0.34 || abs(q.x) > 0.5) continue;
-      vec2 node = vec2(0.02 * side, y - 0.04), at = vec2(side * (0.13 + 0.05 * r), y + 0.05 - 0.03 * near);
-      frLine(q, node, at, 0.015, 0.0045, pad, 0.55, vine, near - 0.05, ink);
-      marketTrefoil(q, at, normalize(vec2(side * 0.8 + 0.2 * (r - 0.5), -0.45 - 0.35 * max(near, 0.0) + 0.3 * k)), 0.165 * (1.0 - 0.35 * k * k) * (0.85 + 0.3 * r), near, pad, rgb, ink);
-      if (dry < 0.3 && i % 3 == 1) { // lilac flowers up a short spike
-        vec2 top = vec2(-side * 0.13, y + 0.09);
-        frLine(q, node, top, 0.02, 0.004, pad, 0.6, vine, 0.9, ink);
-        for (int j = 0; j < 3; j++) marketPea(q, top + vec2((mod(float(j), 2.0) - 0.5) * 0.034, -0.034 * float(j) + 0.012), 0.021, 0.95, pad, vec3(0.84, 0.62, 0.98), ink);
-      }
-    }
-    if (dry < 0.6) for (int i = 0; i < 6; i++) {
-      float f = float(i), d = s0 * 6.0 + f * 2.4 - turn, y = 0.45 + 0.27 * f;
-      frLine(q, vec2(0.0, y + 0.03), vec2(cos(d) * 0.17, y + 0.06), 0.02, 0.0045, pad, 0.55, vine, -sin(d) + 0.3, ink);
-    }
-  } else if (kind == 52) { // bush bean
-    for (int i = 0; i < 13; i++) {
-      float f = float(i), r = fract(f * 0.618 + row * 0.37), k = f / 12.0, d = row + f * 2.4 - turn, side = cos(d), near = -sin(d);
-      vec2 at = vec2(side * (0.2 - 0.09 * k), h * (0.5 + 0.42 * k + 0.08 * r) - 0.07 * near);
-      frLine(q, vec2(side * 0.015, 0.0), at, 0.03, 0.005, pad, 0.46, rgb * vec3(1.0, 1.0, 0.84), near - 0.4, ink);
-      marketTrefoil(q, at, normalize(vec2(side * 0.85, 0.1 + 0.3 * k - 0.6 * max(near, 0.0))), 0.15 * (0.82 + 0.3 * r), near, pad, rgb, ink);
-    }
-    if (dry < 0.3) for (int i = 0; i < 3; i++) { float f = float(i); marketPea(q, vec2(0.13 * sin(row + f * 2.3), h * (0.72 + 0.1 * f)), 0.018, 1.2, pad, vec3(1.0, 0.98, 0.94), ink); }
   } else if (kind == 53) { // sweet potato: runners over the soil, leaves held up on their own stalks
     vec3 vine = mix(rgb, vec3(0.74, 0.44, 0.6), 0.55);
     float lobed = smoothstep(0.55, 0.7, fract(row * 1.7)) * 0.85, blush = fract(row * 2.9);
@@ -398,20 +357,6 @@ bool marketPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, floa
 // ---- Produce. k: position in units of the fruit's size; inside < 1 is part of the fruit.
 // thin: one character, in the same units. Setting inside to 0.5 keeps a stalk from being shaded as fruit. ----
 
-// Several hanging pods side by side: beans. Returns the pod hit: across it, down it, how far inside.
-vec3 marketPods(vec2 k, float n, float len, float wide, float splay, float bow, float thin) {
-  vec3 best = vec3(0.0, 0.0, 9.0);
-  for (int i = 0; i < 4; i++) {
-    float f = float(i), a = f - 0.5 * (n - 1.0);
-    if (f >= n) break;
-    float t = (1.1 - 0.16 * mod(f, 2.0) - k.y) / (len * (1.0 - 0.13 * mod(f + 1.0, 2.0)));
-    if (t < 0.0 || t > 1.0) continue;
-    float x = k.x - a * (0.16 + splay * t) - bow * (mod(f, 2.0) - 0.4) * t * t;
-    float w = max(wide * smoothstep(0.0, 0.09, t) * (1.0 - 0.8 * smoothstep(0.84, 0.97, t)), thin * 0.55), in_ = abs(x) / w;
-    if (in_ < best.z) best = vec3(x / w, t, in_);
-  }
-  return best;
-}
 
 bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout float inside, inout float lum, inout vec3 rgb, inout float skin) {
   if (kind < 50) return false;
@@ -455,19 +400,6 @@ bool marketFruit(vec2 k, int kind, float thin, float shine, vec3 green, inout fl
     vec2 cap = (k - vec2(0.0, 0.66)) / vec2(1.0, 0.52);
     float point = abs(fract(atan(cap.x, cap.y + 1e-4) / 6.28318 * 5.0 + 0.5 + 0.08 * sin(seed)) - 0.5) * 2.0;
     if (length(cap) < 0.74 * mix(1.0, 0.3, smoothstep(0.05, 0.75, point))) { inside = 0.5; rgb = green * vec3(0.66, 0.9, 0.52); lum = 0.8 - 0.3 * smoothstep(0.3, 0.0, length(cap)); skin = LEAFY; }
-  } else if (kind == 51) { // purple pole beans: long and flat, with a beak
-    vec3 p = marketPods(k, 3.0, 4.3, 0.27, 0.34, 0.5, thin);
-    inside = p.z;
-    lum = 0.44 + 0.34 * marketBump(p.x, -0.35, 0.35) * detail(0.24, thin) + 0.09 * cos(p.y * 44.0) * detail(0.3, thin);
-    rgb = mix(rgb, vec3(0.94, 0.74, 1.0), 0.35 * marketBump(p.x, -0.35, 0.25));
-    if (p.y < 0.035 && p.z < 1.0) { rgb = green; lum = 0.66; }
-    if (abs(k.x) < max(0.07, thin * 0.6) && k.y > 0.9 && k.y < 1.4) { inside = 0.5; rgb = vec3(0.72, 0.5, 0.7); lum = 0.6; skin = STROKE; }
-  } else if (kind == 52) { // green beans: slim, round and slightly curved
-    vec3 p = marketPods(k, 4.0, 3.5, 0.19, 0.42, 0.55, thin);
-    inside = p.z;
-    lum = 0.66 + 0.26 * marketBump(p.x, -0.3, 0.4) * detail(0.18, thin) + 0.05 * cos(p.y * 38.0) * detail(0.24, thin);
-    rgb = mix(rgb, vec3(0.94, 1.0, 0.72), 0.35 * marketBump(p.x, -0.3, 0.35));
-    if (p.y < 0.05 && p.z < 1.0) { rgb = green * vec3(0.8, 0.95, 0.75); lum = 0.6; }
   } else if (kind == 53) { // sweet potato: a lumpy spindle with a stringy tail
     int slot = marketSlot(k);
     float seed = marketRow + 3.1 * float(slot), size = max(vHow.x, 0.05), tall = (vFruit[slot].y + k.y * vFruit[slot].z) / size;

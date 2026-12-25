@@ -125,6 +125,11 @@ file, export the helper and add it to both families in the table. With
 `glslangValidator` on the path, `node --test` also checks that all ten
 shader pairs link, including those for plants out of season.
 
+When the month changes, the renderer looks up programs by scene and card
+family, assembling shader source only for new families. It uploads the
+updated plant table in one call. Individual picks still update only the
+affected rows.
+
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.

@@ -32,8 +32,10 @@ For garden drawings, it removes GLSL line comments and indentation from the bund
 shader strings while keeping line numbers intact. It also trims whitespace from the
 published stylesheet while preserving the original color values.
 The build adds a content version to each published script, worker, stylesheet
-and font URL. The page and stylesheet share the same font URLs. Images, fonts,
-résumé, custom domain and redirect page are copied unchanged.
+and font URL. The page and stylesheet share the same font URLs. The build copies
+the current images, fonts, résumé, custom domain and redirect page unchanged.
+The old background and favicon (`assets/images/old-page-bj.jpg` and
+`assets/images/author_image.ico`) stay in the repository and are omitted from Pages.
 
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.

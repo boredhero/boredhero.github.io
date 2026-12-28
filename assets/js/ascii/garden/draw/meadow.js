@@ -87,8 +87,8 @@ float meadow(vec3 rd, float cell, float far, inout vec4 c) {
     grass = mix(grass, grass * vec3(0.62, 0.82, 1.3), 0.55 * uSky.w * (1.0 - 0.8 * uSeason.w)); // moonlit, though snow stays white against the sky
     // Fireflies, on summer nights
     if (uSky.w * (uSeason.y + 0.6 * uSeason.x) > 0.3 && i > 0) {
-      vec2 at = vec2(along * 1.1 + 0.4 * sin(drift_ * 0.3 + k), q.y * 2.2 - drift_ * 0.05), g = floor(at);
-      float s = hash(g + k * 9.0), lit = smoothstep(0.55, 1.0, sin(drift_ * (0.8 + s) + s * 60.0));
+      vec2 at = vec2(along * 1.1 + 0.4 * sin(uTime * 0.3 + k), q.y * 2.2 - uTime * 0.05), g = floor(at);
+      float s = hash(g + k * 9.0), lit = smoothstep(0.55, 1.0, sin(uTime * (0.8 + s) + s * 60.0));
       if (s > 0.62 && lit > 0.05 && length((fract(at) - 0.3 - 0.4 * vec2(hash(g + 3.0), hash(g + 5.0))) / vec2(1.1, 2.2)) < max(0.022, pad * 0.9)) {
         paint(vec3(1.0, 0.94, 0.5), 1.0);
         c = vec4(lit, LIGHT, 0.9 * lit, 0.0);

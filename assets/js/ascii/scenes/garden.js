@@ -295,7 +295,7 @@ bool bats(float az, float el, inout vec4 c) {
   return false;
 }
 ${WIND}
-#define drift_ (uTime * 0.95) // sky and fireflies
+#define drift_ (slowTime() * 0.95) // sky
 #define wind_ (windTime() * 0.95) // trees and meadow
 uniform float uDream; // how far the trees are gone: 1 gentle, 2 swept away, 3 lost
 // A slowly turning surface, all round the horizon. The trees' strokes follow its contours, so they whirl

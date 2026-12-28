@@ -1,13 +1,15 @@
 // GLSL shared by every scene, plus the pass that turns scene cells into text.
 
-// Keep the opening pose. The meadow and trees advance at 90% speed in both passes.
+// Keep the opening pose. The night sky, the trees and the meadow then drift at half speed in both passes:
+// they never stop, and any faster is tiring to stand in front of.
 export const START_TIME = 40;
 export const WIND = `
 uniform float uBlown; // how far a strong wind has hurried things along, in seconds
-float windTime() {
+float slowTime() {
   const float start = float(${START_TIME});
-  return start + (uTime - start) * 0.9 + uBlown;
-}`;
+  return start + (uTime - start) * 0.5;
+}
+float windTime() { return slowTime() + uBlown; }`;
 
 export const VERTEX = `#version 300 es
 void main() {
@@ -90,8 +92,8 @@ void main() {
 }`;
 
 const FLOW = `${WIND}
-// The sky shares these strokes, but keeps its own pace.
-float flowTime(int kind) { return kind == 22 ? uTime : windTime(); }
+// The sky shares these strokes, but no wind hurries it.
+float flowTime(int kind) { return kind == 22 ? slowTime() : windTime(); }
 bool flows(int mat) { return mat > 20 && mat < 24; }`;
 
 // Share the motion equations between the cache, its coverage test and the direct path.

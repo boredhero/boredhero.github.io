@@ -12,6 +12,8 @@ import { pickTimes } from "./pick-times.js";
 import { pollinators } from "./pollinators.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
+import { pack } from "./snow.js";
+import { Tracks } from "./tracks.js";
 import { air } from "./weather.js";
 
 export const FOCAL = 1.95;
@@ -257,6 +259,7 @@ function rustle() {
   });
 }
 
+const trails = new Tracks();
 const gust = gustTrack();
 
 // Percy moves before anything is drawn, so every pass agrees on where he is.
@@ -269,7 +272,8 @@ export function uniforms(state, { eye, target }) {
   state.flights = flights;
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { butterflies, pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
-  return { uGust, uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
+  const play = { uGust, uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
+  return { ...play, ...trails.update(state, { eye }, play, pack, air) };
 }
 
 // Plants that are pulled up whole can be taken by any part, leaves included

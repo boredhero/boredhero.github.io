@@ -9,6 +9,7 @@ import COTTAGE from "../garden/cottage.js";
 import { HEAVENS, heavens, nightWeight } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
+import { cloudTrack } from "../garden/clouds.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
 import { meteor, METEORS } from "../garden/meteors.js";
 import { moonBeam, MOONLIGHT } from "../garden/moon.js";
@@ -33,6 +34,8 @@ function nearestCenter(axis, component) {
     .reduce((a, b) => `min(${a}, ${b})`);
 }
 
+const cloudShadow = cloudTrack();
+
 export default {
   id: "garden",
   name: "Percy's Garden",
@@ -50,6 +53,7 @@ export default {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
+    sky.uCloudShadow = cloudShadow(state, air);
     const night = nightWeight(state.hour);
     const garden = uniforms(state, view);
     return {
@@ -493,6 +497,7 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
     if (best < 1e3) { // the warm pool it makes on whatever is there
       vec3 q = w + rd * best;
       float pool = smoothstep(0.62, 0.34, length(q - skyDirection * dot(q, skyDirection))) * step(q.y, 1.2) * day;
+      if (pool > 0.0) pool *= 1.0 - cloudShade(BEAM[i]);
       if (c.y == FUR) pool *= 0.35; // enough to warm him without bleaching his stripes
       c.x = c.x * (1.0 + 0.7 * pool) + 0.06 * pool;
       dye.rgb = mix(dye.rgb, dye.rgb * vec3(1.3, 1.12, 0.66), pool);
@@ -502,8 +507,10 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
     float along = (e - b * d) / den, out_ = (b * e - d) / den;
     if (along < 0.0 || along > 3.2 || out_ < 0.3 || out_ > best) continue;
     vec3 gap = w + rd * out_ - skyDirection * along;
+    if (dot(gap, gap) >= 0.46 * 0.46) continue;
     float mote = 0.75 + 0.5 * noise(vec2(along * 5.0 - uTime * 0.12, gap.x * 9.0));
     float shaft = (c.y == FUR ? 0.3 : 1.0) * smoothstep(0.46, 0.1, length(gap)) * smoothstep(3.2, 1.4, along) * smoothstep(0.3, 1.6, out_) * day * mote;
+    shaft *= 1.0 - cloudShade(BEAM[i]);
     c.x += 0.26 * shaft;
     dye.rgb = mix(dye.rgb, vec3(1.0, 0.9, 0.6), 0.6 * shaft);
   }

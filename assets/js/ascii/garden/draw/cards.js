@@ -105,7 +105,8 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   }
   if (it.x > 99.5) { foot.y = how.y; how.y = 0.0; } // a decoration: this is its height
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
-  float shake = !shadow && age < 2.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : 0.0;
+  // A nudge when touched, small and short, so the next berry stays under your finger. Decorations wobble more
+  float shake = shadow || age > 2.5 ? 0.0 : it.x > 99.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : exp(-age * 5.0) * sin(age * 15.0) * 0.04;
   float blow = foot.z > ${GLASS.from.toFixed(1)} && foot.z < ${GLASS.to.toFixed(1)} && abs(foot.x) < ${GLASS.half.toFixed(1)} ? 0.0 : uGale.y * uGale.y; // no wind under glass
   float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) - 0.1 * blow * side.x;
   if (it.x > 99.5) gust = 0.0;

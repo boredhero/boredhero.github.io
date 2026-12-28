@@ -10,20 +10,21 @@ for (const plant of PLANTS) {
   const bed = BEDS.find(([x, z]) => Math.abs(x - plant.x) < BED.width && Math.abs(z - plant.z) < BED.length);
   // One bed can hold two different kinds of flower.
   let patch = patches.find((p) => p.bed === bed && p.plants[0].name === plant.name);
-  if (!patch) patches.push(patch = { bed, plants: [] });
+  if (!patch) {
+    // Every plant in a patch has the same order by height. Check the
+    // highest blooms first, preserving slot order on ties.
+    const order = plant.slots.map((_, i) => i).sort((a, b) => plant.slots[b][1] - plant.slots[a][1]);
+    patches.push(patch = { bed, plants: [], order });
+  }
   patch.plants.push(plant);
 }
 
-function blossom(plants, index, stage, frame, ripe) {
+function blossom(plants, order, index, stage, frame, ripe) {
   for (let i = 0; i < plants.length; i++) {
     const p = plants[(index + i) % plants.length];
-    // Prefer the highest blossom, easier to reach above the other stems.
-    let top = -1;
-    for (let j = 0; j < p.slots.length; j++) {
-      if ((top < 0 || p.slots[j][1] > p.slots[top][1]) && ripe(p, j, stage) > 0.65) top = j;
+    for (const slot of order) {
+      if (ripe(p, slot, stage) > 0.65) return bloomAt(p, p.slots[slot], p.scale * stage.size, frame);
     }
-    if (top < 0) continue;
-    return bloomAt(p, p.slots[top], p.scale * stage.size, frame);
   }
 }
 
@@ -33,7 +34,8 @@ export function pollinators({ time = 0, sky, calm, nearby }, eye, fwd, air, grow
   if (nearby) nearby.buzz = 0;
   if (light < 0.02) return { flights, butterflies };
   const t = calm ? 0 : time;
-  for (const { bed: [x, z], plants } of patches) {
+  const swayX = Math.sin(t * 5), swayZ = Math.cos(t * 4), rise = 0.04 * Math.cos(t * 9);
+  for (const { bed: [x, z], plants, order } of patches) {
     if ((eye[0] - x) ** 2 + (eye[2] - z) ** 2 > 121) continue;
     const first = plants[0], stage = growth(first);
     if (stage.ripe <= 0.65) continue;
@@ -42,14 +44,18 @@ export function pollinators({ time = 0, sky, calm, nearby }, eye, fwd, air, grow
       const monarch = i === 0 && visitors > 1, seed = plants[i % plants.length].seed;
       const leg = t / ((monarch ? 3.3 : 2.1) + seed * 0.4) + seed * plants.length;
       const index = Math.floor(leg), stride = monarch ? first.crop.cols + 1 : 1;
-      const from = blossom(plants, index * stride, stage, frame, ripe);
+      const from = blossom(plants, order, index * stride, stage, frame, ripe);
       if (!from) break;
-      const to = blossom(plants, (index + 1) * stride, stage, frame, ripe);
-      const progress = Math.max(0, (leg - index - 0.36) / 0.64), arc = Math.sin(progress * Math.PI);
-      const along = 0.5 - 0.5 * Math.cos(progress * Math.PI);
-      const px = from[0] + (to[0] - from[0]) * along + arc * 0.08 * Math.sin(t * 5);
-      const py = from[1] + (to[1] - from[1]) * along + (monarch ? 0.066 : 0.034) + arc * ((monarch ? 0.36 : 0.23) + 0.04 * Math.cos(t * 9));
-      const pz = from[2] + (to[2] - from[2]) * along + arc * 0.07 * Math.cos(t * 4);
+      // At rest only the current flower matters. A visible bee also
+      // needs its destination to face the right way, checked below.
+      const next = (index + 1) * stride;
+      const progress = Math.max(0, (leg - index - 0.36) / 0.64);
+      let to = progress ? blossom(plants, order, next, stage, frame, ripe) : from;
+      const arc = progress ? Math.sin(progress * Math.PI) : 0;
+      const along = progress ? 0.5 - 0.5 * Math.cos(progress * Math.PI) : 0;
+      const px = from[0] + (to[0] - from[0]) * along + arc * 0.08 * swayX;
+      const py = from[1] + (to[1] - from[1]) * along + (monarch ? 0.066 : 0.034) + arc * ((monarch ? 0.36 : 0.23) + rise);
+      const pz = from[2] + (to[2] - from[2]) * along + arc * 0.07 * swayZ;
       const distance = Math.hypot(px - eye[0], py - eye[1], pz - eye[2]);
       if (distance >= 8) continue;
       if (monarch) butterflies.push([px, py, pz]);
@@ -59,9 +65,13 @@ export function pollinators({ time = 0, sky, calm, nearby }, eye, fwd, air, grow
         if (buzz > nearby.buzz) { nearby.buzz = buzz; nearby.beeX = px; nearby.beeZ = pz; }
       }
       if ((px - eye[0]) * fwd[0] + (pz - eye[2]) * fwd[1] < -1.5) continue;
-      const dir = (to[0] - from[0]) * fwd[1] < (to[2] - from[2]) * fwd[0] ? -1 : 1;
+      let dir = 2;
+      if (!monarch) {
+        if (!progress) to = blossom(plants, order, next, stage, frame, ripe);
+        dir = (to[0] - from[0]) * fwd[1] < (to[2] - from[2]) * fwd[0] ? -1 : 1;
+      }
       const flap = 0.5 + 0.5 * Math.cos(t * (monarch ? 5 : 28) + seed * 6 + 4 * arc);
-      flights.push({ distance, pose: [px, py, pz, monarch ? 2 : dir, flap, light * Math.min(1, 8 - distance)] });
+      flights.push({ distance, pose: [px, py, pz, dir, flap, light * Math.min(1, 8 - distance)] });
     }
   }
   // The sprite pass blends back to front. Keep the nearest if the garden expands.

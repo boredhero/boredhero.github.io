@@ -14,6 +14,8 @@ const SPOTS = [ // x, z, height, pose
 ];
 export const SUNBEAMS = [[-0.42, 4.2], [0.4, 11.6], [-0.4, 20.4], [0.42, 28.1], [-0.4, 36.2], [0.4, 44.1], [0.4, -2.6]]; // x, z: only by day
 SUNBEAMS.forEach(([x, z]) => SPOTS.push([x, z, 0, SUNNING]));
+// Quiet perches on the inner lip of the marigold beds.
+SPOTS.push([-1.03, 4.15, BED.height, SIT], [1.03, 39.55, BED.height, SIT], [1.03, -0.35, BED.height, SIT]);
 const inBed = (x, z) => BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width && Math.abs(z - bz) < BED.length);
 const indoors = (x, z) => z > GLASS.from && z < GLASS.to && Math.abs(x) < GLASS.half;
 const DRY = new Set(SPOTS.flatMap(([x, z], i) => (indoors(x, z) ? [i] : []))); // where to sit out the rain
@@ -24,8 +26,12 @@ const now = () => performance.now() / 1000;
 const cat = { x: SPOTS[0][0], z: SPOTS[0][1], y: SPOTS[0][2], pose: SIT, stride: 0, facing: 1, heading: [0, 0], until: 0, route: [], spot: 0, petted: -99, pets: 0, blinkAt: 5 };
 // How he feels. Each eases towards what the moment calls for.
 const mood = { happy: 0, cross: 0, keen: 0, yawn: 0, wash: 0, tilt: 0, look: [0, 0], pupil: 0, swing: 0 };
-const next = { yawn: 14, wash: 24, ear: 4, glance: 2 }; // when each happens again
-const act = { yawn: -99, wash: -99, ear: -99, side: 1, glance: [0, 0], tilt: 0, crossUntil: 0, keenUntil: 0, peekUntil: 0, playUntil: 0, boredUntil: 0, metUntil: 0, met: false, seen: null };
+const next = { walk: 0, watch: 0, swat: 0, yawn: 14, wash: 24, ear: 4, glance: 2 }; // when each happens again
+const act = {
+  yawn: -99, wash: -99, ear: -99, side: 1, glance: [0, 0], tilt: 0,
+  crossUntil: 0, keenUntil: 0, peekUntil: 0, playUntil: 0, boredUntil: 0, metUntil: 0, met: false, seen: null,
+  watchUntil: 0, swat: -99, paw: 0, inspect: false,
+};
 const YAWN = 2.4, WASH = 5.5, EAR = 0.45;
 const clamp = (v, most) => Math.max(-most, Math.min(most, v));
 const FOCAL = 1.95; // as in play.js
@@ -51,7 +57,60 @@ function setOff(index) {
   cat.route = [[lane, cat.z], [lane, z], [x, z]];
 }
 
-export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn = 0, night = 0, day = 0, rain = 0 } = {}) {
+// The visitor's jump belongs to the animation clock. A falling step off a
+// bed has no upward velocity, and holding a jump mustn't keep startling him.
+const visitor = { time: 0, rising: false, jumpUntil: 0, walking: false, calm: false, paused: false };
+export function observe({ time = 0, roam, calm }) {
+  visitor.paused = time === visitor.time;
+  const rising = roam?.vy > 0;
+  if (rising && !visitor.rising && !calm && !visitor.paused) visitor.jumpUntil = time + 0.95;
+  visitor.rising = rising;
+  visitor.walking = roam?.pace && (Math.abs(roam.pace[0]) > 0.2 || Math.abs(roam.pace[1]) > 0.2);
+  visitor.calm = calm;
+  visitor.time = time;
+}
+
+// Sometimes he follows a departing visitor or investigates a harvest.
+// Use the same safe path and resting spots as his ordinary walks.
+function investigate(x, z) {
+  if (visitor.time < next.walk || Math.random() >= 0.5) return;
+  let best = Math.min(2.5, Math.hypot(x - cat.x, z - cat.z) - 0.5), spot = -1;
+  SPOTS.forEach(([px, pz, , pose], i) => {
+    if (pose !== SIT || !allowed(i)) return;
+    const distance = Math.hypot(px - x, pz - z);
+    if (distance < best) { best = distance; spot = i; }
+  });
+  if (spot < 0) return;
+  setOff(spot);
+  next.walk = visitor.time + 18;
+}
+
+// Give the nearest butterfly a few seconds of attention, then lose interest.
+// At close range, try a single swat with the nearer paw.
+function watch(butterflies, side) {
+  if (visitor.time < next.watch && visitor.time >= act.watchUntil) return;
+  let nearest, best = 2.5 ** 2;
+  for (const point of butterflies) {
+    const [x, y, z] = point;
+    const distance = (x - cat.x) ** 2 + (y - cat.y - 0.48) ** 2 + (z - cat.z) ** 2;
+    if (distance < best && indoors(x, z) === indoors(cat.x, cat.z)) { nearest = point; best = distance; }
+  }
+  if (!nearest) return;
+  if (visitor.time >= next.watch) {
+    act.watchUntil = visitor.time + 5;
+    next.watch = act.watchUntil + 8;
+  }
+  const dx = nearest[0] - cat.x, dz = nearest[2] - cat.z;
+  const across = dx * side[0] + dz * side[1], high = nearest[1] - cat.y - 0.48;
+  if (cat.pose === SIT && best < 0.85 ** 2 && high < 0.55 && Math.abs(across) > 0.12 && visitor.time >= next.swat && mood.wash < 0.05) {
+    act.paw = Math.sign(across);
+    act.swat = visitor.time;
+    next.swat = visitor.time + 6;
+  }
+  return [clamp(across * 2.2, 1.25), clamp(high * 2.5, 1)];
+}
+
+export function update({ eye, fwd, side }, step, { butterflies = [], pointer = [0, 0], pointerOn = 0, night = 0, day = 0, rain = 0 } = {}) {
   sunny = day > 0.6;
   raining = rain > (raining ? 0.06 : 0.12);
   if (!cat.until) settle(Number(params.get("percyspot") || (raining ? choose(eye, fwd) : 0)));
@@ -102,10 +161,10 @@ export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn =
   place = undefined;
   const d = (cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1];
   if (d > 0.3 && d < 45) place = { across: (cat.x - eye[0]) * side[0] + (cat.z - eye[2]) * side[1], depth: d };
-  feel({ away, night, pointer, pointerOn, side, eye }, step);
+  feel({ away, night, pointer, pointerOn, side, eye, butterflies }, step);
 }
 
-function feel({ away, night, pointer, pointerOn, side, eye }, step) {
+function feel({ away, night, pointer, pointerOn, side, eye, butterflies }, step) {
   const t = now(), asleep = cat.pose === SLEEP || cat.pose === SUNNING, still = !cat.route.length, cross = t < act.crossUntil, happy = !cross && t - cat.petted < 5;
   // Where he is on screen, to tell what the pointer is doing from his side
   const at = place && [(place.across * FOCAL) / place.depth, ((cat.y + (asleep ? 0.12 : 0.48) - eye[1]) * FOCAL) / place.depth + 0.14];
@@ -114,9 +173,14 @@ function feel({ away, night, pointer, pointerOn, side, eye }, step) {
   const close = Boolean(to) && pointerOn > 0.5 && Math.hypot(...to) < 0.34;
   if (close && t > act.boredUntil) { act.playUntil = t + 1.8 + Math.random() * 2.6; act.boredUntil = act.playUntil + 7 + Math.random() * 12; }
   if (away < 1.7 && !act.met && still) act.metUntil = t + 3; // someone has come up to him
+  const interested = still && !asleep && !cross && t - cat.petted > 6 && !raining && !visitor.calm;
+  const leaving = act.met && away >= 2.6 && visitor.walking;
   act.met = away < (act.met ? 2.6 : 1.7);
   const pointed = close && t < act.playUntil;
-  const keen = !asleep && !cross && !happy && (pointed || t < act.keenUntil || t < act.metUntil);
+  const jumping = interested && away < 3.5 && visitor.time < visitor.jumpUntil;
+  const picked = t < act.keenUntil;
+  const butterfly = interested && !jumping && !picked && !pointed && butterflies.length > 0 && watch(butterflies, side);
+  const keen = !asleep && !cross && !happy && (pointed || picked || jumping || butterfly || t < act.metUntil);
   if (keen && mood.keen < 0.1) act.tilt = Math.random() < 0.7 ? (Math.random() < 0.5 ? -1 : 1) * 0.2 : 0;
 
   const calm = still && !keen && !cross && !happy, free = calm && t > act.yawn + YAWN && t > act.wash + WASH;
@@ -127,8 +191,14 @@ function feel({ away, night, pointer, pointerOn, side, eye }, step) {
   if (t > next.glance) { act.glance = [[0, 0], [0, 0], [0.8, 0], [-0.8, 0.1], [0.4, 0.6]][Math.floor(Math.random() * 5)]; next.glance = t + 1.4 + Math.random() * 3; }
 
   let look = still ? act.glance : [cat.pose === PASSING ? 0.6 * cat.facing : 0, 0];
-  if (t < act.keenUntil && act.seen) look = [clamp(((act.seen[0] - cat.x) * side[0] + (act.seen[1] - cat.z) * side[1]) * 1.2, 1), -0.3];
+  if (jumping) look = [clamp((eye[0] - cat.x) * side[0] + (eye[2] - cat.z) * side[1], 1), 1];
+  else if (picked) look = [clamp(((act.seen[0] - cat.x) * side[0] + (act.seen[1] - cat.z) * side[1]) * 1.2, 1), -0.3];
   else if (pointed) look = [clamp(to[0] * 2.4, 1), clamp(to[1] * 2.4, 1)];
+  else if (butterfly) look = butterfly;
+  if (interested && (jumping || picked || butterfly)) act.tilt = -0.26 * look[0];
+  if (!interested || jumping || picked || pointed) act.swat = -99;
+  const lift = (visitor.time - act.swat) / 0.62;
+  mood.paw = lift > 0 && lift < 1 ? act.paw * Math.sin(Math.PI * lift) ** 2 : 0;
   const ease = (from, goal, rate) => from + (goal - from) * (step > 0 ? 1 - Math.exp(-step * rate) : 1);
   mood.happy = ease(mood.happy, happy ? 1 : 0, 9);
   mood.cross = ease(mood.cross, cross ? 1 : 0, 10);
@@ -143,11 +213,19 @@ function feel({ away, night, pointer, pointerOn, side, eye }, step) {
   const [wide, fast] = cross ? [0.075, 11] : keen ? [0.05, 3.2] : happy ? [0.045, 2.2] : asleep ? [0.006, 0.7] : [0.03, 0.9];
   mood.swing += fast * step;
   mood.reach = ease(mood.reach ?? wide, wide, 4);
+
+  if (!interested || !picked) act.inspect = false;
+  if (step > 0 && interested && !visitor.paused && !jumping) {
+    if (act.inspect && act.keenUntil - t < 2) {
+      act.inspect = false; // look first, then decide whether to go over
+      investigate(...act.seen);
+    } else if (leaving && !picked) investigate(eye[0], eye[2]);
+  }
 }
 // Something was picked nearby. at: x, z
 export function noticed(at) {
   if (cat.pose === SLEEP || cat.pose === SUNNING || Math.hypot(at[0] - cat.x, at[1] - cat.z) > 5) return;
-  Object.assign(act, { seen: at, keenUntil: now() + 2.6 });
+  Object.assign(act, { seen: at, inspect: true, keenUntil: now() + 2.6 });
 }
 // ?percyspot=N sends him straight to a spot. ?percymood=happy, cross, curious, yawn, wash or peek holds one for testing
 const calm_ = { happy: 0, cross: 0, keen: 0, yawn: 0, wash: 0, tilt: 0, look: [0, 0], pupil: 0.1 };
@@ -161,6 +239,7 @@ export function uniforms() {
     uPercy: [cat.x, cat.y, cat.z, cat.pose],
     uPercyState: [cat.facing, slow, cat.stride, purr],
     uPercySize: [SIZE],
+    uPercyPaw: [held ? 0 : (m.paw || 0) * cat.facing],
     uPercyLook: [m.look[0] * cat.facing, m.look[1], m.pupil, m.tilt * cat.facing],
     uPercyMood: [m.happy, m.cross, m.keen, m.yawn],
     uPercyMore: [m.wash, ear < 1 ? act.side * Math.sin(ear * Math.PI * 4) * (1 - ear) : 0, Math.sin(m.swing) * (m.reach ?? 0.03), (m.peek ?? 0) || (t < act.peekUntil ? 1 : 0)],

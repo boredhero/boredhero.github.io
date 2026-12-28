@@ -153,6 +153,10 @@ monitors, and the browser remembers your choice.
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 
+Percy looks up when you jump nearby. He may follow you a little way
+or come over to see what you picked. Sometimes he watches a butterfly
+from the edge of a bed and tries to reach it with a paw.
+
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones
 the list starts folded each time you enter the garden. The total updates

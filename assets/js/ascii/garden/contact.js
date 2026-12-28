@@ -30,7 +30,8 @@ float percyContact(vec3 q) {
   float body, toes = 0.0;
   if (pose == 0) { // sitting
     body = contactOval(p, vec2(0, 0.018), vec2(0.298, 0.174));
-    toes = pawContact(vec2(abs(p.x), p.y), vec2(0.05, 0));
+    float lift = p.x * uPercyPaw > 0.0 ? abs(uPercyPaw) : 0.0;
+    toes = pawContact(vec2(abs(p.x), p.y), vec2(0.05, lift));
     toes = max(toes, 0.63 * contactOval(p, vec2(0.16, 0.005), vec2(0.17, 0.071)));
   } else if (pose == 2) { // asleep
     body = contactOval(p, vec2(0, 0.018), vec2(0.347, 0.192));

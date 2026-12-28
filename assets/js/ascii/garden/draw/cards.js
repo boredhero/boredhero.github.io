@@ -276,6 +276,9 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
 const draw = /* glsl */ `
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
+#if FAMILY == 9
+  percyCell = vec2(length(dFdx(q)), abs(dFdy(q.y)));
+#endif
 #if FAMILY == 8 || FAMILY == 9
   // You can walk through decorations and Percy. Plants stay solid up to the near plane.
   float deep = 1.0 / gl_FragCoord.w;

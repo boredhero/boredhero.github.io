@@ -80,7 +80,7 @@ export class Renderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       throw new Error([gl.getProgramInfoLog(p), ...shaders.map((s) => gl.getShaderInfoLog(s))].join("\n"));
     }
-    made.at = {};
+    made.at = Object.create(null);
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
       made.at[name] = gl.getUniformLocation(p, name);
@@ -330,9 +330,21 @@ export class Renderer {
   }
 
   setUniforms({ at }, values) {
-    for (const [name, value] of Object.entries(values)) if (at[name]) {
-      if (value.length > 4) this.gl.uniform4fv(at[name], value); // arrays of vec4
-      else this.gl[`uniform${value.length}f`](at[name], ...value);
+    // Most of a frame's values are shared across many card programs.
+    // Skip inactive uniforms before reading them. Avoid temporary entry
+    // pairs, computed method names and argument spreading on every upload.
+    const gl = this.gl;
+    for (const name in values) {
+      const location = at[name];
+      if (!location || !Object.prototype.hasOwnProperty.call(values, name)) continue;
+      const v = values[name];
+      switch (v.length) {
+        case 1: gl.uniform1f(location, v[0]); break;
+        case 2: gl.uniform2f(location, v[0], v[1]); break;
+        case 3: gl.uniform3f(location, v[0], v[1], v[2]); break;
+        case 4: gl.uniform4f(location, v[0], v[1], v[2], v[3]); break;
+        default: gl.uniform4fv(location, v); // arrays of vec4
+      }
     }
   }
   cardsOf(scene) {

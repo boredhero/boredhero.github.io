@@ -206,6 +206,10 @@ stores geometry, colors and fruit positions once. Month changes update
 growth and shaking in one texel per row. Harvesting also updates the
 individual pick time the shader uses to regrow that fruit.
 
+The tab saves pick times in 32 groups in `sessionStorage`. A pick rewrites
+only its group. On reload, the garden reads older single-record saves
+first, then applies the newer groups. The harvest totals stay separate.
+
 All ten card families use the same vertex shader for placement. Each
 fragment shader includes the drawing for one family and its shared helpers.
 The `drawings` table in `assets/js/ascii/garden/draw/cards.js` lists those

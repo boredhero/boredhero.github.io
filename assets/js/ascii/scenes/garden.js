@@ -13,6 +13,7 @@ import { moonBeam, MOONLIGHT } from "../garden/moon.js";
 import { SoilContacts } from "../garden/soil.js";
 import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
+import { condensation, CONDENSATION } from "../garden/condensation.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { AIR, AIRLIGHT, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
@@ -41,11 +42,12 @@ export default {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
-    const night = nightWeight(state.hour);
+    const night = nightWeight(state.hour), garden = uniforms(state, view);
     return {
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
-      uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
+      uCondensation: condensation(state, air, garden.uSeason[3]),
+      uDream: [state.dream ?? 2], ...garden, ...sky,
     };
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
@@ -142,6 +144,7 @@ float pathMortar(vec2 k, vec2 span) {
   return joint;
 }
 
+${CONDENSATION}
 // Frame and panes. haze gathers a faint shine from every pane the ray crosses.
 float glare = 0.0; // sky reflected in the glass
 void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float haze) {
@@ -211,6 +214,11 @@ void greenhouse(vec3 rd, float cell, inout float best, inout vec4 c, inout float
       float mist = max(uSeason.w, max(0.45 * uSeason.z, 0.35 * uSeason.x)) * smoothstep(1.25, 0.5, q.y - 0.35 * noise(vec2(along * 2.4, 5.0))) * (0.6 + 0.4 * noise(vec2(along, q.y) * 9.0));
       haze += inside ? 0.012 : smoothstep(0.4, 6.0, t) * (0.07 + 0.06 * smoothstep(3.6, 1.2, q.y));
       if (i < 4) haze += 0.16 * mist;
+      if (i < 4 && q.y < EAVES && t < paneAt.z) {
+        // Measure across in panes, offsetting opposite walls so their patterns differ.
+        float across = i < 2 ? q.x / 0.9 : q.z - GLASS_FROM;
+        paneAt = vec3(across + 20.0 * float(i), q.y, t);
+      }
       glare = max(glare, streak * (inside ? 0.3 : 0.85) * smoothstep(0.3, 2.5, t));
     }
   }
@@ -794,6 +802,7 @@ vec4 scene(vec2 p) {
     misty(rd, best, c);
   }
   if (uExtras.y > 0.5) airlight(rd, best, c);
+  if (uCondensation.x > 0.01 && paneAt.z < min(best, 3.5)) wetGlass(c);
   away = best;
   return c;
 }`,

@@ -108,12 +108,38 @@ float sunCoverage(highp sampler2D depths, vec2 uv, float ref) {
   return visible / 9.0;
 }
 
+// On Ultra the stored shadows bend with the wind, as the plants do, and soften the farther they fall.
+// Nothing is drawn again: only the place we look them up moves.
+float swayingSun(vec2 floorAt, float height, float ref) {
+  const vec4 garden = vec4(${GARDEN.join(", ")});
+  float blow = uGale.y * uGale.y, time = uTime + uBlown;
+  float gust = noise(floorAt * 1.7 + vec2(time * 0.55, 3.0)) - 0.5, flutter = noise(floorAt * 7.0 - vec2(0.0, time * 1.3)) - 0.5;
+  vec2 lean = vec2(gust * (0.1 + 0.55 * blow) - 0.14 * blow, 0.0), shiver = vec2(flutter, -flutter) * (0.03 + 0.14 * blow);
+  // How high is what stands in the way? Look here, and where a tall plant's shadow would have come from
+  float tall = 0.0;
+  for (int i = 0; i < 9; i++) {
+    float a = float(i) * 0.7854;
+    vec2 off = i == 8 ? -0.6 * lean : 0.11 * vec2(cos(a), sin(a)) - (i % 2 == 0 ? vec2(0) : 1.3 * lean + shiver);
+    tall = max(tall, 6.0 * (1.0 - textureLod(uSunDepth, (floorAt + off - garden.xy) / garden.zw, 0.0).r));
+  }
+  float drop = tall - height;
+  if (drop < 0.05) return 1.0;
+  vec2 top = floorAt + tall * skyDirection.xz / skyDirection.y;
+  float bend = indoors(vec3(top.x, 0.0, top.y)) ? 0.0 : min(tall / 1.5, 1.15); // no wind under glass
+  vec2 at = floorAt - lean * bend * bend - shiver * bend;
+  float wide = 0.024 + 0.077 * min(drop, 2.2), visible = 0.0;
+  for (int i = 0; i < 12; i++) { // a spiral of taps
+    float f = float(i) + 0.5, a = f * 2.39996;
+    visible += step(ref, textureLod(uSunDepth, (at + vec2(cos(a), sin(a)) * sqrt(f / 12.0) * wide - garden.xy) / garden.zw, 0.0).r);
+  }
+  return visible / 12.0;
+}
 float cardSun(vec3 q) {
   vec2 floorAt = q.xz - q.y * (skyDirection.xz / skyDirection.y);
   float ref = 1.0 - (q.y + 0.043) / 6.0;
   const vec4 garden = vec4(${GARDEN.join(", ")});
   vec2 uv = (floorAt - garden.xy) / garden.zw;
-  float visible = all(equal(clamp(uv, 0.0, 1.0), uv)) ? sunCoverage(uSunDepth, uv, ref) : 1.0;
+  float visible = !all(equal(clamp(uv, 0.0, 1.0), uv)) ? 1.0 : uExtras.z > 0.5 ? swayingSun(floorAt, q.y, ref) : sunCoverage(uSunDepth, uv, ref);
   vec2 local = (floorAt - uPercyBounds.xy) / uPercyBounds.zw;
   if (all(equal(clamp(local, 0.0, 1.0), local))) visible = min(visible, sunCoverage(uPercyDepth, local, ref));
   return visible;

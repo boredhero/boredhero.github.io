@@ -336,7 +336,7 @@ export class Renderer {
     const gl = this.gl;
     for (const name in values) {
       const location = at[name];
-      if (!location || !Object.hasOwn(values, name)) continue;
+      if (!location || !Object.prototype.hasOwnProperty.call(values, name)) continue;
       const v = values[name];
       switch (v.length) {
         case 1: gl.uniform1f(location, v[0]); break;

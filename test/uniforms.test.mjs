@@ -15,6 +15,7 @@ function fixture(...names) {
 test("a shared frame sends only the program's own active scalar and vector values", () => {
   const { calls, send } = fixture("uNight", "uHidden", "uEye", "uGust", "uCell", "uInherited");
   const frame = Object.create({ uInherited: [1] });
+  frame.hasOwnProperty = null;
   Object.defineProperty(frame, "uHidden", { value: [2] });
   Object.assign(frame, { uEye: [2, -0.5, 3], uNight: [0], uCell: [4, 8], uGust: [-1, 0, 5, 0.3] });
   Object.defineProperty(frame, "uInactive", { enumerable: true, get() { assert.fail("read an inactive uniform"); } });

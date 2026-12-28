@@ -274,6 +274,10 @@ and open doorways let it pass freely.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 
+Fresh snow settles on the walk, beds, leaves, fence and cottage roof. Rain washes it
+away faster. Today's garden remembers recent snow on this device when storage is
+available. Calendar previews have their own temporary cover.
+
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,
 picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with

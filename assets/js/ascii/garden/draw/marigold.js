@@ -16,10 +16,16 @@ vec3 marigoldPiece(int id, int piece, vec3 foot, vec2 way, vec2 side, float matu
     float picked = texelFetch(uCards, ivec2(${pickAt} + i / 4, id), 0)[i % 4];
     float ripe = maturity * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
     float radius = ripe > 0.02 ? slot.w * fruitScale(ripe, false) : 0.0;
-    vFruit[0] = vec4(0.0, 0.0, radius, ripe);
+    // Leave room for produce()'s 1.1 * pad minimum, especially on Light
+    // and in half-resolution reflections. Keep the true radius for culling.
+    vec3 toEye = uEye - head;
+    if (uFlip > 0.5) toEye.y = uEye.y + head.y;
+    float pad = 0.5 * uCell.y * length(toEye) / (uScale * uFocal);
+    float extent = radius > 0.0 ? 1.22 * max(radius, 1.1 * pad) : 0.0;
+    vFruit[0] = vec4(extent, 0.0, radius, ripe);
     // The ruffled heads are round even when seen from overhead.
     vec3 face = normalize(cross(right, uEye - head));
-    return head + radius * 1.22 * (right * q.x + mix(up, face, coverage) * q.y);
+    return head + extent * (right * q.x + mix(up, face, coverage) * q.y);
   }
   vec3 root = foot + right * (0.3 * across) + up * (0.05 * vHow.x);
   float width = max(0.012 * vHow.x, 0.4 * uCell.y * length(uEye - foot) / (uScale * uFocal));
@@ -34,7 +40,7 @@ Ink marigoldInk(vec2 q, int piece, float pad, vec3 leaves, float seed, inout int
   if (piece < ${HEADS}) {
     fieldRow = seed * 37.0;
     fieldAngle = 0.0;
-    if (data.z > pad * 0.5 && produce(q * data.z * 1.22, data.z, 43, data.w, own, vec3(0.62, 0.74, 0.46), pad, ink))
+    if (data.z > pad * 0.5 && produce(q * data.x, data.z, 43, data.w, own, vec3(0.62, 0.74, 0.46), pad, ink))
       part = piece + 1;
   } else {
     // A green cup swells just below the flower, even after picking.

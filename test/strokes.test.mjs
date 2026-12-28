@@ -20,6 +20,25 @@ test("the cached character bound covers every rotation and the full drift of bot
   assert.ok(CACHED_TEXT.includes("abs(0.6 + 0.4 * uDream)"));
 });
 
+test("floating characters keep their variety after days with the garden open", () => {
+  const wrap = Number(TEXT.match(/mod\(floor\(beat\), (\d+)\.0\)/)?.[1]);
+  assert.ok(wrap > 20);
+  assert.ok(!/seed \+ floor\(beat\)/.test(TEXT + CACHED_TEXT));
+  // hash() from the shader, in the 32 bits a graphics card has
+  const f = Math.fround, fract = (v) => f(v - Math.floor(v));
+  const hash = (x, y) => {
+    let a = fract(f(f(x) * f(123.34))), b = fract(f(f(y) * f(456.21)));
+    const d = f(f(a * f(a + f(45.32))) + f(b * f(b + f(45.32))));
+    a = f(a + d); b = f(b + d);
+    return fract(f(a * b));
+  };
+  const letters = (beats) => new Set(Array.from({ length: 2000 }, (_, i) => {
+    const n = 7 * beats(i);
+    return Math.floor(hash(i % 40 + 71 + n, Math.floor(i / 40) + 71 + n) * 20);
+  })).size;
+  assert.equal(letters((i) => (30000 + i % 50) % wrap), 20);
+});
+
 // Track the optional resources independently of a browser's GPU driver.
 function fixture() {
   const textures = new Set(), buffers = new Set(), storage = [];

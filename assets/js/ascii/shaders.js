@@ -418,7 +418,7 @@ ${drawStrokes(cached)}
           d = kind == 23 ? vec2(d.x * way.y - d.y * way.x, dot(d, way)) : vec2(dot(d, way), d.y * way.x - d.x * way.y); // grass stands along its current, the rest reads along it
           if (kind != 23 && way.x < 0.0) d = -d; // never upside down
           if (max(abs(d.x), abs(d.y)) > 0.5) continue;
-          float pick_ = floor(hash(z + seed + floor(beat) * 7.0) * MARKS); // a new character each time round
+          float pick_ = floor(hash(z + seed + mod(floor(beat), 97.0) * 7.0) * MARKS); // a new character each time round. Small numbers, or the hash runs out of digits after a few hours
           float ink = textureLod(uMarks, vec2((pick_ + d.x + 0.5) / MARKS, (float(kind - 21) + 0.5 - d.y) / 3.0), log2(max(MARK_SIZE / size, 1.0))).r * shown;
           if (ink < 0.05) continue;
           vec4 own = dyeAt(n);

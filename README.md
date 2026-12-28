@@ -153,6 +153,9 @@ monitors, and the browser remembers your choice.
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 
+On fair days, bees and monarch butterflies visit open flowers. Pick a bloom
+and the visitors look for another until it grows back.
+
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones
 the list starts folded each time you enter the garden. The total updates

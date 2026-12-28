@@ -1,5 +1,7 @@
 // What falls and drifts through the garden, all of it written in characters. The weather brings rain and snow, the season blossom
 // in spring and leaves in autumn. In summer, dandelion seeds by day and fireflies after dark.
+import { POLLINATOR } from "./pollinators.js";
+import { flight, insect, uniforms as insectUniforms } from "./draw/pollinators.js";
 import { FALLING_FRAGMENT, FALLING_VERTEX } from "../falling.js";
 import { NOISE } from "../shaders.js";
 import { LAMPS } from "./light.js";
@@ -23,6 +25,7 @@ const float ROOM = 1.3; // from one character of a raindrop to the next, so that
 ${NOISE}
 ${LAMPS}
 ${FALLING_VERTEX}
+${insectUniforms}
 uniform float uTime, uKind, uFog;
 uniform vec4 uSky;
 uniform float uMany, uFall, uFallen, uSince; // how many there are, how fast rain falls and how far it has, and the age of the last note
@@ -81,6 +84,7 @@ void main() {
   float n = float(gl_InstanceID);
   vec4 a = four(n + 1.0), b = four(n + 4001.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  ${flight}
   vec3 at, u, v, tone; // where it is, and which way it lies
   float solid = 1.0, size, facing = 1.0, sort = 0.0, falls = 1.0; // metres a second
   float night = uSky.w;
@@ -258,6 +262,7 @@ void main() {
   if (hidden(vAway)) discard;
   int kind = int(vShape.x + 0.5);
   vec2 d = gl_FragCoord.xy - vMiddle;
+  ${insect(at)}
   vec3 tone = vTone.rgb;
   float solid = vTone.a * uShown, px = vShape.w;
   if (kind == ${RAIN}) { // one after another, fainter towards the tail
@@ -356,8 +361,12 @@ export function now(state, view, level, season, night) {
   ];
   const uniforms = { uDrift: drift.map((v) => v % LAP), uWind: breeze, uFall: [fall], uFallen: [fallen], uFog: [air.fog], uSince: [Math.max(since, 1e-3)] };
   const arrays = { uPast: notes.flatMap((note) => note.map((v, i) => drift[i] - v)) };
-  return amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
+  const batches = amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
     const many = COUNT[kind] * amount * share;
     return { count: Math.ceil(many), uniforms: { ...uniforms, uKind: [kind], uMany: [many] }, arrays: kind === LEAF || kind === PETAL ? arrays : undefined };
   });
+  if (state.flights?.length) batches.push({
+    count: state.flights.length / 6, uniforms: { uKind: [POLLINATOR] }, arrays: { uFlights: state.flights },
+  });
+  return batches;
 }

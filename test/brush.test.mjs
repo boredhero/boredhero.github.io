@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createBrush } from "../assets/js/ascii/garden/brush.js";
 import { BED, PLANTS } from "../assets/js/ascii/garden/plan.js";
 
 globalThis.location = { search: "?month=7.2" };
@@ -73,4 +74,28 @@ test("parting leaves the plant table alone and the fruit can still be picked onc
   assert.ok(bent.has(id) && cards.inReach(id));
   assert.equal(press(hit).picked, "cherry");
   assert.equal(press(hit).shaken, true);
+});
+
+test("crossing a stem pushes it the other way before the first spring has settled", () => {
+  const roam = { x: -0.24, z: -1.3, y: BED.height };
+  const plant = { x: 0, z: 0, inside: false, crop: { wide: 0.75 }, seed: 0.5 };
+  const order = { distanceSquared: () => roam.x ** 2 + roam.z ** 2 };
+  const brush = createBrush([plant], order, () => 1.8);
+  let time = 0;
+  brush.update({ roam, time }, [0]);
+  function walkTo(x, z, frames) {
+    const from = { ...roam };
+    for (let i = 1; i <= frames; i++) {
+      roam.x = from.x + (x - from.x) * i / frames;
+      roam.z = from.z + (z - from.z) * i / frames;
+      time += 1 / 60;
+      brush.update({ roam, time }, [0]);
+    }
+    const id = new Float32Array([0]);
+    brush.bend(id, 1);
+    return id[0];
+  }
+  assert.ok(walkTo(-0.24, -0.67, 20) > 0.1);
+  walkTo(0.25, -0.67, 16);
+  assert.ok(walkTo(0.25, -0.35, 15) < -0.1);
 });

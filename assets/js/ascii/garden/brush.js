@@ -34,32 +34,39 @@ export function createBrush(plants, order, height) {
           (reach - Math.abs(across)) * 2 / reach);
         let stem = moving.get(id);
         if (!stem) {
-          const side = across < 0 ? -1 : 1;
-          stem = { x: sx * side, z: sz * side, lean: 0, speed: 0 };
+          stem = { x: 0, z: 0, vx: 0, vz: 0, targetX: 0, targetZ: 0 };
           moving.set(id, stem);
         }
-        stem.target = (0.275 + 0.042 * plant.seed) * pressure * pressure * (3 - 2 * pressure);
+        // The walker can cross the stem while it is still returning.
+        // Redirect the push without snapping the current lean or velocity.
+        const side = across < 0 ? -1 : 1;
+        const push = side * (0.275 + 0.042 * plant.seed) * pressure * pressure * (3 - 2 * pressure);
+        stem.targetX = sx * push;
+        stem.targetZ = sz * push;
       }
     }
     // Exact damped spring over this frame, with each stem's own frequency.
     // When contact ends the target returns to zero and the tip swings back.
     for (const [id, stem] of moving) {
       const plant = plants[id], w = 8.3 + 1.9 * plant.seed;
-      const drag = stem.target ? 8 : 3.7, decay = Math.exp(-drag * dt);
+      const drag = stem.targetX || stem.targetZ ? 8 : 3.7, decay = Math.exp(-drag * dt);
       const s = decay * Math.sin(w * dt) / w, c = decay * Math.cos(w * dt);
-      const offset = stem.lean - stem.target;
-      stem.lean = stem.target + offset * (c + drag * s) + stem.speed * s;
-      stem.speed = stem.speed * (c - drag * s) - offset * (w * w + drag * drag) * s;
-      stem.target = 0;
-      if (Math.abs(stem.lean) < 0.0005 && Math.abs(stem.speed) < 0.005) {
+      const ox = stem.x - stem.targetX, oz = stem.z - stem.targetZ;
+      const stiffness = (w * w + drag * drag) * s;
+      stem.x = stem.targetX + ox * (c + drag * s) + stem.vx * s;
+      stem.z = stem.targetZ + oz * (c + drag * s) + stem.vz * s;
+      stem.vx = stem.vx * (c - drag * s) - ox * stiffness;
+      stem.vz = stem.vz * (c - drag * s) - oz * stiffness;
+      stem.targetX = stem.targetZ = 0;
+      if (Math.abs(stem.x) + Math.abs(stem.z) < 0.0005 && Math.abs(stem.vx) + Math.abs(stem.vz) < 0.005) {
         moving.delete(id);
         angle[id] = 0;
         continue;
       }
-      // Project the original push onto the card's current sideways axis.
+      // Project the current lean onto the card's current sideways axis.
       const rx = plant.x - x, rz = plant.z - z;
-      const side = (stem.x * rz - stem.z * rx) / Math.sqrt(Math.max(0.01, rx * rx + rz * rz));
-      angle[id] = Math.min(0.36, Math.max(-0.36, stem.lean)) * side;
+      const lean = (stem.x * rz - stem.z * rx) / Math.sqrt(Math.max(0.01, rx * rx + rz * rz));
+      angle[id] = Math.min(0.36, Math.max(-0.36, lean));
     }
   }
 

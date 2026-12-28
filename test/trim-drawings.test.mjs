@@ -52,6 +52,8 @@ test("only marked GLSL literals are trimmed, with interpolation and source bound
     '  suffix  `;',
   ].join("\r\n");
   const result = trimTemplates(source);
+  const quoted = 'const prefix = "/* glsl */ `";\n// retain this comment\nconst text = `line\n  // ASCII\n`;';
+  assert.equal(trimTemplates(quoted), quoted);
   assert.equal(result, source.replace("/* glsl */ ", "").replace("  // removed", "").replace("  float x = - -1.0; // shade", "float x = - -1.0;"));
   for (const body of ["/* block */", "\\n", "${inner(`literal`)}", "${a +\nb}", "${fn({ nested: true })}"]) {
     const unknown = "const code = /* glsl */ `\n  // keep\n" + body + "\n`;";

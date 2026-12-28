@@ -17,9 +17,12 @@ import { condensation, CONDENSATION } from "../garden/condensation.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { AIR, AIRLIGHT, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
+import { Snowpack, POWDER } from "../garden/snow.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
+
+const pack = new Snowpack();
 
 // Every row has the same columns. Both shadow distances increase with either
 // axis gap, so the nearest column and row give the nearest bed for both.
@@ -37,7 +40,10 @@ export default {
   camera,
   mist: 0.13,
   uniforms(state, view) {
-    const air = weather.update({ step: state.step, date: currentDate(), hour: state.hour, calm: state.calm });
+    const date = currentDate();
+    // Enter the new date at its own weather. Changes within a day still ease.
+    const step = pack.select(date, state.date) ? 0 : state.step;
+    const air = weather.update({ step, date, hour: state.hour, calm: state.calm });
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
@@ -45,6 +51,7 @@ export default {
     const night = nightWeight(state.hour);
     const garden = uniforms(state, view);
     return {
+      uPack: [pack.update(state, air)],
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
       uCondensation: condensation(state, air, garden.uSeason[3]),
@@ -70,6 +77,7 @@ const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
 const float GATE = ${GATE.toFixed(2)};
 const float EAVES = 2.35, RIDGE = 4.0;
+uniform float uPack;
 uniform vec4 uSeason; // spring, summer, autumn, winter
 vec3 eye;
 uniform vec3 uGlowLow, uGlowMiddle, uGlowHigh, uGlowLit, uGlowShade; // dawn and dusk palette shared with relight()
@@ -423,6 +431,7 @@ vec4 snowfield(vec2 at, float pad) {
   paint(mix(vec3(0.58, 0.64, 0.94), vec3(0.97, 0.97, 1.0), smoothstep(0.25, 0.7, drift)), 0.95);
   return vec4(0.4 + 0.42 * drift, SNOW, 0.0, 0.0);
 }
+${POWDER}
 // Where Percy has been: a line of paw prints
 bool pawprint(vec2 at, float pad) {
   float run = at.y / 0.3, n = floor(run), side = mod(n, 2.0) * 2.0 - 1.0;
@@ -524,6 +533,7 @@ vec4 scene(vec2 p) {
   vec4 c = vec4(0);
   vec3 n;
   bool own = false, carded = false;
+  float powderDepth = 0.0;
   float bedRim = -1.0; // distance from the inner edge on top, negative elsewhere
   bool bedWall = false;
   vec3 boardNormal = vec3(0, 1, 0);
@@ -600,6 +610,7 @@ vec4 scene(vec2 p) {
         } else soilInk(q.xz, pad, float(i), soil, c);
         if (!edge && cover > 0.3) { c.x = mix(c.x, 0.5 + 0.3 * soil, cover); dye.rgb = mix(dye.rgb, vec3(0.94, 0.95, 1.0), cover); }
         if (!edge && cover > 0.5) c = snowfield(q.xz, pad);
+        powderDepth = sheltered ? 0.0 : uPack * (edge ? 1.4 : 1.15);
         if (!edge && !sheltered && uSeason.x > 0.4) worm(q.xz, pad, 0.42, c);
       } else {
         bool long_ = abs(n.x) > 0.5;
@@ -620,6 +631,10 @@ vec4 scene(vec2 p) {
         float damp = smoothstep(0.075, 0.02, q.y - 0.05 * noise(vec2(along * 9.0, float(i)))); // moss and splashed soil at the foot
         c = vec4(mix(lum, 0.12, seam) * (long_ ? 1.0 : 0.8), WOOD, 0.0, 0.0);
         paint(mix(tone, sheltered ? vec3(0.5, 0.36, 0.32) : vec3(0.44, 0.58, 0.36), 0.75 * damp), 0.88);
+        if (!sheltered && uPack > 0.0 && q.y > BED_HALF.y * 2.0 - uPack * (0.025 + 0.065 * noise(vec2(along * 3.0, s)))) {
+          c = vec4(0.86 + 0.16 * grain, SNOW, 0.0, 0.0);
+          paint(vec3(0.81, 0.89, 1.0), 0.99);
+        }
       }
     }
   }
@@ -636,7 +651,7 @@ vec4 scene(vec2 p) {
     float t = ends ? (wall - eye.z) / rd.z : (wall - eye.x) / rd.x;
     if (t < 0.05 || t > best || t >= fenceAt) continue;
     vec3 q = eye + rd * t;
-    if (q.y < 0.0 || q.y > 1.05 || ends && abs(q.x) > FENCE_HALF || i == 1 && abs(q.x) < GATE || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
+    if (q.y < 0.0 || q.y > 1.05 + 0.1 * uPack || ends && abs(q.x) > FENCE_HALF || i == 1 && abs(q.x) < GATE || !ends && (q.z < FENCE_FROM || q.z > FENCE_TO)) continue;
     vec3 span = cellSpan(rd, t, ends ? vec3(0, 0, 1) : vec3(1, 0, 0));
     float run = (ends ? q.x : q.z) / 0.24, picket = floor(run), odd = hash(vec2(picket, 3.0 + float(i))), odd2 = hash(vec2(picket, 9.0 + float(i)));
     run = picket + clamp(fract(run) + 0.1 * (odd2 - 0.5) * q.y * smoothstep(0.3, 0.12, (ends ? cellSpan(rd, t, vec3(0, 0, 1)).x : cellSpan(rd, t, vec3(1, 0, 0)).z) / 0.24), 0.0, 0.9999); // no two stand quite alike
@@ -645,7 +660,16 @@ vec4 scene(vec2 p) {
     float width = 2.0 * clamp((0.95 + 0.09 * odd - q.y) / 1.3, 0.0, 0.065) / 0.24;
     float slat = stripe(run - 0.5 + width * 0.5, across, width);
     float rail = stripe((q.y - 0.3 + 0.035) / 0.45, span.y / 0.45, 0.07 / 0.45);
-    float fill = mix(slat, 1.0, rail);
+    float capFill = 0.0;
+    if (uPack > 0.1) {
+      float top = 0.95 + 0.09 * odd;
+      float brim = uPack * (0.045 + 0.045 * odd2);
+      float cap = stripe(run - 0.5 + 0.36, across, 0.72) * step(top - 0.055, q.y) *
+        step(q.y, top + brim - 0.32 * abs(fract(run) - 0.5) * 0.24);
+      float bank = stripe((q.y - 0.325) / 0.45, span.y / 0.45, brim / 0.45) * step(q.y, 0.875);
+      capFill = max(cap, bank * (1.0 - slat)) * smoothstep(0.1, 0.6, uPack);
+    }
+    float fill = max(mix(slat, 1.0, rail), capFill);
     if (fill < 0.001) continue;
     fenceAt = t;
     fenceCover = fill > 0.999 ? 1.0 : fill;
@@ -658,7 +682,8 @@ vec4 scene(vec2 p) {
     fenceTone = mix(mix(vec3(0.9, 0.82, 0.88), vec3(0.98, 0.93, 0.92), odd), vec3(0.72, 0.58, 0.54), worn);
     fenceTone = mix(fenceTone, vec3(0.6, 0.68, 0.5), 0.5 * smoothstep(0.16, 0.0, q.y) * close);
     float tip = 1.0 - abs(fract(run) - 0.5) * 0.24 * 1.3;
-    snowCap = uSeason.w * step(tip - 0.09, q.y);
+    snowCap = max(uSeason.w * step(tip - 0.09, q.y), capFill / fenceCover);
+    wood = mix(wood, 0.96 + 0.1 * odd, capFill / fenceCover);
   }
 
   // Plants and Percy, already drawn and sorted by the card pass
@@ -701,6 +726,7 @@ vec4 scene(vec2 p) {
         c = vec4(mix(face, grout, joint), snow * joint > 0.5 ? SNOW : BRICK, 0.0, 0.0);
         if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
         if (uAir.y > 0.02 && !indoors(q)) puddles(q, rd, pad / 7.0, c);
+        powderDepth = indoors(q) ? 0.0 : uPack * (0.51 + 0.65 * abs(q.x) + 0.14 * joint + 0.18 * snow);
       } else {
         float pad = cell * t / max(-rd.y, 0.1), clump = noise(q.xz * 1.5 + 0.35 * noise(q.xz * 5.0)), tuft = noise(q.xz * vec2(11.0, 7.0)), near_ = smoothstep(0.06, 0.02, pad);
         float foot_ = 9.0; // metres to the nearest thing the mower can't reach
@@ -724,6 +750,7 @@ vec4 scene(vec2 p) {
           if (pawprint(q.xz, pad)) { c = vec4(0.34, SNOW, 0.0, 0.0); paint(vec3(0.42, 0.46, 0.8), 0.95); }
           else c = snowfield(q.xz, pad);
         }
+        powderDepth = snow > 0.5 || indoors(q) ? 0.0 : uPack * (1.0 + 0.14 * tall);
         vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
         float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
         bool here = abs(d.x) < max(0.045, one) && abs(d.y) < max(0.13, one / max(-rd.y, 0.12));
@@ -748,11 +775,14 @@ vec4 scene(vec2 p) {
   vec4 behind = c, behindDye = dye;
   if (fence) {
     best = fenceAt; own = false; carded = false; ground = false;
-    c = vec4(wood, WOOD, 0.0, 0.0);
+    c = vec4(wood, uPack > 0.1 && snowCap > 0.5 ? SNOW : WOOD, 0.0, 0.0);
     paint(mix(fenceTone, vec3(0.94, 0.94, 1.0), snowCap), 0.88);
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
+    if (powderDepth > 0.0 && (ground || !fence && !carded && bedRim >= 0.0)) {
+      powder(q.xz, cell * best / max(-rd.y, 0.1), powderDepth, c);
+    }
     bool moonlit = uNight > 0.0 && !indoors(q) && c.y != LIGHT && c.y != EYE && c.y != SPARK;
     float moonlight = 0.0;
     if (moonlit && uMoonBeam.w > 0.0) {

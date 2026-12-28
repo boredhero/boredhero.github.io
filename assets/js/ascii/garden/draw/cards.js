@@ -45,7 +45,7 @@ float fruitScale(float ripe, bool bySize) {
 
 const shared = `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
-uniform float uPercySize, uHoliday, uBlown;
+uniform float uPack, uPercySize, uHoliday, uBlown;
 uniform vec4 uGale; // rain, wind, and the lightning's place and shape
 uniform vec3 uExtras; // see storm.js
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
@@ -269,6 +269,16 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
     float frost = smoothstep(0.5, 0.8, noise(q * 22.0)) * detail(0.045, pad);
     ink.rgb = mix(ink.rgb, vec3(0.9, 0.92, 1.0), frost * 0.85);
     ink.c.x += 0.16 * frost;
+  }
+  // Powder collects on the higher, brighter parts of the foliage first.
+  // Use the plant's local space, including its own bend in the wind.
+  if (it.w < 0.5 && uPack > 0.0 && (ink.c.y == STROKE || ink.c.y >= LEAFY || it.x == 56.0)) {
+    float clump = noise(q * vec2(14.0, 24.0) + it.y * 80.0);
+    float surface = 0.36 * min(up, 1.0) + 0.25 * ink.c.x + 0.48 * clump;
+    float dust = smoothstep(0.93, 1.1, surface + 0.45 * uPack) * smoothstep(0.0, 0.33, uPack);
+    ink.rgb = mix(ink.rgb, vec3(0.85, 0.93, 1.0), dust);
+    ink.c.x = mix(ink.c.x, 0.53 + 0.31 * clump, dust);
+    if (dust > 0.65) ink.c.y = SNOW;
   }
   // The leaves of beets, kale and zinnias are painted in dabs
   if ((it.x == 6.0 || it.x == 13.0 || it.x == 15.0) && (ink.c.y == LEAFY || ink.c.y == VEIN)) ink.c.y = DAB;

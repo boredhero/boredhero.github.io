@@ -152,6 +152,11 @@ monitors, and the browser remembers your choice.
 
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
+Shake a blooming zinnia, sunflower or marigold to scatter its petals.
+Percy can brush them loose as he passes, too.
+
+On fair days, bees and monarch butterflies visit open flowers. Pick a bloom
+and the visitors look for another until it grows back.
 
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones
@@ -236,7 +241,13 @@ affected rows.
 
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
-roots. Tall plants and climbing vines stay upright.
+roots. Tall plants and climbing vines stay upright when viewed from above.
+Walk through a bed and nearby stems part around you, then spring back.
+Their roots stay put and their fruit moves with them.
+
+Nearby zinnias have separate stems, leaves and blooms. Each flower grows at
+its own picking position. Beyond arm’s reach they fade back to a single
+card per plant, which also casts the shadow at every distance.
 
 Sunlight moves across the garden with the visitor's clock. Plants cast
 soft shadows from a depth map that refreshes as the sun moves, the season
@@ -277,6 +288,10 @@ At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
+
+Look up on a clear night for an occasional shooting star. Around the
+Perseids in mid-August and the Geminids in mid-December, a handful
+may cross the sky together. Reduced motion keeps the sky free of meteors.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 

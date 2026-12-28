@@ -9,6 +9,7 @@ import { HEAVENS, heavens, nightWeight } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
 import { LIGHT_IN_SCENE, LIGHT_SHADERS, Light } from "../garden/light.js";
 import { directSun, SUNLIGHT, SunShadows } from "../garden/sun.js";
+import { meteor, METEORS } from "../garden/meteors.js";
 import { moonBeam, MOONLIGHT } from "../garden/moon.js";
 import { SoilContacts } from "../garden/soil.js";
 import { prepareFoliage } from "../garden/foliage.js";
@@ -53,6 +54,7 @@ export default {
     return {
       uPack: [pack.depth],
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
+      uMeteor: meteor(date, state.time, night, air, state.calm),
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
       uCondensation: condensation(state, air, garden.uSeason[3]),
       uDream: [state.dream ?? 2], ...garden, ...sky,
@@ -320,6 +322,7 @@ float current(vec2 way, float az, float el, float time) {
   float s = noise(way * 5.0 + vec2(t, el * 11.0 - t * 0.7)) + 0.5 * noise(way * 11.0 + vec2(el * 21.0 + t, -t * 1.3));
   return s + 0.16 * sin(az * 5.0 - t * 5.0 + el * 26.0) + 0.1 * sin(az * 13.0 + t * 7.0 - el * 40.0);
 }
+${METEORS}
 vec4 beyond(vec3 rd) {
   vec2 way = normalize(rd.xz);
   float el = rd.y / length(rd.xz), az = atan(way.x, way.y);
@@ -370,6 +373,7 @@ vec4 beyond(vec3 rd) {
   if ((today > 3 && today < 7 || today == 11) && day < 0.6 && fireworks(az, el, c)) return c;
   vec2 heap = day > 0.05 ? heaped(az, el) : vec2(0);
   if (heap.x * day < 0.4 && sunOrMoon(rd, day > 0.5 ? 0.0 : puff, c)) return c;
+  if (uMeteor.z > 0.0 && meteorAt(rd, c)) return c;
   float bright = dot(uSky.xyz, vec3(0.84, 0.76, 0.7)); // black at night, blue by day, warm at dawn and dusk
   vec2 at = vec2(az, el) * 24.0, g = floor(at), one = vec2(0.6, 1.0) * cellHeight() / FOCAL * 24.0;
   float s = hash(g + 3.0);

@@ -169,7 +169,7 @@ function frame(now) {
   look(step, moved);
   if (hover.point) {
     const { roam, scroll, turn, pitch } = state;
-    hover.frame(now, roam?.stride ?? scroll * scenes[current].play.walk, roam?.yaw ?? turn, pitch);
+    hover.frame(now, roam?.stride ?? scroll * scenes[current].play.walk, roam?.yaw ?? turn, pitch, roam?.y);
   }
   state.pointerOn += (pointerWanted - state.pointerOn) * ease;
   state.pointer = state.pointer.map((v, i) => v + (pointerGoal[i] - v) * ease);
@@ -272,6 +272,8 @@ function setBare(value, event) {
   if (value && play?.startRoam && renderer) {
     state.roam = play.startRoam({ ...state, turn: 0 });
     state.roam.yaw += state.turn;
+    // A pointer click on Hide windows should leave Space free to jump.
+    if (event?.detail && document.activeElement === clearButton) clearButton?.blur();
     // Installed, the app already fills the screen. In a tab, the browser's menu has to stay in reach.
     if (!app && (event?.pointerType === "touch" || matchMedia("(pointer: coarse)").matches)) enterGardenFullscreen();
   } else {

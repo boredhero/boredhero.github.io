@@ -142,7 +142,9 @@ the portfolio and exits fullscreen if the garden requested it.
 
 Hold an arrow to walk and swipe the garden with another finger to look
 around. The camera stops turning when you lift the swiping finger.
-Hold two adjacent directions to walk diagonally.
+Hold two adjacent directions to walk diagonally. Press **Space** or tap
+**Jump** with your right thumb to hop onto a raised bed. Walk across it
+and step off any edge. You can pick produce even during a jump.
 
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.

@@ -1391,7 +1391,14 @@ footer {
   background: var(--accent);
 }
 
-.pad button::before {
+.pad #jump {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: inherit;
+  font: 600 0.875rem var(--mono);
+}
+
+.pad [data-walk]::before {
   width: 1rem;
   height: 0.9rem;
   content: "";
@@ -2055,6 +2062,10 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
 
   .pad button {
     pointer-events: auto;
+  }
+
+  .pad #jump {
+    right: max(var(--edge), env(safe-area-inset-right));
   }
 }
 

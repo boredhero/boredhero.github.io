@@ -37,7 +37,7 @@ uniform vec2 uCell;
 flat out vec2 vMiddle; // on screen, in pixels
 flat out vec4 vOnto; // from pixels to the leaf's own plane
 flat out vec4 vTone; // color, and how solid
-flat out vec4 vShape; // kind, species or how far it has turned, light on this side, size in pixels
+flat out vec4 vShape; // local detail (turn or species), light on this side, size in pixels
 flat out float vAway;
 vec4 four(float n) { // four random numbers for each
   vec4 p = fract(n * vec4(0.1031, 0.1030, 0.0973, 0.1099));
@@ -89,9 +89,12 @@ void main() {
   ${flight}
   vec3 at, u, v, tone; // where it is, and which way it lies
   float solid = 1.0, size, facing = 1.0, sort = 0.0, falls = 1.0; // metres a second
+  vec2 detail = vec2(0);
   float night = uSky.w;
   if (kind == ${LOOSE}) {
     ${PETAL_PLACEMENT}
+    size *= 1.15; // room for a contour
+    detail = dir; // keep the turn with the petal when a new burst changes its instance number
   } else if (kind == ${SNOW}) {
     bool far = gl_InstanceID % 12 > 4; // these fill the distance, falling in a larger square
     float wide = far ? 30.0 : 9.0, high = far ? 12.0 : 5.5, big = a.w * a.w * a.w;
@@ -128,7 +131,7 @@ void main() {
     v = vec3(way.x * cos(tilt), sin(tilt), way.y * cos(tilt));
     facing = dot(cross(u, v), normalize(uEye - at));
     solid = smoothstep(1.0, 0.85, c.y) * smoothstep(0.0, 0.8, age) * smoothstep(total, total - 1.5, age);
-    sort = floor(b.x * 7.9) / 8.0;
+    detail = vec2(a.x * 64.0, floor(b.x * 7.9) / 8.0); // grain and species
     tone = leaf ? a.w < 0.25 ? vec3(0.86, 0.24, 0.13) : a.w < 0.5 ? vec3(0.98, 0.5, 0.14) : a.w < 0.78 ? vec3(1.0, 0.75, 0.24) : vec3(0.72, 0.45, 0.24)
       : mix(vec3(1.0, 0.55, 0.74), vec3(1.0, 0.78, 0.88), a.w);
     tone *= 0.88 + 0.24 * b.y;
@@ -221,7 +224,7 @@ void main() {
   vec2 reach = kind == ${SEED} ? uCell * vec2(1.0, 1.5) : kind == ${FIREFLY} ? max(vec2(px), uCell * 1.5) : abs(cross_) + abs(along) + uCell;
   gl_Position = vec4((vMiddle + q * reach) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
   vTone = vec4(tone, solid);
-  vShape = vec4(float(kind), sort, facing, px);
+  vShape = vec4(detail, facing, px);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -230,7 +233,7 @@ precision highp int;
 const float ROOM = 1.3; // from one character of a raindrop to the next, so that each can be told apart
 ${NOISE}
 ${FALLING_FRAGMENT}
-uniform float uShown;
+uniform float uShown, uKind; // use the batch kind here, before loose petals share spring lighting
 flat in vec2 vMiddle;
 flat in vec4 vOnto, vTone, vShape;
 flat in float vAway;
@@ -263,9 +266,25 @@ float petalAt(vec2 q) {
   if (t < 0.0 || t > 1.0) return -1.0;
   return min(0.82 * sqrt(max(t * (1.12 - t) * 3.1, 0.0)) * (0.55 + 0.45 * t) - abs(q.x), 0.96 - 0.2 * smoothstep(0.3, 0.0, abs(q.x)) - q.y);
 }
+// Width grows from the base, then splits into two lobes at the tip.
+// Return distance inside the edge, distance from the central vein and half-width.
+vec3 shedAt(vec2 q, vec2 turn) {
+  float t = q.y * 0.5 + 0.5, x = q.x - 0.2 * turn.y * (q.y * q.y - 0.3);
+  float wave = dot(turn, vec2(sin(t * 11.0), cos(t * 11.0)));
+  float wide = mix(0.26, 0.78 + 0.2 * turn.x * turn.y, smoothstep(0.0, 0.65, t))
+             * sqrt(min((1.0 - t) * 7.0, 1.0)) * (1.0 + 0.07 * wave);
+  float tip = 1.0 - (0.2 + 0.16 * turn.x) * (1.0 - smoothstep(0.0, 0.3, abs(x - 0.16 * turn.y)));
+  return vec3(min(wide - abs(x), tip - q.y), x, max(wide, 0.05));
+}
+// Undo the projection of the leaf plane, then turn a stroke along the vein.
+vec2 alongVein(vec2 d, vec2 run) {
+  vec2 up = run.x * vec2(vOnto.w, -vOnto.z) + run.y * vec2(-vOnto.y, vOnto.x);
+  up /= max(length(up), 1e-5);
+  return vec2(d.x * up.y - d.y * up.x, dot(d, up));
+}
 void main() {
   if (hidden(vAway)) discard;
-  int kind = int(vShape.x + 0.5);
+  int kind = int(uKind + 0.5);
   vec2 d = gl_FragCoord.xy - vMiddle;
   ${insect(at)}
   vec3 tone = vTone.rgb;
@@ -301,16 +320,56 @@ void main() {
   vec2 cell = floor(d / uCell + 0.5), mid = cell * uCell, in_ = (d - mid) / uCell.y;
   bool heart = cell == vec2(0);
   vec2 q = vec2(dot(vOnto.xy, mid), dot(vOnto.zw, mid)); // where on the leaf this character is
-  float pick = hash(cell + floor(vTone.rg * 90.0)), level, fill = 0.0;
+  if (kind == ${LOOSE}) {
+    float cover = 0.94 * solid;
+    if (cover < 0.02 || abs(q.y) > 1.0) discard;
+    float side = vShape.z, col = uCell.x / max(px, 1.0);
+    vec3 petal = shedAt(q, vShape.xy);
+    if (petal.x < -0.2 * col && !heart) discard;
+    float s = petal.y / petal.z, lit = max(tone.r, max(tone.g, tone.b)), top = smoothstep(-0.2, 0.2, side);
+    float sheen = 1.0 - smoothstep(0.0, 0.6, abs(q.y - 0.8 * side + 0.35 * petal.y));
+    float shade = clamp(0.34 + 0.14 * top + 0.2 * abs(side) + 0.3 * petal.y * vShape.y + 0.3 * sheen, 0.0, 1.0);
+    bool rim = petal.x < 0.8 * col;
+    bool vein = !rim && px > 1.2 * uCell.y && abs(fract(s / 0.6 + 0.5) - 0.5) * 0.6 * petal.z < 0.3 * col;
+    // Saturated at the base, pale at the tip and underneath. Bound the gleam by local light.
+    vec3 deep = tone * tone / max(lit, 1e-3);
+    tone = mix(mix(deep, tone, smoothstep(-1.0, -0.1, q.y)), vec3(lit), 0.36 * smoothstep(-0.1, 1.0, q.y) + 0.18 * (1.0 - top));
+    vec3 back = tone * (0.42 + 0.4 * shade) * (rim ? 0.82 : 1.0), mark = mix(tone, vec3(lit), 0.22 + 0.5 * sheen) * (0.7 + 0.45 * shade);
+    int n = ${at(PETALS) + 2} + int(shade * ${PETALS.length - 2}.0 * 0.99);
+    if (vein) { // a stroke along the petal, spreading towards the tip
+      n = ${at(STALK)}; in_ = alongVein(in_, vec2(0.35 * s, 1.0));
+      mark = deep * (0.3 + 0.2 * shade);
+    } else if (rim && abs(mid.x) > 0.6 * abs(mid.y) && !heart) { // the sides, bracketed: the same character, mirrored on the right
+      n = ${at(PETALS)};
+      if (mid.x > 0.0) in_.x = -in_.x;
+    }
+    float ink = letter(n, in_ / 1.25, uCell.y * 1.25);
+    outColor = vec4(min(mix(back, mark, ink), lit) * cover, cover);
+    return;
+  }
+  // Keep the grain attached to a leaf as it passes under a lamp.
+  float pick = hash(cell + (kind == ${LEAF} ? vec2(vShape.x) : floor(vTone.rg * 90.0))), level, fill = 0.0;
   int n;
   if (kind == ${LEAF}) {
     vec2 leaf = leafAt(q, vShape.y);
-    bool stem = abs(q.x) * px < 0.5 * uCell.x && q.y < -0.4 && q.y > -1.0;
+    bool rib = abs(q.x) * px < 0.5 * uCell.x, stem = rib && q.y < -0.4 && q.y > -1.0;
     if (leaf.x < 0.0 && !stem && !heart) discard;
-    float vein = leaf.y < 0.06 ? 0.3 : 0.0;
-    level = (vShape.z > 0.0 ? 0.86 : 0.66) * (0.72 + 0.34 * abs(vShape.z)) + vein + 0.2 * (pick - 0.5);
+    // One stroke for the rib. Only larger leaves have room for side veins.
+    bool maple = vShape.y < 0.375, drawn = px > uCell.y, bare = drawn && stem && leaf.x < 0.0;
+    bool vein = drawn && leaf.x >= 0.0 && (rib || (px > 2.2 * uCell.y && leaf.y * px < (maple ? 0.45 : 0.3) * uCell.x));
+    float sheen = 1.0 - smoothstep(0.0, 0.5, abs(q.y - 0.8 * vShape.z + 0.3 * q.x));
+    level = mix(0.66, 0.86, smoothstep(-0.2, 0.2, vShape.z)) * (0.72 + 0.34 * abs(vShape.z));
+    level += (vein || leaf.y < 0.06 ? 0.3 : 0.0) + 0.2 * (pick - 0.5);
+    level += 0.14 * sheen - 0.18 * (1.0 - smoothstep(0.0, 0.14, leaf.x));
     n = ${at(LEAFY)} + int(clamp(level, 0.0, 0.99) * ${LEAFY.length}.0);
-    fill = 0.3;
+    tone *= mix(vec3(0.86, 0.66, 0.6), vec3(1.0), smoothstep(0.0, 0.2, leaf.x)); // the edge turns first
+    if (vein || bare) { // strokes along the veins: up the middle, out into a maple's lobes, or slanting to either side
+      n = ${at(STALK)};
+      vec2 run = rib ? vec2(0.0, 1.0) : maple ? q + vec2(0.0, 0.42) : vec2(sign(q.x), 0.33);
+      in_ = alongVein(in_, run);
+      if (vein) tone = mix(tone, max(tone.r, max(tone.g, tone.b)) * vec3(1.0, 0.88, 0.55), 0.4);
+    }
+    fill = bare ? 0.0 : 0.3; // nothing behind the stem
   } else if (kind == ${PETAL}) {
     if (petalAt(q) < 0.0 && !heart) discard;
     level = 0.62 + 0.3 * abs(vShape.z) + 0.24 * (pick - 0.5);

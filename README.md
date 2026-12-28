@@ -157,7 +157,8 @@ monitors, and the browser remembers your choice.
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 Shake a blooming zinnia, sunflower or marigold to scatter its petals.
-Percy can brush them loose as he passes, too.
+Percy can brush them loose as he passes, too. Look for tiny notches at
+the petal tips. In autumn, fine strokes trace the veins of tumbling leaves.
 
 On fair days, bees and monarch butterflies visit open flowers. Pick a bloom
 and the visitors look for another until it grows back.

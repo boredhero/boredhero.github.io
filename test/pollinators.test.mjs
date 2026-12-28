@@ -1,0 +1,71 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { LIMIT, POLLINATOR, pollinators } from "../assets/js/ascii/garden/pollinators.js";
+import { outdoors } from "../assets/js/ascii/garden/crops.js";
+import { BED } from "../assets/js/ascii/garden/plan.js";
+
+globalThis.location ??= { search: "" };
+const { now } = await import("../assets/js/ascii/garden/falling.js");
+const sun = { sky: [0, 1, 0, 0], time: 40 };
+const clear = { rain: 0, snow: 0, wind: 0.2, fog: 0 };
+const eye = [1.9, 1.42, 15.34], fwd = [0, -1];
+const mature = () => ({ size: 1, ripe: 1 });
+const zinnias = (p) => Number(p.name === "zinnia");
+const visit = (state = {}, weather = {}, ripe = zinnias) =>
+  pollinators({ ...sun, ...state }, eye, fwd, { ...clear, ...weather }, mature, ripe);
+
+test("fair daylight and unpicked blooming flowers are both required", () => {
+  assert.equal(visit().flights.length, 18);
+  assert.equal(visit({ sky: [0, 0, 0, 1] }).flights.length, 0);
+  for (const bad of [{ snow: 0.2 }, { rain: 0.2 }, { wind: 0.8 }]) {
+    assert.deepEqual(visit({}, bad), { flights: [], butterflies: [] });
+  }
+  assert.equal(visit({}, {}, () => 0).flights.length, 0);
+  const winter = (p) => outdoors(p.crop, 0.5);
+  assert.equal(pollinators(sun, eye, fwd, clear, winter, zinnias).flights.length, 0);
+});
+
+test("a butterfly rests on a real bloom, flies to another, and shares its position with Percy", () => {
+  const plants = new Set();
+  const open = (p) => { plants.add(p); return zinnias(p); };
+  const stops = new Set(), step = 1 / 60;
+  let last;
+  for (let i = 0; i < 600; i++) {
+    const { flights, butterflies: [point] } = visit({ time: i * step }, {}, open);
+    const index = flights.findIndex((v, k) => k % 6 === 3 && v === 2);
+    assert.deepEqual(flights.slice(index - 3, index), point);
+    if (last) {
+      const travel = Math.hypot(...point.map((v, j) => v - last[j]));
+      assert.ok(travel < 0.06);
+      if (!travel) stops.add(point[1]);
+    }
+    last = point;
+  }
+  assert.ok(stops.size > 1);
+  for (const y of stops) assert.ok([...plants].some(p => p.slots.some(slot =>
+    Math.abs(y - BED.height - slot[1] * p.scale - 0.066) < 1e-6)));
+});
+
+test("calm holds both position and wings, and all visitors use one batch", () => {
+  const { flights } = visit({ calm: true });
+  assert.deepEqual(flights, visit({ calm: true, time: 150 }).flights);
+  assert.notDeepEqual(visit().flights, visit({ time: 41 }).flights);
+  const batches = now({ ...sun, flights }, { eye }, { name: "high" }, [0, 1, 0, 0], 0);
+  const visits = batches.filter(b => b.uniforms.uKind[0] === POLLINATOR);
+  assert.equal(visits.length, 1);
+  assert.equal(visits[0].count, 3);
+  assert.equal(visits[0].arrays.uFlights, flights);
+});
+
+test("mixed sunflower and zinnia beds use their own growth stages and stay within the uniform budget", () => {
+  const summer = (p) => outdoors(p.crop, 6.8);
+  let mixed = false;
+  for (let z = -12; z < 48; z++) {
+    const { flights } = pollinators(sun, [-5, 1.42, z], [0, 1], clear, summer, (p) => Number(p.z < 0));
+    assert.ok(flights.every(Number.isFinite));
+    assert.ok(flights.length <= LIMIT * 6);
+    const kinds = flights.filter((_, i) => i % 6 === 3);
+    if (kinds.includes(2) && kinds.length === 4) mixed = true;
+  }
+  assert.ok(mixed);
+});

@@ -7,6 +7,7 @@ import { DISTANCE, PARTS } from "./draw/zinnia.js";
 import { createDrawOrder } from "./order.js";
 import { clearPetals, scatter } from "./petals.js";
 import { pickTimes } from "./pick-times.js";
+import { pollinators } from "./pollinators.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 import { air } from "./weather.js";
@@ -248,7 +249,9 @@ const gust = gustTrack();
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
+  const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness);
+  state.flights = flights;
+  percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { butterflies, pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
   return { uGust: gust(state, air), uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }

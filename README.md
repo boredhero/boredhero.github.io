@@ -248,6 +248,10 @@ location. When the moon is new or below the horizon, dim skylight and
 the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
+Look up on a clear night for an occasional shooting star. Around the
+Perseids in mid-August and the Geminids in mid-December, a handful
+may cross the sky together. Reduced motion keeps the sky free of meteors.
+
 Short contact shadows anchor stems and low fruit to the soil and darken
 the seams along the raised beds. Each row has the same columns, so shadows
 can find the nearest row and column independently. When the camera is

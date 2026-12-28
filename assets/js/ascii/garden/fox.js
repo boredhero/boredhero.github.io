@@ -50,7 +50,8 @@ export function autumnFox(focal) {
       const dy = target[1] - eye[1], tilt = Math.abs(dy) / Math.hypot(flat, dy);
       if (ahead < -1 || ahead > 22 || Math.abs(across) > (ahead + (eye[1] + 1) * tilt) * halfWidth / focal + 1.1) return;
       const t = calm ? 0 : time;
-      const facing = (goal - start) * fz < 0 ? -1 : 1;
+      // The card faces the eye. Turning the camera in place leaves its axis alone.
+      const facing = (goal - start) * (Z - eye[2]) < 0 ? -1 : 1;
       // Rest through the middle of the day, one ear still listening for Percy.
       const alert = Math.max(run, clamp((Math.abs(hour - 13) - 1) / 2), clamp((3.4 - Math.hypot(dx, dz)) / 1.4));
       const wind = clamp(air.wind * 1.8);

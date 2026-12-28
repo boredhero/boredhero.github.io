@@ -68,3 +68,19 @@ test("paused time and reduced motion hold the pose even at close range", () => {
   assert.deepEqual(see(fox, 10, close), see(fox, 10, close));
   assert.deepEqual(see(fox, 11, { ...close, calm: true }), see(fox, 90, { ...close, calm: true }));
 });
+
+test("turning in place cannot flip the fox or the tail shadow", () => {
+  const fox = autumnFox(FOCAL);
+  const pose = (time, pan) => {
+    const uniforms = { uSeason: [0, 0, 1, 0], uPercy: [0, 0, 0] };
+    fox.update({ time, hour: 18, halfWidth: FOCAL }, { eye: [0, 1.42, 32], target: [-6, 1, 32 + pan] }, uniforms);
+    assert.equal(fox.count, 1);
+    return [fox.poses[2], uniforms.uFox[2]];
+  };
+  pose(0, 0.001);
+  pose(0.1, 0.001);
+  for (const time of [1, 4]) {
+    assert.deepEqual(pose(time, 0.001), [-1, -1]);
+    assert.deepEqual(pose(time, -0.001), [-1, -1]);
+  }
+});

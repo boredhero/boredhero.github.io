@@ -89,8 +89,9 @@ for offline use. A file that only a script loads has to be named in the page too
 foliage worker in `data-foliage` and the recordings in `data-sounds`.
 
 The build names each release after a hash of those files, so there is no version to raise.
-When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
-It checks each file against the release checksum and retries a mismatch once from the
+On update, the worker reuses saved assets whose bytes match the new release checksums.
+For the page and any missing, changed or unreadable assets, it can use fresh files from
+the browser's HTTP cache. It checks each download and retries a mismatch once from the
 network. If the update fails, the previous offline copy stays available.
 
 When you reopen the garden, the worker gives the network 250 ms to respond before

@@ -18,27 +18,21 @@ const archived = new Set([
   resolve("assets/images/author_image.ico"),
   resolve("assets/sounds/README.md"),
 ]);
-for (const path of files) {
-  await cp(path, `dist/${path}`, { recursive: true, filter: (src) => !archived.has(resolve(src)) });
-}
-
-// Full CSS minification can round translucent colors to 8-bit alpha.
-await build({
-  entryPoints: ["assets/css/site.css"],
-  outdir: "dist/assets/css",
-  minifyWhitespace: true,
-});
-
-for (const [entry, format] of [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]]) {
-  await build({
+const scripts = [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]];
+await Promise.all([
+  ...files.map((path) => cp(path, `dist/${path}`, { recursive: true, filter: (src) => !archived.has(resolve(src)) })),
+  cp("garden/manifest.webmanifest", "dist/garden/manifest.webmanifest"),
+  // Full CSS minification can round translucent colors to 8-bit alpha.
+  build({ entryPoints: ["assets/css/site.css"], outdir: "dist/assets/css", minifyWhitespace: true }),
+  ...scripts.map(([entry, format]) => build({
     entryPoints: [`assets/js/${entry}.js`],
     plugins: entry === "background" ? [trimDrawings] : [],
     outdir: "dist/assets/js",
     format,
     bundle: true,
     minify: true,
-  });
-}
+  })),
+]);
 
 // Hash the files we actually ship. Resolve the fonts before hashing the
 // stylesheet so its URLs agree with the page's preloads.
@@ -59,11 +53,12 @@ for (const font of new Set(css.match(/fonts\/[\w.-]+\.woff2/g))) {
 }
 await writeFile("dist/assets/css/site.css", css);
 
-await cp("garden/manifest.webmanifest", "dist/garden/manifest.webmanifest");
-for (const page in pages) {
-  for (const file of new Set(pages[page].match(/assets\/(?:css|js|sounds)\/[\w.-]+\.(?:css|js|mp3)/g))) {
-    pages[page] = pages[page].replaceAll(file, `${file}?v=${await version(file)}`);
-  }
-  await writeFile(`dist/${page}`, pages[page]);
-}
+// Both pages share the same assets. Read each once, after the CSS is final.
+const asset = /assets\/(?:css|js|sounds)\/[\w.-]+\.(?:css|js|mp3)/g;
+const assets = new Set(Object.values(pages).flatMap((html) => html.match(asset) ?? []));
+const versions = await Promise.all([...assets].map(async (file) => [file, await version(file)]));
+await Promise.all(Object.entries(pages).map(([page, html]) => {
+  for (const [file, id] of versions) html = html.replaceAll(file, `${file}?v=${id}`);
+  return writeFile(`dist/${page}`, html);
+}));
 await finishApp("dist"); // last, since it takes a checksum of the files above

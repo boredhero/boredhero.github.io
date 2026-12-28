@@ -1307,6 +1307,32 @@ footer p {
   cursor: pointer;
 }
 
+/* While playing with a mouse, the pointer is a chevron of woven vines. Its pale tip is where you click. It flowers over
+   something to pick and draws together while you look around. A browser that can't show it uses the usual pointer */
+@media (hover: hover) and (pointer: fine) {
+  .playable.bare,
+  .playable.bare body {
+    cursor: url("../images/garden/vine-rest.png") 10 2, grab;
+    cursor: image-set(url("../images/garden/vine-rest.png") 1x, url("../images/garden/vine-rest@2x.png") 2x) 10 2, grab;
+  }
+
+  .playable.bare.can-pick:not(.looking),
+  .playable.bare.can-pick:not(.looking) body {
+    cursor: url("../images/garden/vine-pick.png") 10 2, pointer;
+    cursor: image-set(url("../images/garden/vine-pick.png") 1x, url("../images/garden/vine-pick@2x.png") 2x) 10 2, pointer;
+  }
+
+  .playable.bare.looking,
+  .playable.bare.looking body {
+    cursor: url("../images/garden/vine-look.png") 10 2, grabbing;
+    cursor: image-set(url("../images/garden/vine-look.png") 1x, url("../images/garden/vine-look@2x.png") 2x) 10 2, grabbing;
+  }
+
+  .playable.bare :is(.scene-controls, .harvest, .pad) {
+    cursor: auto;
+  }
+}
+
 main,
 footer {
   transition: opacity 0.35s, visibility 0.35s;

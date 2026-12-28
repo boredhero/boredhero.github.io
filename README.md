@@ -150,6 +150,9 @@ Percy looks up when you jump nearby. He may follow you a little way
 or come over to see what you picked. Sometimes he watches a butterfly
 from the edge of a bed and tries to reach it with a paw.
 
+With a mouse, the pointer in the game is a chevron of woven vines, from the
+`vine-*.png` pictures in `assets/images/garden/`. Touch screens don't load them.
+
 While playing, the settings menu has a field of view slider, from 60° to 110°
 along the screen's longer side. It starts at 90°, or up to 110° on very wide
 monitors, and the browser remembers your choice.

@@ -39,10 +39,12 @@ export function fenceBirds(focal) {
   let last;
   return {
     vertex: vertex(flock.length), fragment, poses, count: 0,
-    update({ time, sky, calm, halfWidth }, { eye, target }) {
+    update({ time, sky, calm, halfWidth, nearby }, { eye, target }) {
       const moving = !calm && time > last;
       last = time;
       this.count = 0;
+      if (nearby) nearby.bird = null;
+      let closest = 12 ** 2;
       if (sky[3] > 0.5 || air.rain > 0.25 || air.snow > 0.5 || air.storm > 0.1) return;
       const dx = target[0] - eye[0], dz = target[2] - eye[2], flat = Math.hypot(dx, dz);
       const fx = dx / flat, fz = dz / flat;
@@ -59,6 +61,15 @@ export function fenceBirds(focal) {
         // Decide touchdown at the same precision as the vertex shader.
         const t = flying ? Math.fround(Math.min(1, Math.max(0, (age - CROUCH) / bird.duration))) : 0;
         const here = z + t * (along(bird.to) - along(bird.at));
+        if (nearby) {
+          // An ongoing song follows its bird through a flight and behind the listener.
+          bird.x = bird.side * (FENCE.half + (flying ? 0.38 * Math.sin(t * Math.PI) : 0));
+          bird.z = eye[2] + here;
+          if (!flying && x * x + here * here < closest) {
+            closest = x * x + here * here;
+            nearby.bird = bird;
+          }
+        }
         const deep = fx * x + fz * here;
         if (deep < -0.5 || x * x + here * here > 16 * 16) continue;
         if (Math.abs(fz * x - fx * here) > (deep + (eye[1] + 2.5) * tilt) * half + 0.8) continue;

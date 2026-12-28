@@ -1,6 +1,9 @@
 # Garden sounds
 
-All of these are CC0 or in the public domain, checked on the pages below on 25 December 2026.
+The bee, leaf rustle and landing effects are synthesized locally in `assets/js/garden-effects.js` when first heard.
+The bird calls use the recordings below, with stereo position taken from a nearby perch when available.
+
+All of the recordings are CC0 or in the public domain, checked on the pages below on 25 December 2026.
 Each was trimmed, filtered, evened out and saved as a mono MP3, which every current browser can decode.
 
 | File | What | Recorded by | Licence | Source |

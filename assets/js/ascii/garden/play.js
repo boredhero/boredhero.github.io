@@ -243,6 +243,7 @@ export const cards = { close, inReach, families: FAMILIES, family: (id) => famil
 
 let flowerView;
 function shake(plant, t) {
+  if (flowerView?.nearby && !plant.crop.holiday && growth(plant).size > 0) flowerView.nearby.leaves = plant;
   if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") {
     plant.shaken = t;
     return;
@@ -279,7 +280,7 @@ export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
   const uGust = gust(state, air);
-  flowerView = { eye, gust: uGust, wind: air.wind, time: (state.time ?? 0) + (air.wind ? air.blown : 0), now: seconds(), lean: brush.lean };
+  flowerView = { eye, nearby: state.nearby, gust: uGust, wind: air.wind, time: (state.time ?? 0) + (air.wind ? air.blown : 0), now: seconds(), lean: brush.lean };
   const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness, flowerView);
   state.flights = flights;
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { butterflies, pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });

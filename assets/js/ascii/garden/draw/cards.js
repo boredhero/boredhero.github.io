@@ -1,4 +1,5 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
+import { GUST } from "../gust.js";
 import { GLASS } from "../plan.js";
 import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
@@ -50,11 +51,13 @@ uniform vec4 uGale; // rain, wind, and the lightning's place and shape
 uniform vec3 uExtras; // see storm.js
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
+SHARED float vGust; // how much of the pale underside of a leaf shows
 SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
 `;
 
 const placement = ({ cat, regrow, bed }) => `
 ${GROWTH}
+${GUST}
 // Pivot around the base when seen from above. Shallow views stay upright.
 vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
   float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
@@ -82,6 +85,7 @@ float aside(int shape, float tall, int i, float seed) {
   return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
 }
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
+  vGust = 0.0;
   vFace = 1.0;
   vec3 foot = uPercy.xyz;
   if (id < ${cat}) { vec4 at = texelFetch(uCards, ivec2(0, id), 0); foot = vec3(at.x, ${bed.toFixed(3)}, at.y); }
@@ -130,6 +134,18 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     world = foot + vec3(side.x * q.x, lift, side.y * q.x) + up * q.y;
   } else {
     world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
+  }
+  // Rotate the visible card and its pick IDs together about the root.
+  // The cached shadow map stays at rest, even when baked mid-gust.
+  if (blow > 0.0 && uGust.w > 0.0 && it.x < 99.5 && !shadow) {
+    float wave = gustAt(foot.xz);
+    if (wave != 0.0) {
+      vec2 lean = gustSlope(wave, tall);
+      vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
+      vec3 across = normalize(vec3(side.x, -dot(lean, side), side.y));
+      world += (up - vec3(0, 1, 0)) * q.y + (across - vec3(side.x, 0, side.y)) * q.x;
+      vGust = max(wave, 0.0);
+    }
   }
 }`;
 
@@ -272,6 +288,12 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   }
   // The leaves of beets, kale and zinnias are painted in dabs
   if ((it.x == 6.0 || it.x == 13.0 || it.x == 15.0) && (ink.c.y == LEAFY || ink.c.y == VEIN)) ink.c.y = DAB;
+  if (vGust > 0.0 && (ink.c.y == LEAFY || ink.c.y == VEIN || ink.c.y == DAB || ink.c.y == STROKE)) {
+    float show = vGust * smoothstep(0.12, 0.72, up);
+    ink.rgb = mix(ink.rgb, vec3(0.85, 0.98, 0.68), 0.48 * show);
+    ink.c.x += 0.23 * show;
+    ink.c.w += 0.1 * show;
+  }
   ink_ = ink.c;
   color = vec4(ink.rgb, fruitY);
   return true;

@@ -49,6 +49,7 @@ Node.js 24 and npm installed.
 
 ```bash
 npm ci --ignore-scripts
+npm test
 npm run build
 python3 -m http.server 8000 --directory dist
 ```

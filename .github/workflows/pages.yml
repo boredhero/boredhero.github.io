@@ -1,4 +1,4 @@
-# Check the production build on pull requests. Publish on master or manual dispatch.
+# Run the tests and check the production build on pull requests. Publish on master or manual dispatch.
 # Needs Settings > Pages > Source set to "GitHub Actions".
 name: Publish site
 
@@ -31,6 +31,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'

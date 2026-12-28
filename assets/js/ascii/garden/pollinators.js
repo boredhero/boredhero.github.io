@@ -32,7 +32,7 @@ function blossom(plants, index, stage, eye, ripe) {
   }
 }
 
-export function pollinators({ time, sky, calm }, eye, fwd, air, growth, ripe) {
+export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe) {
   const light = Math.max(0, Math.min(sky[1], 1 - 8 * (air.rain + air.snow), 2.5 - 4 * air.wind, 1 - air.fog));
   const flights = [], butterflies = [];
   if (light < 0.02) return { flights, butterflies };

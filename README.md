@@ -152,6 +152,8 @@ monitors, and the browser remembers your choice.
 
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
+Shake a blooming zinnia, sunflower or marigold to scatter its petals.
+Percy can brush them loose as he passes, too.
 
 On fair days, bees and monarch butterflies visit open flowers. Pick a bloom
 and the visitors look for another until it grows back.
@@ -168,6 +170,8 @@ When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds
 and the sky. The other presets keep the simpler puddles.
 In mist and rain, Ultra's string lights have soft halos, and a low sun sends beams through the
 haze. In clear weather it is only a hint.
+Gusts bend the outdoor crops in sequence, turning leaves as they pass.
+The greenhouse shelters the plants inside. Reduced motion turns gusts off.
 On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
 shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps
@@ -251,6 +255,10 @@ location. When the moon is new or below the horizon, dim skylight and
 the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
+Look closely at the greenhouse walls around dawn or in damp weather.
+Drops collect on the glass, join as they run down and leave clear trails
+that slowly fog over.
+
 Short contact shadows anchor stems and low fruit to the soil and darken
 the seams along the raised beds. Each row has the same columns, so shadows
 can find the nearest row and column independently. When the camera is
@@ -275,7 +283,15 @@ Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
+Look up on a clear night for an occasional shooting star. Around the
+Perseids in mid-August and the Geminids in mid-December, a handful
+may cross the sky together. Reduced motion keeps the sky free of meteors.
+
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
+
+Fresh snow settles on the walk, beds, leaves, fence and cottage roof. Rain washes it
+away faster. Today's garden remembers recent snow on this device when storage is
+available. Calendar previews have their own temporary cover.
 
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,

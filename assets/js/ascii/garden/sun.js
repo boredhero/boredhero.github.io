@@ -1,6 +1,7 @@
 // The painted sky compresses the sun's arc into the view. Its light travels
 // along the same arc in garden coordinates, independent of the camera.
 import { sunProgress } from "../heavens.js";
+import { GUST } from "./gust.js";
 
 export const SUN_STRENGTH = 0.72;
 export function directSun(hour) {
@@ -94,6 +95,7 @@ export class SunShadows {
 }
 
 export const SUNLIGHT = `
+${GUST}
 uniform vec4 uDirectSun, uPercyBounds;
 uniform highp sampler2D uSunDepth, uPercyDepth;
 vec3 skyDirection;
@@ -115,18 +117,25 @@ float swayingSun(vec2 floorAt, float height, float ref) {
   float blow = uGale.y * uGale.y, time = uTime + uBlown;
   float gust = noise(floorAt * 1.7 + vec2(time * 0.55, 3.0)) - 0.5, flutter = noise(floorAt * 7.0 - vec2(0.0, time * 1.3)) - 0.5;
   vec2 lean = vec2(gust * (0.1 + 0.55 * blow) - 0.14 * blow, 0.0), shiver = vec2(flutter, -flutter) * (0.03 + 0.14 * blow);
+  // Aim the displaced half of the existing probes at a tall swaying crop.
+  vec2 slope = skyDirection.xz / skyDirection.y;
+  vec2 swept = 1.3 * lean + shiver + 1.8 * gustSlope(gustAt(floorAt + 2.1 * slope), 1.8);
   // How high is what stands in the way? Look here, and where a tall plant's shadow would have come from
   float tall = 0.0;
   for (int i = 0; i < 9; i++) {
     float a = float(i) * 0.7854;
-    vec2 off = i == 8 ? -0.6 * lean : 0.11 * vec2(cos(a), sin(a)) - (i % 2 == 0 ? vec2(0) : 1.3 * lean + shiver);
+    vec2 off = i == 8 ? -0.6 * lean : 0.11 * vec2(cos(a), sin(a)) - (i % 2 == 0 ? vec2(0) : swept);
     tall = max(tall, 6.0 * (1.0 - textureLod(uSunDepth, (floorAt + off - garden.xy) / garden.zw, 0.0).r));
   }
   float drop = tall - height;
   if (drop < 0.05) return 1.0;
-  vec2 top = floorAt + tall * skyDirection.xz / skyDirection.y;
+  vec2 top = floorAt + tall * slope;
   float bend = indoors(vec3(top.x, 0.0, top.y)) ? 0.0 : min(tall / 1.5, 1.15); // no wind under glass
   vec2 at = floorAt - lean * bend * bend - shiver * bend;
+  if (bend > 0.0) {
+    float stem = max(tall - 2.0 * BED_HALF.y, 0.0);
+    at -= stem * gustSlope(gustAt(top), stem);
+  }
   float wide = 0.024 + 0.077 * min(drop, 2.2), visible = 0.0;
   for (int i = 0; i < 12; i++) { // a spiral of taps
     float f = float(i) + 0.5, a = f * 2.39996;

@@ -11,6 +11,7 @@
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
+//   bend (optional update result): encode motion in the fractional part of each instance ID
 //   inReach(id): whether a visible card is close enough to interact with
 //   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
@@ -167,7 +168,8 @@ export class Cards {
   draw(view, camera, uniforms) {
     const { gl } = this.renderer, { data, update } = this.scene.cards;
     this.resize();
-    const { ids, dirty, shadowRevision } = update(view);
+    const { ids, dirty, shadowRevision, bend } = update(view);
+    this.bend = bend;
     this.begin();
     if (dirty.length === data.height) {
       // A calendar change updates the whole table, including any pending picks.
@@ -204,6 +206,7 @@ export class Cards {
     for (const id of ids) batches[family(id)].push(id);
     let first = 0;
     for (const batch of batches) { this.ids.set(batch, first); first += batch.length; }
+    if (!bounds) this.bend?.(this.ids, ids.length);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
     first = 0;
     batches.forEach((batch, number) => {

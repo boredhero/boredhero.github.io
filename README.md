@@ -234,7 +234,9 @@ affected rows.
 
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
-roots. Tall plants and climbing vines stay upright.
+roots. Tall plants and climbing vines stay upright when viewed from above.
+Walk through a bed and nearby stems part around you, then spring back.
+Their roots stay put and their fruit moves with them.
 
 Sunlight moves across the garden with the visitor's clock. Plants cast
 soft shadows from a depth map that refreshes as the sun moves, the season

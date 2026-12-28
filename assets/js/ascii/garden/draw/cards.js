@@ -108,6 +108,14 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float size = how.x * young, tall = body.z * size, age = uNow - how.z;
   // A nudge when touched, small and short, so the next berry stays under your finger. Decorations wobble more
   float shake = shadow || age > 2.5 ? 0.0 : it.x > 99.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : exp(-age * 5.0) * sin(age * 15.0) * 0.04;
+  // Low foliage keeps its existing tilt. Bend it and individual flower
+  // stems along the same curve used for a shake.
+  float bend = aId - float(id);
+  bool low = lowCrop(int(it.x));
+  if (it.x == 15.0 || low) {
+    shake += bend * 0.65;
+    bend = 0.0;
+  }
   float blow = foot.z > ${GLASS.from.toFixed(1)} && foot.z < ${GLASS.to.toFixed(1)} && abs(foot.x) < ${GLASS.half.toFixed(1)} ? 0.0 : uGale.y * uGale.y; // no wind under glass
   float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) - 0.1 * blow * side.x;
   if (it.x > 99.5 || shadow && uExtras.z > 0.5) gust = 0.0; // swayingSun bends the stored shadows itself
@@ -124,7 +132,14 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     float away = length(foot.xz - uEye.xz), above = foot.y + tall - uEye.y;
     vFace = max(away / length(vec2(away, above)), 0.72);
   }
-  if (lowCrop(int(it.x))) {
+  // Rotate the art and all its fruit about the root. The small extra
+  // curve bends the upper stem more than the base, on top of any wind.
+  if (bend != 0.0) {
+    float c = cos(bend), s = sin(bend);
+    vec2 delta = vec2(c * q.x + s * q.y, c * q.y - s * q.x);
+    world = foot + vec3(side.x * delta.x, delta.y + lift, side.y * delta.x);
+    vHow.z += 0.155 * s * tall;
+  } else if (low) {
     // Tilt the whole plant together, keeping the harvest lift vertical.
     vec3 up = tiltedUp(foot, way, 0.45, 0.35);
     world = foot + vec3(side.x * q.x, lift, side.y * q.x) + up * q.y;

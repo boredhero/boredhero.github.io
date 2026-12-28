@@ -1,4 +1,5 @@
 // Garden state: what is growing, what is ripe, and what a click does.
+import { createBrush } from "./brush.js";
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
@@ -25,6 +26,7 @@ const seconds = () => performance.now() / 1000;
 const table = new Float32Array(PLANTS.length * COLUMNS * 4);
 const dirty = new Set();
 const order = createDrawOrder(PLANTS, (id) => table[id * COLUMNS * 4 + STATE] > 0);
+const brush = createBrush(GROWN, order, id => GROWN[id].crop.tall * table[id * COLUMNS * 4 + STATE]);
 let shadowRevision = 0; // growth and harvest change silhouettes, a passing rustle doesn't
 
 // ?month=6.5 pins the season for testing (0 = January).
@@ -208,9 +210,10 @@ function update(state) {
   const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
   const ids = order.visible(eye, target, half, percy.visible() ? percy.distance(eye) : undefined);
+  brush.update(state, ids);
   const changed = [...dirty];
   dirty.clear();
-  return { ids, dirty: changed, shadowRevision };
+  return { ids, dirty: changed, shadowRevision, bend: brush.bend };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];

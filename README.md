@@ -147,6 +147,8 @@ with each pick, and the list refreshes when you open it.
 Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
+When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds, the cottage
+and the sky. The other presets keep the simpler puddles.
 Auto starts each scene at Ultra where available and High elsewhere. It steps
 down one level after two consecutive one-second samples below 30 fps. Select Auto
 again to retry the highest quality. The setting shows the active preset, whether you

@@ -4,6 +4,7 @@ import { SUN_STRENGTH } from "./sun.js";
 export const AIR = `
 uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
 uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
+uniform vec3 uExtras; // on Ultra: reflections, light in the air, swaying shadows. See EXTRAS in quality.js
 uniform vec2 uCarried; // how far the wind has carried the clouds
 vec3 dayNight(vec3 day, vec3 night, vec3 between) { return uSky.y * day + uSky.w * night + (uSky.x + uSky.z) * between; }`;
 
@@ -35,6 +36,7 @@ void overcast(vec3 rd, inout vec4 c) {
   dye = vec4(mix(dye.rgb, tone, deck), mix(dye.a, 0.95, deck));
   if (uAir.w > 0.0) boltAt(az, el, c);
 }
+vec4 reflected(vec3 q, vec3 rd, vec2 shake); // below, once the things it can show are known
 // Rain darkens the bricks and lies in the dips between them, where the lamps are upside down
 void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
   float wet = uAir.y, dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3), from = mix(0.95, 0.56, wet), pool = smoothstep(from, from + 0.05, dip);
@@ -52,6 +54,14 @@ void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
   float ripple = 0.1 * (noise(q.xz * vec2(9.0, 22.0) + uTime * (0.5 + 2.0 * uGale.y)) - 0.5);
   c = vec4(dot(uSky, vec4(0.32, 0.42, 0.32, 0.17)) + ripple + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.4 * ring, WATER, 0.0, 0.0);
   paint(mix(dayNight(vec3(0.6, 0.7, 0.88), vec3(0.3, 0.36, 0.68), uGlowShade), bulbColor(z, side), min(glow * 1.2, 0.9)), 0.95);
+  if (uExtras.x > 0.5) { // the garden itself, upside down. It shows best at a low angle, and ripples shake it
+    vec3 water = dye.rgb; vec2 shake = vec2(noise(q.xz * vec2(7.0, 15.0) + uTime * 0.9), noise(q.xz * vec2(11.0, 19.0) - uTime * 0.7)) - 0.5;
+    vec4 seen = reflected(q, rd, shake * (0.014 + 0.05 * uGale.y + 0.03 * uGale.x) + 0.05 * ring * shake);
+    float clear_ = mix(0.5, 0.94, pow(1.0 - clamp(-rd.y, 0.0, 1.0), 2.0)), lum = c.x;
+    c.x = mix(0.55 * lum, seen.x + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.3 * ring, clear_);
+    c.z = seen.z * clear_;
+    dye.rgb = mix(water, mix(dye.rgb, bulbColor(z, side), min(glow, 0.8)), clear_);
+  }
 }
 // Fog lies low and thickens with distance: density falls off with height, summed along the line of sight.
 // Where nothing is left to see, it is written in its own drifting characters
@@ -69,6 +79,38 @@ void misty(vec3 rd, float far, inout vec4 c) {
   c.x = mix(c.x, level, amount);
   dye = vec4(mix(dye.rgb, tone, amount), mix(dye.a, 0.95, amount));
   if (amount > 0.6 && c.y != LIGHT || c.y < 0.5) c.yzw = vec3(WATER, 0.0, 0.0);
+}`;
+
+// What a puddle at q shows: the sky and trees, then the cottage and the beds, then the plants and Percy, which the
+// card pass has drawn upside down. Leaves its color in dye.
+export const REFLECTIONS = `
+uniform vec2 uMirrorCell; // pixels
+uniform highp sampler2D uMirrorInk, uMirrorDye, uMirrorDepth;
+vec4 reflected(vec3 q, vec3 rd, vec2 shake) {
+  vec3 from = eye, up_ = normalize(vec3(rd.x, -rd.y, rd.z) + vec3(shake.x, abs(shake.y), shake.y)), n;
+  float best = 1e4, seen = length(q - from);
+  vec4 m = beyond(up_);
+  overcast(up_, m);
+  bool lit = true;
+  eye = q + vec3(0.0, 0.002, 0.0);
+  for (int i = 0; i < BEDS; i++) {
+    vec2 to = BED[i] - q.xz;
+    if (dot(to, to) > 30.0 || !box(up_, vec3(BED[i].x, BED_HALF.y, BED[i].y), BED_HALF, best, n)) continue;
+    m = vec4(0.34 + 0.2 * noise(vec2(dot(eye + up_ * best, vec3(3.0, 40.0, 3.0)), float(i))), WOOD, 0.0, 0.0);
+    paint(vec3(0.8, 0.58, 0.48), 0.9); lit = false;
+  }
+  if (cottage(up_, 0.004, best)) { m = cottageInk; lit = true; }
+  eye = from;
+  vec3 f = normalize(uTarget - eye);
+  ivec2 size = textureSize(uMirrorDepth, 0), at = clamp(ivec2((gl_FragCoord.xy * uCell + shake * 1400.0 / max(seen, 1.0)) / uMirrorCell), ivec2(0), size - 1);
+  float depth_ = texelFetch(uMirrorDepth, at, 0).r, away_ = depth_ >= 1.0 ? 1e6 : 0.3 / (1.0 - depth_) / dot(rd, f);
+  if (away_ > seen + 0.03 && away_ - seen < best) {
+    vec4 ink = texelFetch(uMirrorInk, at, 0);
+    best = away_ - seen; m = vec4(ink.r * 2.0, floor(ink.g * 32.0 + 0.5), ink.b, 0.0); paint(texelFetch(uMirrorDye, at, 0).rgb, 0.95); lit = false;
+  }
+  if (!lit) relight(q + up_ * best, up_, 1.0, (0.95 + 0.75 * uSky.y) * (1.0 - 0.3 * uAir.x), m.y != WOOD, false, 0.0, m);
+  if (m.y < 0.5) { m.x = 0.05; paint(vec3(0.3, 0.32, 0.5), 0.9); }
+  return m;
 }`;
 
 // Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own. Every strike lights

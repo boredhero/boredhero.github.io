@@ -15,7 +15,7 @@ import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
-import { AIR, STORM, airUniforms, stormLight } from "../garden/storm.js";
+import { AIR, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -45,6 +45,7 @@ export default {
     const night = nightWeight(state.hour);
     return {
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
+      uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },
@@ -496,6 +497,7 @@ void sunbeams(vec3 rd, float best, inout vec4 c) {
 ${STORM}
 vec4 cottageInk;
 ${COTTAGE}
+${REFLECTIONS}
 vec4 scene(vec2 p) {
   eye = uEye;
   skyDirection = normalize(uDirectSun.w > 0.0 ? uDirectSun.xyz : uMoonBeam.xyz);

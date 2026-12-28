@@ -278,6 +278,10 @@ Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
+Look up on a clear night for an occasional shooting star. Around the
+Perseids in mid-August and the Geminids in mid-December, a handful
+may cross the sky together. Reduced motion keeps the sky free of meteors.
+
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 
 Fresh snow settles on the walk, beds, leaves, fence and cottage roof. Rain washes it

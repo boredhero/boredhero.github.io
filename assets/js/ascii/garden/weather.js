@@ -11,13 +11,13 @@ const ODDS = [
 ];
 const WINDY = [0.34, 0.36, 0.46, 0.38, 0.26, 0.2, 0.17, 0.17, 0.22, 0.34, 0.42, 0.34];
 
-function chance(day, n) { // 0 to 1, always the same for a day and a number
+export function chance(day, n) { // 0 to 1, always the same for a day and a number
   let h = Math.imul(day ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(n + 1, 0xc2b2ae35);
   h = Math.imul(h ^ (h >>> 15), 0x2c1b3c6d);
   h = Math.imul(h ^ (h >>> 12), 0x297a2d39);
   return ((h ^ (h >>> 15)) >>> 0) / 2 ** 32;
 }
-const dayNumber = (date) => Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5);
+export const dayNumber = (date) => Math.round(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 864e5);
 
 // { kind, strength, wind }, the last two from 0 to 1
 export function forecast(date, hour) {

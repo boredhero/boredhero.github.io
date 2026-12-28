@@ -12,6 +12,7 @@
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 //   inReach(id): whether a visible card is close enough to interact with
+//   reachAt(eye): the same test, frozen at the time of a tap
 //   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
@@ -83,6 +84,7 @@ export class Cards {
     const { gl } = renderer;
     this.renderer = renderer;
     this.scene = scene;
+    this.picks = [];
     if (scene.cards.shadows) this.shadows = new scene.cards.shadows(renderer, scene.cards);
     if (scene.cards.contacts) this.contacts = new scene.cards.contacts(renderer, scene.cards);
     this.programs = []; // by family
@@ -160,6 +162,9 @@ export class Cards {
   draw(view, camera, uniforms) {
     const { gl } = this.renderer, { data, update } = this.scene.cards;
     this.resize();
+    // A ready pick can affect this draw even if the timer has not run yet.
+    if (this.picks?.length) this.drain();
+    this.eye = camera.eye;
     const { ids, dirty, shadowRevision } = update(view);
     this.begin();
     if (dirty.length === data.height) {
@@ -229,8 +234,8 @@ export class Cards {
     return { x, y, reach, left, low, w: Math.min(cols, Math.ceil((x + reach) / cell[0])) - left, h: Math.min(rows, Math.ceil((y + reach) / cell[1])) - low };
   }
   // Every card part in the area, nearest to the pointer first
-  sort({ x, y, reach, left, low, w, h }, pixels) {
-    const { cell } = this.renderer, { inReach } = this.scene.cards, found = new Map();
+  sort({ x, y, reach, left, low, w, h, cell = this.renderer.cell, inReach = this.scene.cards.inReach }, pixels) {
+    const found = new Map();
     for (let i = 0; i < w * h; i++) {
       if (!pixels[i * 4 + 3]) continue;
       const id = pixels[i * 4] + pixels[i * 4 + 1] * 256;
@@ -248,37 +253,67 @@ export class Cards {
     gl.readPixels(a.left, a.low, a.w, a.h, gl.RGBA, gl.UNSIGNED_BYTE, target ?? offset);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }
-  under(x, y, reach) { // right now; waits for the GPU, so only for clicks
-    const a = this.area(x, y, reach);
-    if (!this.out || a.w < 1 || a.h < 1) return [];
-    const pixels = new Uint8Array(a.w * a.h * 4);
-    this.read(a, pixels);
-    return this.sort(a, pixels);
-  }
-  ask(x, y, reach, done) { this.question = { area: this.area(x, y, reach), done }; } // later, without waiting: for hovering
-  answer() {
+  // Enqueue a copy of this frame's IDs. The result stays valid even if the
+  // player walks or the drawing buffer changes size before the fence signals.
+  beginRead(area, done) {
     const { gl } = this.renderer;
-    if (this.pending) {
-      const { sync, buffer, area, done } = this.pending;
-      if (gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) return;
-      const pixels = new Uint8Array(area.w * area.h * 4);
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, area.w * area.h * 4, gl.STREAM_READ);
+    this.read(area, null, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    return { buffer, sync, area, done };
+  }
+  finishRead({ buffer, sync, area, done }) {
+    const { gl } = this.renderer;
+    if (gl.isContextLost()) return true;
+    const status = sync ? gl.clientWaitSync(sync, 0, 0) : gl.WAIT_FAILED;
+    if (status === gl.TIMEOUT_EXPIRED) return false;
+    let pixels;
+    if (status !== gl.WAIT_FAILED) {
+      pixels = new Uint8Array(area.w * area.h * 4);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, pixels);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    }
+    gl.deleteBuffer(buffer);
+    gl.deleteSync(sync);
+    if (pixels) done(this.sort(area, pixels));
+    return true;
+  }
+  // Clicks must keep their order. Check between frames so feedback doesn't
+  // have to wait for another draw, including when the animation is paused.
+  pick(x, y, reach, done) {
+    const area = this.area(x, y, reach);
+    if (!this.out || !this.eye || area.w < 1 || area.h < 1) return;
+    area.cell = this.renderer.cell.slice();
+    area.inReach = this.scene.cards.reachAt(this.eye);
+    this.picks.push(this.beginRead(area, done));
+    if (this.picks.length === 1) this.timer = setTimeout(() => this.drain(), 0);
+  }
+  drain() {
+    clearTimeout(this.timer);
+    while (this.picks.length && this.finishRead(this.picks[0])) this.picks.shift();
+    if (this.picks.length) this.timer = setTimeout(() => this.drain(), 1);
+  }
+  cancelPicks() {
+    clearTimeout(this.timer);
+    const { gl } = this.renderer;
+    for (const { buffer, sync } of this.picks) {
       gl.deleteBuffer(buffer);
       gl.deleteSync(sync);
-      this.pending = undefined;
-      done(this.sort(area, pixels));
     }
+    this.picks.length = 0;
+  }
+  // Only the latest hover matters. Service it during normal drawing.
+  ask(x, y, reach, done) { this.question = { area: this.area(x, y, reach), done }; }
+  answer() {
+    if (this.pending && !this.finishRead(this.pending)) return;
+    this.pending = undefined;
     const q = this.question;
     this.question = undefined;
-    if (!q || q.area.w < 1 || q.area.h < 1) return;
-    const buffer = gl.createBuffer();
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, q.area.w * q.area.h * 4, gl.STREAM_READ);
-    this.read(q.area, null, 0);
-    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    this.pending = { ...q, buffer, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0) };
-    gl.flush();
+    if (q && q.area.w > 0 && q.area.h > 0) this.pending = this.beginRead(q.area, q.done);
   }
 }

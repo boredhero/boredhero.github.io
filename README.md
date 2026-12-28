@@ -193,6 +193,13 @@ stores geometry, colors and fruit positions once. Month changes update
 growth and shaking in one texel per row. Harvesting also updates the
 individual pick time the shader uses to regrow that fruit.
 
+Each click or tap copies a small patch of target IDs from the rendered
+frame into a WebGL buffer. The garden checks a GPU fence between frames
+and before drawing, then processes ready taps in order. Each tap keeps
+the original grid size, player position and Percy's reach, so walking
+while the GPU finishes won't shift the target. Hover needs only the
+latest pointer position.
+
 All ten card families use the same vertex shader for placement. Each
 fragment shader includes the drawing for one family and its shared helpers.
 The `drawings` table in `assets/js/ascii/garden/draw/cards.js` lists those

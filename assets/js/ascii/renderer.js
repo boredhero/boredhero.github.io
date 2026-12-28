@@ -320,11 +320,16 @@ export class Renderer {
   relight(scene, prepared) {
     if (scene.light) this.lights.set(scene.id, scene.light(this, prepared, this.lights.get(scene.id)));
   }
-  // Card parts near a point on the page, nearest first. With done, answers later without stalling.
-  under(x, y, reach, done) {
-    const cards = this.cardsOf(this.scene), at = [x * this.dpr, this.canvas.height - y * this.dpr, reach * this.dpr];
-    if (!cards) return [];
-    return done ? cards.ask(...at, done) : cards.under(...at);
+  // Taps capture the visible frame immediately. Hover can use the next one.
+  under(x, y, reach, done, hover = false) {
+    const cards = this.cardsOf(this.scene);
+    if (!cards) return;
+    const at = [x * this.dpr, this.canvas.height - y * this.dpr, reach * this.dpr];
+    if (hover) cards.ask(...at, done);
+    else cards.pick(...at, done);
+  }
+  cancelPicks() {
+    this.cards.get(this.scene?.id)?.cancelPicks();
   }
 
   // A quality change can enable strokes without switching scenes.

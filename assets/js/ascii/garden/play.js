@@ -194,7 +194,17 @@ const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
 // Reuse the distances recorded for the drawn cards, including Percy as he moves.
 const inReach = id => order.distanceSquared(id) <= REACH * REACH;
-export const cards = { inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
+// A delayed click belongs to the original camera. Plants stay put, but
+// Percy can move, so capture his reach along with the player's position.
+function reachAt([x, , z]) {
+  const cat = inReach(CAT);
+  return id => {
+    if (id === CAT) return cat;
+    const plant = PLANTS[id], dx = plant.x - x, dz = plant.z - z;
+    return dx * dx + dz * dz <= REACH * REACH;
+  };
+}
+export const cards = { inReach, reachAt, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
 // Plants stir as he pushes past
 function rustle() {

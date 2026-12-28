@@ -30,6 +30,12 @@ test("picking includes exactly 2.5 metres and ignores farther fruit closer to th
   assert.equal(press(hits(near)), undefined);
   const visible = view(x, z - 2.5);
   assert.ok(visible.includes(near) && visible.includes(far));
+  const atBoundary = cards.reachAt([x, 1.42, z - 2.5]);
+  view(x, z - 4);
+  assert.equal(cards.inReach(near), false);
+  assert.equal(atBoundary(near), true);
+  assert.equal(atBoundary(far), false);
+  view(x, z - 2.5);
   const found = hits(far, near);
   assert.deepEqual(found, [{ id: near, part: 1, away: 5 }]);
   assert.equal(press(found).picked, PLANTS[near].name);
@@ -42,7 +48,9 @@ test("Percy and holiday decorations use the same ground distance", () => {
   for (const [id, left, ahead] of [[tree, x, z], [cards.cat, 0.42, 2.9]]) {
     assert.ok(view(left - 2, ahead - 2).includes(id));
     assert.deepEqual(hits(id), []);
+    const before = cards.reachAt([left - 2, 1.42, ahead - 2]);
     assert.ok(view(left - 1, ahead - 2).includes(id));
     assert.equal(hits(id)[0].id, id);
+    assert.equal(before(id), false);
   }
 });

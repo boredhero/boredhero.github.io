@@ -273,6 +273,7 @@ function setBare(value, event) {
     // Installed, the app already fills the screen. In a tab, the browser's menu has to stay in reach.
     if (!app && (event?.pointerType === "touch" || matchMedia("(pointer: coarse)").matches)) enterGardenFullscreen();
   } else {
+    renderer?.cancelPicks();
     state.roam = undefined;
     state.pitch = 0;
     exitGardenFullscreen();
@@ -346,6 +347,7 @@ async function begin() {
 }
 
 for (const button of [switchButton, nameButton]) button?.addEventListener("click", (event) => {
+  renderer?.cancelPicks();
   current = (current + 1) % scenes.length;
   if (root.classList.contains("bare")) setBare(true, event);
   else { cancelLook(); label(); }
@@ -379,6 +381,7 @@ const calendar = new Calendar(calendarMenu, async (date) => {
   dateButton.setAttribute("aria-label", `Date in the garden: ${date ? text : "today"}`);
   showHour();
   if (!renderer || !scene.play?.setDate) return;
+  renderer.cancelPicks();
   scene.play.setDate(date);
   try {
     await renderer.ready(scene); // other plants may be growing now
@@ -500,23 +503,24 @@ function pressScene(event) {
   const { play } = scenes[current];
   if (!renderer || closing || !onScene(event.target)) return;
   if (!play) { setBare(!root.classList.contains("bare")); return; } // nothing to pick here: a tap clears the view, another brings the page back
-  const result = play.press(renderer.under(...aim(event)));
-  if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", event.clientX, event.clientY);
-  if (result?.counted) note(result.counted, "#ffd878", event.clientX, event.clientY - 26);
-  if (result?.wished) note("Make a wish", "#ffd878", event.clientX, event.clientY - 26);
-  if (result?.picked) {
-    add(result, event.clientX, event.clientY);
-    sound.pluck();
-    hover.refresh();
-  }
-  // The way into the game: press anywhere in the garden while reading, and the page falls away.
-  // A stray click in the garden shouldn't bring the page back.
+  const [x, y, reach] = aim(event);
+  if (renderer.scene === scenes[current]) renderer.under(x, y, reach, found => {
+    const result = play.press(found);
+    if (result?.petted) note(`Percy ${result.petted}`, "#ffb072", x, y);
+    if (result?.counted) note(result.counted, "#ffd878", x, y - 26);
+    if (result?.wished) note("Make a wish", "#ffd878", x, y - 26);
+    if (result?.picked) {
+      add(result, x, y);
+      sound.pluck();
+      hover.refresh();
+      label();
+    }
+  });
+  // Fullscreen needs the original gesture, even when the tap misses.
   if (play.startRoam && !root.classList.contains("bare")) setBare(true, event);
-  else if (result?.picked) label();
-  if (result && !playing) paint();
 }
 const hover = new GardenHover(
-  (x, y, done) => renderer.under(x, y, REACH.mouse, done),
+  (x, y, done) => renderer.under(x, y, REACH.mouse, done, true),
   (active) => root.classList.toggle("can-pick", active),
 );
 addEventListener("pointermove", (event) => {
@@ -572,7 +576,7 @@ for (const type of ["pointerup", "pointercancel"]) {
 for (const type of ["pointerup", "click", "keydown"]) addEventListener(type, () => sound.gesture(), { passive: true }); // after everything that may start play
 root.addEventListener("pointerleave", () => { pointerWanted = 0; hover.clear(); });
 
-canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelLook(); cancelAnimationFrame(request); });
+canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault(); cancelLook(); renderer?.cancelPicks(); cancelAnimationFrame(request); });
 canvas.addEventListener("webglcontextrestored", async () => { try { await begin(); run(); } catch (error) { fail(error); } });
 
 async function boot() {

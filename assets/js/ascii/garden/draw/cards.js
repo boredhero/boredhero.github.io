@@ -1,4 +1,5 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
+import { DISTANCE, PARTS, petals, stems } from "./zinnia.js";
 import { GLASS } from "../plan.js";
 import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
@@ -48,6 +49,7 @@ uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, 
 uniform float uPercySize, uHoliday, uBlown;
 uniform vec4 uGale; // rain, wind, and the lightning's place and shape
 uniform vec3 uExtras; // see storm.js
+SHARED vec2 vShoot; // piece index and close coverage, -1 for the single card
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
@@ -81,7 +83,9 @@ float aside(int shape, float tall, int i, float seed) {
   float s = cherry || fract(seed * 13.0 + float(i / each) * 0.5) > 0.5 ? 1.0 : -1.0;
   return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
 }
+${stems(PICK_AT, regrow)}
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
+  vShoot = vec2(-1, 0);
   vFace = 1.0;
   vec3 foot = uPercy.xyz;
   if (id < ${cat}) { vec4 at = texelFetch(uCards, ivec2(0, id), 0); foot = vec3(at.x, ${bed.toFixed(3)}, at.y); }
@@ -112,6 +116,18 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) - 0.1 * blow * side.x;
   if (it.x > 99.5 || shadow && uExtras.z > 0.5) gust = 0.0; // swayingSun bends the stored shadows itself
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
+  if (gl_VertexID >= 4) {
+    int piece = gl_InstanceID % ${PARTS} - 1;
+    float coverage = 1.0 - smoothstep(2.5, ${DISTANCE}, length(foot.xz - uEye.xz));
+    vShoot = vec2(float(piece), coverage);
+    if (piece < 0 ? coverage == 1.0 : coverage == 0.0) { world = foot; q = vec2(0); return; }
+    if (piece >= 0) {
+      q = corner * 2.0 - 1.0;
+      world = zinniaPiece(id, piece, foot, side, how.w, body.z, q);
+      vHow.z = 0.0; // the geometry has already bent with the wind
+      return;
+    }
+  }
   for (int i = 0; i < ${SLOTS}; i++) {
     vec4 slot = texelFetch(uCards, ivec2(5 + i, id), 0);
     int when = whole ? 0 : i;
@@ -227,6 +243,11 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   own = tone.rgb;
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
+#if FAMILY == 2
+  // The card and the individual pieces cover complementary cells as
+  // the plant recedes. Inside picking distance only the pieces remain.
+  if (vShoot.y > 0.0 && vShoot.y < 1.0 && (hash(gl_FragCoord.xy) < vShoot.y) != (vShoot.x >= 0.0)) return false;
+#endif
   q.x -= vHow.z * up * up;
   askew = it.x == 4.0 || it.x == 54.0 ? sin(it.y * 211.0 - turn) * mix(0.09, 0.22, fract(it.y * 57.0)) : 0.0;
   if (askew != 0.0) q = vec2(q.x * cos(askew) - q.y * sin(askew), q.x * sin(askew) + q.y * cos(askew));
@@ -243,11 +264,19 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
     return ink.c.y > 0.5;
   }
 #else
-  Ink ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y);
-  for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
-    vec4 fr = vFruit[j];
-    if (fr.z <= pad * 0.5) continue; // too far away to make out
-    if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
+  vec3 leaves = mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8);
+  Ink ink;
+#if FAMILY == 2
+  if (vShoot.x >= 0.0) ink = zinniaInk(q, int(vShoot.x), pad, leaves, part);
+  else
+#endif
+  {
+    ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, leaves, vHow.y);
+    for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
+      vec4 fr = vFruit[j];
+      if (fr.z <= pad * 0.5) continue; // too far away to make out
+      if (produce(q - fr.xy, fr.z, int(leaf_.w + 0.5), fr.w, tone.rgb, tone.w > 1.5 ? tone.rgb : tone.w > 0.5 ? vec3(0.86, 0.46, 0.5) : vec3(0.62, 0.74, 0.46), pad, ink)) { part = j + 1; break; }
+    }
   }
 #if FAMILY == 1 || FAMILY == 3
   trussStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
@@ -286,7 +315,7 @@ export default function art(cards) {
     fragment(family) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return common + parts.join("\n") + plant + draw;
+      return common + parts.join("\n") + plant + (family === 2 ? petals : "") + draw;
     },
   };
 }

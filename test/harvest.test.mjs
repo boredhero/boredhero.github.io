@@ -44,7 +44,7 @@ test("harvest rows reflect deferred picks on opening and survive unchanged layou
   const { showBoard, add } = await import("../assets/js/harvest.js");
   const pick = (id) => add({ picked: id, crop: CROPS[id], count: 1 }, 100, 50);
 
-  showBoard(true, false);
+  assert.equal(showBoard(true, false), 1);
   assert.equal(toggle.disabled, true);
   assert.equal(expanded, false);
   assert.equal(total.textContent, "1");
@@ -52,7 +52,7 @@ test("harvest rows reflect deferred picks on opening and survive unchanged layou
   showBoard(true, true);
   pick("carrot");
   pick("carrot");
-  showBoard(true, true);
+  assert.equal(showBoard(true, true), 3);
   assert.equal(builds, 0);
   assert.equal(total.textContent, "3 picked");
   assert.equal(notes.length, 2);
@@ -69,11 +69,11 @@ test("harvest rows reflect deferred picks on opening and survive unchanged layou
   showBoard(true, true);
   assert.deepEqual(rows.map((row) => row.text), [["beets", 2], ["carrots", 2]]);
 
-  showBoard(false, true);
+  assert.equal(showBoard(false, true), 4); // small screens still show the count in the scene name
   showBoard(true, true);
   assert.equal(expanded, false);
   pick("beet");
-  showBoard(true, false);
+  assert.equal(showBoard(true, false), 5);
   assert.equal(expanded, true);
   assert.deepEqual(rows[0].text, ["beets", 3]);
   assert.equal(builds, 3);

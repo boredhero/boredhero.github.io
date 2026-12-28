@@ -134,11 +134,25 @@ export class WeatherMenu {
   }
   // weather: the scene's own, if it has any
   refresh(weather, date, hour) {
-    Object.assign(this, { weather, date, hour });
-    this.root.hidden = this.button.hidden = !weather;
-    this.auto = Boolean(weather && !weather.chosen());
-    this.clock.style.setProperty("--forecast", this.auto ? strip(weather.forecast, date, weather.SPELL) : "none");
+    // Fresh Date objects for Today still describe the same local day. The
+    // strip spans that whole day, while the controls follow one spell.
+    const day = date.toDateString(), choice = weather?.chosen();
+    const auto = Boolean(weather && !choice);
+    const spell = auto ? Math.floor(hour / weather.SPELL) : null;
+    const sameStrip = weather === this.weather && day === this.day && auto === this.auto;
+    const sameControls = sameStrip && spell === this.spell && choice === this.choice;
+    Object.assign(this, { weather, date, hour, day, choice, auto, spell });
+    if (!sameStrip) {
+      this.root.hidden = this.button.hidden = !weather;
+      this.clock.style.setProperty("--forecast", auto ? strip(weather.forecast, date, weather.SPELL) : "none");
+    }
     if (!weather) return;
+    if (!sameControls) this.updateControls();
+    // The pad can switch from sun to stars within a spell, even while paused.
+    if (this.shown && !this.request) this.draw();
+  }
+  updateControls() {
+    const { weather, date, hour } = this;
     this.now = { ...weather.weatherAt(date, hour) };
     const { auto, now, inputs } = this, words = weather.describe(now), clear = now.kind === "clear", strength = clear ? 0 : now.strength;
     const text = auto ? `Auto, ${words.name.toLowerCase()}` : `${words.name}, ${words.wind.toLowerCase()}`;
@@ -153,7 +167,6 @@ export class WeatherMenu {
     inputs.strength.setAttribute("aria-valuetext", clear ? words.strength : `${words.strength}, ${Math.round(strength * 100)}%`);
     this.pad.style.setProperty("--wind", now.wind);
     this.pad.style.setProperty("--strength", strength);
-    if (this.shown && !this.request) this.draw();
   }
   focus() { this.root.querySelector('[data-kind][aria-pressed="true"]').focus(); }
   // The pad moves only while it can be seen and the scene is playing

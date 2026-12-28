@@ -17,6 +17,7 @@ float limb(vec2 q, vec2 a, vec2 b, float r) { vec2 p = q - a, d = b - a; return 
 
 export default `
 ${GAIT}
+vec2 percyCell; // how much of him one character covers, across and up. Looking down at him, a row covers more than his distance alone says
 vec2 pawPosition(vec2 foot, float lift) { return vec2(foot.x, 0.022 + lift * foot.y); }
 struct Cat { float lum; float mat; float angle; vec3 rgb; bool on; };
 const vec3 GINGER = vec3(1.0, 0.63, 0.30), RUST = vec3(0.86, 0.43, 0.19), CREAM = vec3(1.0, 0.91, 0.80), PINK = vec3(1.0, 0.64, 0.62);
@@ -75,6 +76,17 @@ void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat)
   lay(skull, coat, 0.86 + 0.12 * smoothstep(-0.05, 0.08, q.y), 0.5 - q.x * 1.6, cat);
   if (skull > 0.0 || !front) return;
   vec2 eye_ = vec2(x - 0.047, q.y - 0.006 - x * 0.1);
+  // Each character sees one point of him, so once an eye is under four rows tall the two came out different, or all eyeliner. From
+  // there, count whole characters from the middle of each eye instead: then both are drawn alike wherever they fall
+  float rows = 0.045 / (2.0 * pad), tilt_ = uPercyLook.w * side_, tc = cos(tilt_), ts = sin(tilt_);
+  vec2 cell = percyCell / size, off = vec2(x, q.y) - vec2(0.047, 0.0107);
+  vec2 whole = floor(vec2(tc * off.x - ts * off.y, ts * off.x + tc * off.y) / cell + 0.5);
+  float wide = max(floor(0.023 / cell.x + 0.5), 1.0), n = abs(whole.x); // characters to each side of the middle
+  bool few = rows < 3.6;
+  if (few) {
+    off = vec2(tc * whole.x * cell.x + ts * whole.y * cell.y, tc * whole.y * cell.y - ts * whole.x * cell.x);
+    eye_ = vec2(off.x, off.y - off.x * 0.1);
+  }
   float pale = smoothstep(1.25, 0.8, length(eye_ / vec2(0.039, 0.03)));
   cat.rgb = mix(cat.rgb, CREAM, 0.5 * pale); cat.lum = mix(cat.lum, 0.95, pale);
   if (length(vec2(q.x, q.y + 0.05) / vec2(0.05, 0.032)) < 1.0) { cat.rgb = CREAM; cat.lum = 1.0; } // white muzzle
@@ -83,7 +95,8 @@ void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat)
   blink = max(blink, max(smoothstep(0.3, 0.5, yawn), smoothstep(0.4, 0.6, uPercyMore.x)));
   if (happy > 0.5) { // squeezed shut with pleasure
     float arc = abs(eye_.y - 0.009 + 17.0 * eye_.x * eye_.x);
-    if (abs(eye_.x) < 0.029 && arc < max(0.0058, pad * 0.75)) { cat.rgb = vec3(0.46, 0.2, 0.13); cat.lum = 0.34; cat.mat = FUR; }
+    bool shut = few ? x > 0.55 * cell.x && (n == wide && abs(whole.y) < 0.5 || n < wide - 0.5 && whole.y == (rows > 1.9 ? 1.0 : 0.0)) : abs(eye_.x) < 0.029 && arc < max(0.0058, pad * 0.75);
+    if (shut) { cat.rgb = vec3(0.46, 0.2, 0.13); cat.lum = 0.34; cat.mat = FUR; }
     float blush = smoothstep(1.0, 0.3, length(vec2(x - 0.084, q.y + 0.034) / vec2(0.026, 0.018)));
     cat.rgb = mix(cat.rgb, vec3(1.0, 0.5, 0.5), 0.7 * blush * happy);
   } else {
@@ -94,7 +107,18 @@ void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat)
     float lid = mix(low, top, open_ * mix(0.74, 1.04, keen)) + cross_ * open_ * (e.x * 0.42 - 0.004); // cross: slanting down to the nose
     if (blink < 0.6) lid = max(lid, low + pad * 1.5); // from far off, still a glint of green
     float upper = min(top, lid);
-    if (abs(u) < 1.0 && e.y > low && e.y < upper) {
+    if (few) { // a slit between two glints of green, and the line of his lashes above. Shut, a single line
+      float pupil = uPercyLook.z > 0.6 && wide > 1.5 ? 1.0 : 0.0;
+      bool shut = blink > 0.6, frown = cross_ > 0.5 && whole.x < -0.5 && rows > 1.9;
+      if (n < wide + 0.5 && x > 0.55 * cell.x) {
+        bool row = abs(whole.y) < 0.5, under = rows > 1.9 && !shut && whole.y == -1.0 && n < wide - 0.5;
+        if (row && (shut || frown) || !shut && !frown && rows > 1.9 && whole.y == 1.0) { cat.rgb = shut ? vec3(0.5, 0.22, 0.13) : vec3(0.68, 0.33, 0.16); cat.lum = shut ? 0.42 : 0.56; }
+        else if (row || under) {
+          bool dark = n < pupil + 0.5;
+          cat.mat = EYE; cat.lum = eyeChar(dark ? 0 : 9); cat.rgb = dark ? vec3(0.05, 0.08, 0.05) : vec3(0.46, 0.92, 0.36);
+        }
+      }
+    } else if (abs(u) < 1.0 && e.y > low && e.y < upper) {
       vec2 at = (e - vec2(side_ * uPercyLook.x * 0.011, uPercyLook.y * 0.005)) / mix(vec2(0.006, 0.03), vec2(0.0145, 0.0175), uPercyLook.z);
       float in_ = length(at), out_ = length(e / vec2(0.034, 0.022));
       vec2 shine = vec2(side_ * e.x, e.y) - vec2(-0.0085, min(0.0075, lid - 0.006)); // on the same side of both
@@ -108,7 +132,7 @@ void face(vec2 q, float size, float blink, bool front, float pad, inout Cat cat)
       }
     } else if (abs(u) < 1.0 && e.y >= upper && e.y < top) { cat.rgb = mix(GINGER, RUST, 0.55); cat.lum = 0.7; } // the lid itself
     float line = min(abs(e.y - upper), abs(e.y - low) + rim * 0.35);
-    if (abs(u) < 1.0 && line < rim || limb(e, vec2(0.031, 0.002), vec2(0.045, 0.01), rim * 0.6) < 0.0) { cat.rgb = vec3(0.34, 0.14, 0.1); cat.lum = 0.32; cat.mat = FUR; }
+    if (!few && (abs(u) < 1.0 && line < rim || limb(e, vec2(0.031, 0.002), vec2(0.045, 0.01), rim * 0.6) < 0.0)) { cat.rgb = vec3(0.34, 0.14, 0.1); cat.lum = 0.32; cat.mat = FUR; }
   }
   vec2 nose = vec2(q.x, q.y + 0.03);
   if (nose.y < max(0.009, pad * 0.5) && nose.y > -max(0.011, pad * 0.5) && abs(nose.x) < max(0.014 + nose.y * 0.5, pad * 0.7)) { cat.rgb = PINK; cat.lum = 0.92; cat.mat = SKIN; }

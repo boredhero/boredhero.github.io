@@ -73,14 +73,22 @@ export class Calendar {
   season(name) { return closest(this.at, ...SEASONS[name]); }
   // Shows the month with the chosen day in it
   open() {
-    this.today = day(new Date());
+    const today = day(new Date());
+    if (this.today && key(this.today) === key(today)) return this.move(this.chosen ?? today);
+    this.today = today;
     this.at = this.chosen ?? this.today;
     this.draw();
   }
-  focus() { this.body.querySelector('[tabindex="0"]')?.focus(); }
+  focus() { this.buttons[this.at.getDate()].focus(); }
   move(date) {
+    const previous = this.at;
     this.at = date;
-    this.draw();
+    if (date.getFullYear() !== previous.getFullYear() || date.getMonth() !== previous.getMonth()) return this.draw();
+
+    // Within a month only the keyboard tab stop moves. Selection stays put until a pick.
+    if (date.getDate() === previous.getDate()) return;
+    this.buttons[previous.getDate()].tabIndex = -1;
+    this.buttons[date.getDate()].tabIndex = 0;
   }
   turn(by) { this.move(turned(this.at, by)); }
   choose(date) {
@@ -105,6 +113,7 @@ export class Calendar {
     const title = new Intl.DateTimeFormat([], { month: "long", year: "numeric" }).format(at), name = new Intl.DateTimeFormat([], { weekday: "long", month: "long", day: "numeric", year: "numeric" });
     if (this.title.textContent !== title) this.title.textContent = title;
     this.days = new Map();
+    this.buttons = []; // indexed by day number, excluding dates from adjacent months
     this.body.replaceChildren(...weeksOf(year, month, this.first).map((week) => {
       const row = document.createElement("tr");
       row.append(...week.map((date) => {
@@ -116,6 +125,7 @@ export class Calendar {
         if (id === chosen) cell.setAttribute("aria-selected", "true");
         if (id === key(today)) button.setAttribute("aria-current", "date");
         if (date.getMonth() !== month) button.classList.add("beyond");
+        else this.buttons[date.getDate()] = button;
         const dressed = dressing(date); // the garden is decorated, so its days are too
         if (dressed) button.dataset.holiday = dressed;
         if (holiday) {

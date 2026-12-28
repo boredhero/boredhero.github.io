@@ -113,6 +113,36 @@ vec4 reflected(vec3 q, vec3 rd, vec2 shake) {
   return m;
 }`;
 
+// Light hanging in the air, on Ultra. Every lamp lights the mist around it: the sum along the line of sight has an
+// exact answer, so there is nothing to march. By day the sun slants through in beams.
+export const AIRLIGHT = `
+void airlight(vec3 rd, float far, inout vec4 c) {
+  float mist = 0.018 + 0.75 * uAir.z + 0.16 * uGale.x, reach = min(far, 40.0), dark = 1.0 - 0.9 * cottageDay();
+  vec3 glow = vec3(0);
+  if (dark > 0.05) for (int i = 0; i < 26; i++) {
+    float z = (floor(eye.z / LAMP_GAP) + (rd.z < 0.0 ? -1.0 : 1.0) * (float(i / 2) - 1.0) + 0.5) * LAMP_GAP, side = i % 2 == 0 ? -1.0 : 1.0;
+    if (z < LAMPS_FROM || z > LAMPS_TO || growLamp(z)) continue;
+    vec3 v = lampAt(z, side) - eye;
+    float along = dot(v, rd), off = sqrt(max(dot(v, v) - along * along, 0.0009));
+    glow += bulbColor(z, side) * (atan((reach - along) / off) + atan(along / off)) / (off + 0.06) * exp(-1.7 * off - 0.07 * length(v) * (1.0 + 2.0 * uAir.z)) * smoothstep(12.6, 9.0, length(v)); // halos, not a haze. The last ones fade in as you walk
+  }
+  glow *= vec3(1.0, 0.84, 0.6) * 0.095 * mist * dark;
+  if (uDirectSun.w > 0.0 && uSunAt.y > -1.0 && uAir.w <= 0.0) { // beams fan out from the sun in the sky. Lightning borrows the sun's place, so not then
+    vec3 sun = normalize(vec3(sin(uSunAt.x), uSunAt.y, cos(uSunAt.x))), a = normalize(cross(vec3(0, 1, 0), sun)), b = cross(sun, a);
+    float low = 1.0 - smoothstep(0.35, 0.95, uDirectSun.y), facing = dot(rd, sun), wide = acos(clamp(facing, -1.0, 1.0));
+    vec2 round_ = normalize(vec2(dot(rd, a), dot(rd, b)) + 1e-5); // which way from the sun
+    float shaft = 0.6 * noise(round_ * 5.5 + vec2(0.03 * uTime, 9.0)) + 0.4 * noise(round_ * 13.0 - vec2(0.05 * uTime, 4.0));
+    float strong = uDirectSun.w / 0.72 * (0.015 + 1.5 * uAir.z + 0.4 * low) * (1.0 - exp(-0.11 * reach));
+    glow += mix(vec3(1.0, 0.96, 0.84), vec3(1.0, 0.76, 0.46), low) * strong * (1.9 * smoothstep(0.46, 0.68, shaft) * smoothstep(0.05, 0.22, wide) * exp(-1.5 * wide) + 0.3 * exp(-2.6 * wide));
+  }
+  float light = max(glow.r, max(glow.g, glow.b));
+  if (light < 0.012) return;
+  float share = 0.8 * light / (light + 0.5 + 0.8 * c.x);
+  c.x += 0.55 * light / (1.0 + 1.4 * light) * (1.0 - 0.75 * min(c.x, 1.0)); // never blinding, and least on what is bright already
+  dye = vec4(mix(dye.rgb, glow / light, share), max(dye.a, min(1.6 * share, 0.95)));
+  if (c.y < 0.5) c.yzw = vec3(WATER, 0.0, 0.0);
+}`;
+
 // Clouds take the sun's and the moon's shadows away. For a moment, a strike throws its own. Every strike lights
 // the garden from the same side, so the shadows are drawn once a storm: doing it each time stutters on phones
 const STRIKE = [0.62, 0.8, 0.42];

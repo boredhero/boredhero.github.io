@@ -56,9 +56,9 @@ python3 -m http.server 8000 --directory dist
 
 Open <http://localhost:8000>. The build recreates `dist/` each time. esbuild bundles the
 background and its foliage worker separately and minifies all three JavaScript entry points.
-The build trims GLSL line comments and indentation from shader-only drawing modules
-and templates marked with `/* glsl */`. It preserves shader line numbers, directives
-and JavaScript substitutions. It also trims whitespace from the
+The build trims line comments, indentation and spaces around GLSL punctuation in
+shader-only drawing modules and templates marked with `/* glsl */`. It preserves
+shader tokens, line numbers, directives and JavaScript substitutions. It also trims whitespace from the
 published stylesheet while preserving the original color values.
 The build adds a content version to each published script, worker, stylesheet
 and font URL. The page and stylesheet share the same font URLs. The build copies

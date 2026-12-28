@@ -5,6 +5,12 @@ import { pathToFileURL } from "node:url";
 // so interpolation and JavaScript source never go through a shader regex.
 const drawings = /[/\\]garden[/\\](cottage|draw[/\\](beans|decor|field|fox|fruiting|greens|herbs|kit|leafy|market|meadow|peppers|percy))\.js$/;
 
+// Remove horizontal gaps beside single-token delimiters, or between an
+// operator and a word or number. Never join operators (+ +, / *, < <),
+// numeric pieces or identifiers. Leave potential exponent signs alone.
+const delimiterGap = /[ \t]+(?=[()\[\]{},;])|(?<=[()\[\]{},;])[ \t]+/g;
+const operatorGap = /(?<=[\w.])(?<![eEpP])[ \t]+(?=[?:=+*\/<>-])|(?<=[?:=+*\/<>-])[ \t]+(?=[\w.])/g;
+
 export function trimDrawing(source) {
   // Leave unfamiliar syntax alone. Newlines keep shader error lines stable.
   if (source.includes("/*") || source.includes("\\")) return source;
@@ -13,7 +19,7 @@ export function trimDrawing(source) {
     const start = line.indexOf("//");
     const code = start < 0 ? line : line.slice(0, start);
     if (/["']/.test(code)) return line;
-    return code.trim();
+    return code.trim().replace(delimiterGap, "").replace(operatorGap, "");
   });
 }
 

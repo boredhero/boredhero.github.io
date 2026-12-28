@@ -4,12 +4,36 @@ import { build } from "esbuild";
 import { trimDrawing, trimDrawings, trimTemplates } from "../build/drawings.mjs";
 import art, { FAMILIES } from "../assets/js/ascii/garden/draw/cards.js";
 
-const lines = (src) => src.split("\n").map((line) => line.split("//")[0].trim());
+// GLSL ES 3.00 §§3.5, 4.1 and 5.1. Match the longest number or operator
+// first. Preserve entire directive lines, and compare tokens line by line.
+const token = /[a-zA-Z_]\w*|0[xX][\da-fA-F]+[uU]?|(?:\d+\.\d*|\.\d+)(?:[eE][+-]?\d+)?[fF]?|\d+[eE][+-]?\d+[fF]?|\d+[uU]?|<<=|>>=|\+\+|--|<<|>>|<=|>=|==|!=|&&|\|\||\^\^|[+\-*\/%&^|]=|\S/g;
+const lines = source => source.split("\n").map(line =>
+  /^\s*#/.test(line) ? [line] : line.split("//")[0].match(token) || [],
+);
+
+test("tight spacing cannot combine operators, numbers, names or comment delimiters", () => {
+  const code = [
+    "  #define INCR(a) a + 1 // keep",
+    "  float add(float a, float b) { return a + b; }",
+    "  int add(int a, int b) { return a + b; }",
+    "  float x = 1.e-6 + .25f - -3E+2; x = x + ++x;",
+    "  uint y = 0xFe + 2u; y >>= 1u; y <<= 2u;",
+    "  x = a / / b; x = a / * b; x = a < < b; x = a - --b;",
+    "  x = add( 1.0, 0.5 ); // short",
+  ].join("\n");
+  const result = trimDrawing(code);
+  assert.deepEqual(lines(result), lines(code));
+  assert.ok(result.endsWith("x=add(1.0,0.5);"));
+  assert.ok(result.includes("0xFe +2u"));
+  for (const [a, b] of [["1. e-3", "1.e-3"], ["a + +b", "a++b"], ["1 .0", "1.0"], ["float a", "floata"]]) {
+    assert.notDeepEqual(lines(a), lines(b));
+  }
+});
 
 test("drawing cleanup preserves line endings, directives and token boundaries", () => {
   assert.equal(
     trimDrawing("  // leaf\r\n  #define SCALE 1.0 // keep\r  float x = - -1.0; // shade\n  \t"),
-    "\r\n  #define SCALE 1.0 // keep\rfloat x = - -1.0;\n",
+    "\r\n  #define SCALE 1.0 // keep\rfloat x= - -1.0;\n",
   );
   for (const source of [
     "  /* line one\n  // line two */ float x;\n",
@@ -54,7 +78,7 @@ test("only marked GLSL literals are trimmed, with interpolation and source bound
   const result = trimTemplates(source);
   const quoted = 'const prefix = "/* glsl */ `";\n// retain this comment\nconst text = `line\n  // ASCII\n`;';
   assert.equal(trimTemplates(quoted), quoted);
-  assert.equal(result, source.replace("/* glsl */ ", "").replace("  // removed", "").replace("  float x = - -1.0; // shade", "float x = - -1.0;"));
+  assert.equal(result, source.replace("/* glsl */ ", "").replace("  // removed", "").replace("  float x = - -1.0; // shade", "float x= - -1.0;"));
   for (const body of ["/* block */", "\\n", "${inner(`literal`)}", "${a +\nb}", "${fn({ nested: true })}"]) {
     const unknown = "const code = /* glsl */ `\n  // keep\n" + body + "\n`;";
     assert.equal(trimTemplates(unknown), unknown);

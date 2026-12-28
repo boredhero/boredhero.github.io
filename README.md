@@ -146,16 +146,16 @@ Hold two adjacent directions to walk diagonally. Press **Space** or tap
 **Jump** with your right thumb to hop onto a raised bed. Walk across it
 and step off any edge. You can pick produce even during a jump.
 
+Percy looks up when you jump nearby. He may follow you a little way
+or come over to see what you picked. Sometimes he watches a butterfly
+from the edge of a bed and tries to reach it with a paw.
+
 While playing, the settings menu has a field of view slider, from 60° to 110°
 along the screen's longer side. It starts at 90°, or up to 110° on very wide
 monitors, and the browser remembers your choice.
 
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
-
-Percy looks up when you jump nearby. He may follow you a little way
-or come over to see what you picked. Sometimes he watches a butterfly
-from the edge of a bed and tries to reach it with a paw.
 
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones

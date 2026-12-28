@@ -29,6 +29,7 @@ uniform vec3 uEye, uTarget;
 uniform float uScale, uTime, uNow, uFocal;
 `;
 const vertex = (scene) => `${head}
+uniform float uFlip; // 1 for the reflection, upside down below the ground
 uniform vec4 uShadowBounds; // origin and size on the ground, zero for the ordinary camera
 layout(location = 0) in float aId;
 out vec2 vQ;
@@ -39,6 +40,7 @@ void main() {
   vId = int(aId + 0.5);
   vec3 world;
   place(vId, vec2(gl_VertexID & 1, gl_VertexID >> 1), world, vQ);
+  if (uFlip > 0.5) world.y = -world.y;
   if (uShadowBounds.z > 0.0) {
     // Look along parallel sun rays. Height determines depth (six metres down to zero).
     vec2 floorAt = world.xz - world.y * (uEye.xz / uEye.y);
@@ -102,10 +104,11 @@ export class Cards {
     gl.bindVertexArray(renderer.vao);
   }
 
-  resize() {
-    const { renderer } = this, { gl, cols, rows } = renderer;
-    if (this.out?.cols === cols && this.out.rows === rows) return;
-    if (this.out) { this.out.textures.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(this.out.fb); }
+  resize() { this.out = this.target(this.out, this.renderer); }
+  target(old, { cols, rows }) {
+    const { renderer } = this, { gl } = renderer;
+    if (old?.cols === cols && old.rows === rows) return old;
+    this.release(old);
     const make = (format) => { const t = renderer.texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, format, cols, rows); return t; };
     const textures = [gl.RGBA8, gl.RGBA8, gl.RGBA8, gl.DEPTH_COMPONENT24].map(make);
     const fb = gl.createFramebuffer();
@@ -113,7 +116,11 @@ export class Cards {
     const color = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2];
     [...color, gl.DEPTH_ATTACHMENT].forEach((point, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, textures[i], 0));
     gl.drawBuffers(color);
-    this.out = { cols, rows, textures, fb };
+    return { cols, rows, textures, fb };
+  }
+  release(target) {
+    const { gl } = this.renderer;
+    if (target) { target.textures.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(target.fb); }
   }
 
   useFamily(family) {
@@ -137,15 +144,15 @@ export class Cards {
     }
     this.end();
   }
-  begin() {
-    const { gl, cols, rows } = this.renderer;
+  begin({ fb, cols, rows } = this.out) {
+    const { gl } = this.renderer;
     // Let go of last frame's results before drawing into them again
     for (let i = 8; i < 11; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.table);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.out.fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.viewport(0, 0, cols, rows);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
@@ -169,13 +176,28 @@ export class Cards {
       for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
     }
     this.drawBatches(ids, view, camera, uniforms);
+    this.reflect(ids, view, camera, uniforms);
     this.shadows?.draw(view, uniforms, shadowRevision, (casters, sun) => this.drawBatches(casters, view, sun, uniforms));
     this.end();
     this.contacts?.draw(camera.eye, shadowRevision);
     this.answer();
   }
 
-  drawBatches(ids, view, camera, uniforms) {
+  // What puddles show: the same cards upside down below the ground, at half the detail. Only on Ultra, in the wet
+  reflect(ids, view, camera, uniforms) {
+    if (!view.extras?.mirror || !(uniforms.uAir?.[1] > 0.02)) { // the same limit as for puddles
+      this.release(this.mirror);
+      this.mirror = undefined;
+      return;
+    }
+    const { cols, rows, cell } = this.renderer;
+    const grid = { cols: Math.ceil(cols / 2), rows: Math.ceil(rows / 2), cell: cell.map((v) => v * 2) };
+    this.mirror = this.target(this.mirror, grid);
+    this.begin(this.mirror);
+    this.drawBatches(ids, view, { ...camera, flip: 1 }, uniforms, grid);
+  }
+
+  drawBatches(ids, view, camera, uniforms, grid = this.renderer) {
     const { renderer, batches } = this, { gl } = renderer, { family, focal } = this.scene.cards;
     const { bounds, density } = camera;
     for (const batch of batches) batch.length = 0;
@@ -194,13 +216,14 @@ export class Cards {
         gl.uniform1f(at.uFocal, 1);
       } else {
         gl.uniform4f(at.uShadowBounds, 0, 0, 0, 0);
-        gl.uniform2f(at.uCell, ...renderer.cell);
+        gl.uniform2f(at.uCell, ...grid.cell);
         gl.uniform2f(at.uCenter, ...renderer.center);
-        gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
+        gl.uniform2f(at.uGrid, grid.cols, grid.rows);
         gl.uniform1f(at.uScale, renderer.scale);
         gl.uniform1f(at.uFocal, focal);
         gl.uniform3f(at.uTarget, ...camera.target);
       }
+      gl.uniform1f(at.uFlip, camera.flip ?? 0);
       gl.uniform1f(at.uTime, view.time);
       gl.uniform1f(at.uNow, performance.now() / 1000);
       gl.uniform3f(at.uEye, ...camera.eye);
@@ -213,6 +236,16 @@ export class Cards {
 
   bind({ at }) {
     const { gl } = this.renderer, [ink, dye, , depth] = this.out.textures;
+    if (at.uMirrorInk) {
+      // Without puddles the shader never looks, but its samplers still need something bound
+      const [mirrorInk, mirrorDye, , mirrorDepth] = (this.mirror ?? this.out).textures;
+      [["uMirrorInk", mirrorInk], ["uMirrorDye", mirrorDye], ["uMirrorDepth", mirrorDepth]].forEach(([name, t], i) => {
+        gl.activeTexture(gl.TEXTURE0 + i); // the text pass takes these back afterwards
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.uniform1i(at[name], i);
+      });
+      gl.uniform2f(at.uMirrorCell, ...this.renderer.cell.map((v) => v * 2));
+    }
     this.shadows?.bind(at, depth);
     this.contacts?.bind(at);
     [["uCardInk", ink], ["uCardDye", dye], ["uCardDepth", depth]].forEach(([name, t], i) => {

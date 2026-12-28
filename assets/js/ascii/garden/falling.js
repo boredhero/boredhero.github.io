@@ -4,6 +4,7 @@ import { FALLING_FRAGMENT, FALLING_VERTEX } from "../falling.js";
 import { NOISE } from "../shaders.js";
 import { LAMPS } from "./light.js";
 import { air } from "./weather.js";
+import { LOOSE, PETAL_PLACEMENT, PETAL_UNIFORM, loosePetals } from "./petals.js";
 
 const SNOW = 0, LEAF = 1, PETAL = 2, SEED = 3, FIREFLY = 4, RAIN = 5, SPLASH = 6;
 const COUNT = { [SNOW]: 5200, [LEAF]: 620, [PETAL]: 900, [SEED]: 110, [FIREFLY]: 900, [RAIN]: 4600, [SPLASH]: 700 };
@@ -28,6 +29,7 @@ uniform vec4 uSky;
 uniform float uMany, uFall, uFallen, uSince; // how many there are, how fast rain falls and how far it has, and the age of the last note
 uniform vec2 uDrift, uWind; // how far the air has carried things, and how fast it moves now
 uniform vec2 uPast[${PAST}]; // how far it has carried them since each note
+${PETAL_UNIFORM}
 uniform vec2 uCell;
 flat out vec2 vMiddle; // on screen, in pixels
 flat out vec4 vOnto; // from pixels to the leaf's own plane
@@ -84,7 +86,9 @@ void main() {
   vec3 at, u, v, tone; // where it is, and which way it lies
   float solid = 1.0, size, facing = 1.0, sort = 0.0, falls = 1.0; // metres a second
   float night = uSky.w;
-  if (kind == ${SNOW}) {
+  if (kind == ${LOOSE}) {
+    ${PETAL_PLACEMENT}
+  } else if (kind == ${SNOW}) {
     bool far = gl_InstanceID % 12 > 4; // these fill the distance, falling in a larger square
     float wide = far ? 30.0 : 9.0, high = far ? 12.0 : 5.5, big = a.w * a.w * a.w;
     float fall = 0.75 + 0.5 * big + 0.25 * b.x, sway = 0.05 + 0.12 * b.y;
@@ -159,10 +163,11 @@ void main() {
     size = 0.11; solid = lit * smoothstep(1.0, 0.8, c.y); u = aside; v = above;
     tone = vec3(0.86, 1.0, 0.34);
   }
-  solid *= clamp((uMany - n) / (0.08 * uMany), 0.0, 1.0); // as there are more of them, each fades in
+  if (kind != ${LOOSE}) solid *= clamp((uMany - n) / (0.08 * uMany), 0.0, 1.0); // as there are more of them, each fades in
   // Glass keeps it out: neither inside, nor on its way out through the wall when the wind slants it
   if (solid < 0.01 || sheltered(at)) return;
-  if (kind < ${SEED} || kind > ${FIREFLY}) solid *= past(at, uWind / falls);
+  if (kind == ${LOOSE}) kind = ${PETAL}; // already here, not drifting in through the glass
+  else if (kind < ${SEED} || kind > ${FIREFLY}) solid *= past(at, uWind / falls);
   vec3 off = at - uEye; float deep = dot(off, ahead);
   if (deep < 0.35 || solid < 0.01) return;
   solid *= smoothstep(0.35, 0.8, deep);
@@ -212,7 +217,7 @@ void main() {
   vec2 reach = kind == ${SEED} ? uCell * vec2(1.0, 1.5) : kind == ${FIREFLY} ? max(vec2(px), uCell * 1.5) : abs(cross_) + abs(along) + uCell;
   gl_Position = vec4((vMiddle + q * reach) / uCanvas * 2.0 - 1.0, 0.0, 1.0);
   vTone = vec4(tone, solid);
-  vShape = vec4(uKind, sort, facing, px);
+  vShape = vec4(float(kind), sort, facing, px);
 }`;
 
 const FRAGMENT = `#version 300 es
@@ -356,8 +361,11 @@ export function now(state, view, level, season, night) {
   ];
   const uniforms = { uDrift: drift.map((v) => v % LAP), uWind: breeze, uFall: [fall], uFallen: [fallen], uFog: [air.fog], uSince: [Math.max(since, 1e-3)] };
   const arrays = { uPast: notes.flatMap((note) => note.map((v, i) => drift[i] - v)) };
-  return amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
+  const batches = amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
     const many = COUNT[kind] * amount * share;
     return { count: Math.ceil(many), uniforms: { ...uniforms, uKind: [kind], uMany: [many] }, arrays: kind === LEAF || kind === PETAL ? arrays : undefined };
   });
+  const petals = loosePetals(state);
+  if (petals) batches.push({ ...petals, uniforms: { uKind: [LOOSE], uFog: uniforms.uFog } });
+  return batches;
 }

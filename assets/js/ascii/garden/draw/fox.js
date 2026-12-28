@@ -63,7 +63,7 @@ bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part) {
       nap = 0.35;
     }
     if (abs(bridge) < 2.5 && y < -5.0 && y > -24.0) coat = RUST;
-    if (muzzle < 9.0 && abs(y + 35.0 - 0.05 * muzzle * muzzle) < 1.5) coat = mix(coat, RUST * 0.6, fine);
+    if (muzzle < 9.0 && abs(y + 32.0 - 0.04 * muzzle * muzzle) < 1.3) coat = mix(coat, RUST * 0.6, fine);
     if (abs(y + 22.0) < 6.5 && muzzle < 10.0 + (y + 22.0) * 0.4) {
       coat = mix(BLACK * 0.7, vec3(0.62, 0.46, 0.52), muzzle < 4.0 && y > -19.5 ? fine : 0.0);
       nap = 0.0;
@@ -103,13 +103,13 @@ bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part) {
   }
 
   if (coat == vec3(0)) {
-    if (q.y > 134.0 || q.x > 90.0) return false; // clear of the body, even at full stretch
+    if (q.y > 134.0 || q.x > 43.0 + 47.0 * run) return false; // clear of the body, even at full stretch
     float level = q.y - bounce;
     // A full curved brush. The white tip flicks up and the root lifts with the rump.
     float u = (-q.x - 53.0) / 151.0;
     if (u >= 0.0 && u < 1.0) {
       float bow = sin(u * 3.14), curl = u * u * u;
-      float t = q.y - (33.0 - 5.0 * bow + curl * (28.0 + 17.0 * wave.y) + run * (30.0 + bounce));
+      float t = q.y - (33.0 - bow + curl * (28.0 + 17.0 * wave.y) + run * (30.0 + bounce));
       float radius = 16.0 * (1.0 - curl) + 22.0 * bow;
       if (abs(t) < radius + 2.0 * bow * sin(q.x * 0.35)) {
         float tip = u - 0.67 - 0.045 * cos(t * 0.36);

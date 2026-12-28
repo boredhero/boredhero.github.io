@@ -150,6 +150,8 @@ at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any d
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
 When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds, the cottage
 and the sky. The other presets keep the simpler puddles.
+In mist and rain, Ultra's string lights have soft halos, and a low sun sends beams through the
+haze. In clear weather it is only a hint.
 On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
 shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps

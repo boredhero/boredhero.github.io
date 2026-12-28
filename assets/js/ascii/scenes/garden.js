@@ -15,7 +15,7 @@ import { prepareFoliage } from "../garden/foliage.js";
 import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
-import { AIR, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
+import { AIR, AIRLIGHT, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
@@ -498,6 +498,7 @@ ${STORM}
 vec4 cottageInk;
 ${COTTAGE}
 ${REFLECTIONS}
+${AIRLIGHT}
 vec4 scene(vec2 p) {
   eye = uEye;
   skyDirection = normalize(uDirectSun.w > 0.0 ? uDirectSun.xyz : uMoonBeam.xyz);
@@ -793,6 +794,7 @@ vec4 scene(vec2 p) {
     if (best < 1e3 && uAir.w > 0.0) { c.x += uAir.w * (0.12 + 0.55 * c.x); dye.rgb = mix(dye.rgb, vec3(0.82, 0.87, 1.0), 0.4 * uAir.w); }
     misty(rd, best, c);
   }
+  if (uExtras.y > 0.5) airlight(rd, best, c);
   away = best;
   return c;
 }`,

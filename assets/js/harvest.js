@@ -22,18 +22,17 @@ toggle.addEventListener("click", () => {
   try { sessionStorage.setItem("harvest-folded", folded ? "1" : "0"); } catch { /* see above */ }
 });
 
-export const picked = () => Object.values(counts).reduce((a, b) => a + b, 0);
-
 export function showBoard(visible, compact) {
-  const count = picked();
+  const count = Object.values(counts).reduce((a, b) => a + b, 0);
   if (board.hidden || mobile !== compact) board.classList.toggle("folded", compact || desktopFolded);
   mobile = compact;
   board.hidden = !visible || count === 0;
-  if (board.hidden) return;
+  if (board.hidden) return count; // the scene name can still show the total
   const text = mobile ? `${count} picked` : String(count);
   if (total.textContent !== text) total.textContent = text;
   toggle.disabled = !document.documentElement.classList.contains("bare"); // only the total shows while reading
   updateList();
+  return count;
 }
 
 // Picks update the total immediately. Sort and build rows only when the

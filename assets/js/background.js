@@ -2,7 +2,7 @@ import { Renderer } from "./ascii/renderer.js";
 import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
 import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
 import scenes from "./ascii/scenes/index.js";
-import { add, note, picked, showBoard } from "./harvest.js";
+import { add, note, showBoard } from "./harvest.js";
 import { Calendar } from "./calendar.js";
 import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
 import { LookDrag, GardenHover } from "./look.js";
@@ -288,7 +288,6 @@ function setBare(value, event) {
 function label() {
   const { play } = scenes[current];
   if (!app) document.querySelector("#map-credit").hidden = scenes[current].id !== "pittsburgh"; // their licence asks for it
-  const small = innerWidth < 1000 || compact.matches;
   dateButton.hidden = calendarMenu.hidden = !play?.setDate;
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
@@ -298,11 +297,20 @@ function label() {
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
   if (!play) hover.clear();
-  const mobileHarvest = compact.matches && root.classList.contains("bare");
-  showBoard(play && (!small || mobileHarvest), compact.matches);
   nameButton.setAttribute("aria-label", `${scenes[current].name}. Switch animation`);
-  nameLabel.textContent = scenes[current].name + (play && small && picked() ? `: ${picked()} picked` : "");
+  labelHarvest();
   root.style.setProperty("--accent", scenes[current].colors.accent);
+}
+
+// A pick only changes the board and the count beside the scene name on small screens.
+function labelHarvest() {
+  const { name, play } = scenes[current];
+  const mobile = compact.matches;
+  const small = mobile || innerWidth < 1000;
+  const visible = play && (!small || (mobile && root.classList.contains("bare")));
+  const count = showBoard(visible, mobile);
+  const text = play && small && count ? `${name}: ${count} picked` : name;
+  if (nameLabel.textContent !== text) nameLabel.textContent = text;
 }
 
 function removeMeadow() {
@@ -513,7 +521,7 @@ function pressScene(event) {
   // The way into the game: press anywhere in the garden while reading, and the page falls away.
   // A stray click in the garden shouldn't bring the page back.
   if (play.startRoam && !root.classList.contains("bare")) setBare(true, event);
-  else if (result?.picked) label();
+  else if (result?.picked) labelHarvest();
   if (result && !playing) paint();
 }
 const hover = new GardenHover(

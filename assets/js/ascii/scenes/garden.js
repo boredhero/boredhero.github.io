@@ -40,14 +40,16 @@ export default {
   mist: 0.13,
   uniforms(state, view) {
     const date = currentDate();
-    const air = weather.update({ step: state.step, date, hour: state.hour, calm: state.calm });
+    // Enter the new date at its own weather. Changes within a day still ease.
+    const step = pack.select(date, state.date) ? 0 : state.step;
+    const air = weather.update({ step, date, hour: state.hour, calm: state.calm });
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
     const night = nightWeight(state.hour);
     return {
-      uPack: [pack.update(date, state, air)],
+      uPack: [pack.update(state, air)],
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,

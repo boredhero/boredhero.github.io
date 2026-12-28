@@ -1,6 +1,6 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
-import { GUST } from "../gust.js";
 import { GLASS } from "../plan.js";
+import { GUST } from "../gust.js";
 import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
 import field, { vines } from "./field.js";
@@ -85,8 +85,8 @@ float aside(int shape, float tall, int i, float seed) {
   return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
 }
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
-  vGust = 0.0;
   vFace = 1.0;
+  vGust = 0.0;
   vec3 foot = uPercy.xyz;
   if (id < ${cat}) { vec4 at = texelFetch(uCards, ivec2(0, id), 0); foot = vec3(at.x, ${bed.toFixed(3)}, at.y); }
   vec2 way = normalize(foot.xz - uEye.xz + 1e-4), side = vec2(way.y, -way.x); // square to the viewer
@@ -114,6 +114,17 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   float shake = shadow || age > 2.5 ? 0.0 : it.x > 99.5 ? exp(-age * 2.4) * sin(age * 15.0) * 0.165 : exp(-age * 5.0) * sin(age * 15.0) * 0.04;
   float blow = foot.z > ${GLASS.from.toFixed(1)} && foot.z < ${GLASS.to.toFixed(1)} && abs(foot.x) < ${GLASS.half.toFixed(1)} ? 0.0 : uGale.y * uGale.y; // no wind under glass
   float gust = (noise(vec2((uTime + (blow > 0.0 ? uBlown : 0.0)) * 0.45 + it.y * 40.0, it.y * 9.0)) - 0.5) * (0.034 + 0.13 * blow) - 0.1 * blow * side.x;
+  // Short plants can bow within the card. Tall crops need the whole
+  // card to pivot or the tips would disappear off its edge.
+  vec2 lean = vec2(0);
+  if (blow > 0.0 && uGust.w > 0.0 && it.x < 99.5 && !shadow) {
+    float wave = gustAt(foot.xz);
+    vec2 slope = gustSlope(wave, tall);
+    float pivot = smoothstep(1.0, 1.4, tall);
+    gust += dot(slope, side) * (1.0 - pivot);
+    lean = slope * pivot;
+    vGust = max(wave, 0.0);
+  }
   if (it.x > 99.5 || shadow && uExtras.z > 0.5) gust = 0.0; // swayingSun bends the stored shadows itself
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   for (int i = 0; i < ${SLOTS}; i++) {
@@ -136,16 +147,10 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
     world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
   }
   // Rotate the visible card and its pick IDs together about the root.
-  // The cached shadow map stays at rest, even when baked mid-gust.
-  if (blow > 0.0 && uGust.w > 0.0 && it.x < 99.5 && !shadow) {
-    float wave = gustAt(foot.xz);
-    if (wave != 0.0) {
-      vec2 lean = gustSlope(wave, tall);
-      vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
-      vec3 across = normalize(vec3(side.x, -dot(lean, side), side.y));
-      world += (up - vec3(0, 1, 0)) * q.y + (across - vec3(side.x, 0, side.y)) * q.x;
-      vGust = max(wave, 0.0);
-    }
+  if (dot(lean, lean) > 0.0) {
+    vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
+    vec3 across = normalize(vec3(side.x, -dot(lean, side), side.y));
+    world += (up - vec3(0, 1, 0)) * q.y + (across - vec3(side.x, 0, side.y)) * q.x;
   }
 }`;
 

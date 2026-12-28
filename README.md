@@ -234,11 +234,7 @@ affected rows.
 
 Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
-roots. Tall plants and climbing vines keep their height when viewed from above.
-
-Gusts move through the outdoor beds, turning leaves and bending stems in
-sequence. The greenhouse shelters the plants inside. Reduced motion turns
-these gusts off.
+roots. Tall plants and climbing vines stay upright.
 
 Sunlight moves across the garden with the visitor's clock. Plants cast
 soft shadows from a depth map that refreshes as the sun moves, the season
@@ -277,6 +273,10 @@ character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
+
+Gusts move through the outdoor beds, turning leaves and bending stems in
+sequence. The greenhouse shelters the plants inside. Reduced motion turns
+these gusts off.
 
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,

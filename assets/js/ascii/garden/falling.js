@@ -1,5 +1,6 @@
 // What falls and drifts through the garden, all of it written in characters. The weather brings rain and snow, the season blossom
 // in spring and leaves in autumn. In summer, dandelion seeds by day and fireflies after dark.
+import { DRIP, DRIP_VERTEX, dripInk } from "./drips.js";
 import { POLLINATOR } from "./pollinators.js";
 import { flight, insect, uniforms as insectUniforms } from "./draw/pollinators.js";
 import { FALLING_FRAGMENT, FALLING_VERTEX } from "../falling.js";
@@ -27,7 +28,7 @@ ${NOISE}
 ${LAMPS}
 ${FALLING_VERTEX}
 ${insectUniforms}
-uniform float uTime, uKind, uFog;
+uniform float uTime, uKind, uFog, uAfterRain;
 uniform vec4 uSky;
 uniform float uMany, uFall, uFallen, uSince; // how many there are, how fast rain falls and how far it has, and the age of the last note
 uniform vec2 uDrift, uWind; // how far the air has carried things, and how fast it moves now
@@ -87,6 +88,7 @@ void main() {
   vec4 a = four(n + 1.0), b = four(n + 4001.0);
   vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
   ${flight}
+  ${DRIP_VERTEX}
   vec3 at, u, v, tone; // where it is, and which way it lies
   float solid = 1.0, size, facing = 1.0, sort = 0.0, falls = 1.0; // metres a second
   vec2 detail = vec2(0);
@@ -289,6 +291,7 @@ void main() {
   ${insect(at)}
   vec3 tone = vTone.rgb;
   float solid = vTone.a * uShown, px = vShape.w;
+  ${dripInk(at)}
   if (kind == ${RAIN}) { // one after another, fainter towards the tail
     float along = dot(d, vOnto.xy) / (px * ROOM) + 0.5 * vOnto.w;
     float ink = letter(${at(STALK)}, vec2(dot(d, vec2(-vOnto.y, vOnto.x)) / px, (0.5 - fract(along)) * ROOM), px) * solid * mix(0.45, 1.0, (floor(along) + 1.0) / vOnto.w);
@@ -430,6 +433,9 @@ export function now(state, view, level, season, night) {
   const batches = amounts.filter(([, amount]) => amount > 0.01).map(([kind, amount]) => {
     const many = COUNT[kind] * amount * share;
     return { count: Math.ceil(many), uniforms: { ...uniforms, uKind: [kind], uMany: [many] }, arrays: kind === LEAF || kind === PETAL ? arrays : undefined };
+  });
+  if (state.drips?.length) batches.push({
+    count: state.drips.length / 4, uniforms: { uKind: [DRIP], uAfterRain: [air.afterRain] }, arrays: { uLoose: state.drips },
   });
   if (state.flights?.length) batches.push({
     count: state.flights.length / 6, uniforms: { uKind: [POLLINATOR] }, arrays: { uFlights: state.flights },

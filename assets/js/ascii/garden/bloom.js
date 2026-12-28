@@ -12,13 +12,13 @@ function smooth(t) {
 // The small, continuous sway from shaders.js. Keep the hash in float precision.
 const f = Math.fround;
 const fract = x => x - Math.floor(x);
-function hash(x, y) {
+export function hash(x, y) {
   x = fract(f(x * f(123.34)));
   y = fract(f(y * f(456.21)));
   const d = f(f(x * f(x + f(45.32))) + f(y * f(y + f(45.32))));
   return fract(f(f(x + d) * f(y + d)));
 }
-function sway(time, seed) {
+export function sway(time, seed) {
   const x = time * 0.45 + seed * 40, y = seed * 9;
   const i = Math.floor(x), j = Math.floor(y), u = smooth(x - i), v = smooth(y - j);
   return (1 - v) * ((1 - u) * hash(i, j) + u * hash(i + 1, j)) +

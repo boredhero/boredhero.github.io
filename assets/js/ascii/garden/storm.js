@@ -2,6 +2,7 @@
 import { SUN_STRENGTH } from "./sun.js";
 
 export const AIR = `
+uniform float uAfterRain;
 uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
 uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
 uniform vec3 uExtras; // on Ultra: reflections, light in the air, swaying shadows. See EXTRAS in quality.js
@@ -39,7 +40,7 @@ void overcast(vec3 rd, inout vec4 c) {
 vec4 reflected(vec3 q, vec3 rd, vec2 shake); // below, once the things it can show are known
 // Rain darkens the bricks and lies in the dips between them, where the lamps are upside down
 void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
-  float wet = uAir.y, dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3), from = mix(0.95, 0.56, wet), pool = smoothstep(from, from + 0.05, dip);
+  float wet = uAir.y, dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3), from = mix(0.95, 0.56, wet) - 0.07 * uAfterRain, pool = smoothstep(from, from + 0.05, dip);
   c.x *= 1.0 - 0.3 * wet; dye.rgb *= mix(vec3(1.0), vec3(0.84, 0.86, 1.02), wet);
   if (pool < 0.5) return;
   vec2 over = q.xz + rd.xz * 2.2 / max(-rd.y, 0.05); // where the reflected view passes the lamps
@@ -61,6 +62,13 @@ void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
     c.x = mix(0.55 * lum, seen.x + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.3 * ring, clear_);
     c.z = seen.z * clear_;
     dye.rgb = mix(water, mix(dye.rgb, bulbColor(z, side), min(glow, 0.8)), clear_);
+  }
+  if (uAfterRain > 0.0) {
+    float rim = 1.0 - smoothstep(from + 0.03, from + 0.065, dip);
+    float sun = smoothstep(0.20, 0.68, uDirectSun.w);
+    c.x += uAfterRain * (1.0 - uSky.w) * (0.04 + rim * (0.17 + 0.2 * sun));
+    dye.rgb = mix(dye.rgb, vec3(0.62, 0.83, 0.99), 0.38 * uAfterRain);
+    dye.rgb = mix(dye.rgb, vec3(1.0, 0.9, 0.68), 0.68 * uAfterRain * rim * sun);
   }
 }
 // Fog lies low and thickens with distance: density falls off with height, summed along the line of sight.
@@ -154,5 +162,5 @@ export function stormLight(air, sun, moon) {
 let bolt, turned = 0; // a bolt strikes in front of whoever is looking, then stays put
 export function airUniforms(air, { eye, target }) {
   if (air.bolt !== bolt) { bolt = air.bolt; turned = Math.atan2(target[0] - eye[0], target[2] - eye[2]) + bolt[0] * 0.7; }
-  return { uAir: [air.cover, air.wet, air.fog, air.flash], uGale: [air.rain, air.wind, turned, bolt[1]], uCarried: air.drift, uBlown: [air.blown] };
+  return { uAfterRain: [air.afterRain], uAir: [air.cover, air.wet, air.fog, air.flash], uGale: [air.rain, air.wind, turned, bolt[1]], uCarried: air.drift, uBlown: [air.blown] };
 }

@@ -248,10 +248,6 @@ location. When the moon is new or below the horizon, dim skylight and
 the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
-Look up on a clear night for an occasional shooting star. Around the
-Perseids in mid-August and the Geminids in mid-December, a handful
-may cross the sky together. Reduced motion keeps the sky free of meteors.
-
 Short contact shadows anchor stems and low fruit to the soil and darken
 the seams along the raised beds. Each row has the same columns, so shadows
 can find the nearest row and column independently. When the camera is
@@ -275,6 +271,10 @@ At dawn and dusk, exposed surfaces pick up the sky's colors.
 Bright surfaces keep more shading detail as they approach the brightest
 character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
+
+Look up on a clear night for an occasional shooting star. Around the
+Perseids in mid-August and the Geminids in mid-December, a handful
+may cross the sky together. Reduced motion keeps the sky free of meteors.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
 

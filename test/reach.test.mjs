@@ -46,3 +46,8 @@ test("Percy and holiday decorations use the same ground distance", () => {
     assert.equal(hits(id)[0].id, id);
   }
 });
+
+test("the view stays level while walking", () => {
+  const heights = Array.from({ length: 50 }, (_, i) => camera({ roam: { x: 0, z: i * 0.1, yaw: 0, stride: i * 0.062 } }).eye[1]);
+  assert.equal(new Set(heights).size, 1);
+});

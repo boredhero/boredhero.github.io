@@ -1,13 +1,15 @@
 // GLSL shared by every scene, plus the pass that turns scene cells into text.
 
-// Keep the opening pose. The meadow and trees advance at 90% speed in both passes.
+// Keep the opening pose. The night sky, the trees and the meadow then drift at half speed in both passes:
+// they never stop, and any faster is tiring to stand in front of.
 export const START_TIME = 40;
 export const WIND = `
 uniform float uBlown; // how far a strong wind has hurried things along, in seconds
-float windTime() {
+float slowTime() {
   const float start = float(${START_TIME});
-  return start + (uTime - start) * 0.9 + uBlown;
-}`;
+  return start + (uTime - start) * 0.5;
+}
+float windTime() { return slowTime() + uBlown; }`;
 
 export const VERTEX = `#version 300 es
 void main() {
@@ -48,6 +50,8 @@ uniform vec2 uCell, uCenter;
 uniform float uScale, uTime, uScroll;
 uniform sampler2D uPast, uPastDye; // the previous frame
 uniform float uKeep; // how much of it to keep
+uniform vec3 uPastEye, uPastTarget; // its camera
+uniform float uFollow; // focal length, for scenes that say how far off things are. Otherwise 0
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
 uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
@@ -60,6 +64,18 @@ ${MATERIALS}
 ${NOISE}
 float cellHeight() { return uCell.y / uScale; }
 ${body}
+// Which character showed this very spot in the previous frame. Looking there, rather than at the same place
+// on screen, keeps the picture steady without smearing it when the camera moves.
+ivec2 cameFrom() {
+  if (uFollow <= 0.0) return ivec2(gl_FragCoord.xy);
+  vec2 p = (gl_FragCoord.xy * uCell - uCenter) / uScale;
+  vec3 f = normalize(uTarget - uEye), r = normalize(cross(vec3(0, 1, 0), f));
+  vec3 v = uEye - uPastEye + normalize(r * p.x + cross(f, r) * p.y + f * uFollow) * away;
+  f = normalize(uPastTarget - uPastEye); r = normalize(cross(vec3(0, 1, 0), f));
+  float deep = dot(v, f);
+  if (deep < 0.05) return ivec2(-1);
+  return ivec2(floor((vec2(dot(v, r), dot(v, cross(f, r))) * uFollow / deep * uScale + uCenter) / uCell));
+}
 void main() {
   vec2 p = (gl_FragCoord.xy * uCell - uCenter) / uScale;
   float ring = 0.0;
@@ -78,8 +94,8 @@ void main() {
   if (c.y > 0.5) c.x += ring * 0.3 * (0.3 + c.x);
   outDye = clamp(dye, 0.0, 1.0);
   float level = pow(clamp(c.x, 0.0, 1.0), 0.72);
-  if (uKeep > 0.0) { // ease towards the new brightness, so small sways do not flicker
-    ivec2 i = ivec2(gl_FragCoord.xy);
+  ivec2 i = uKeep > 0.0 ? cameFrom() : ivec2(-1);
+  if (all(greaterThanEqual(i, ivec2(0))) && all(lessThan(i, textureSize(uPast, 0)))) { // ease towards the new brightness, so small sways do not flicker
     vec4 past = texelFetch(uPast, i, 0), pastDye = texelFetch(uPastDye, i, 0);
     float same = abs(past.g - c.y / 32.0) < 0.01 ? uKeep : uKeep * 0.65;
     level = mix(level, past.r, same);
@@ -90,8 +106,8 @@ void main() {
 }`;
 
 const FLOW = `${WIND}
-// The sky shares these strokes, but keeps its own pace.
-float flowTime(int kind) { return kind == 22 ? uTime : windTime(); }
+// The sky shares these strokes, but no wind hurries it.
+float flowTime(int kind) { return kind == 22 ? slowTime() : windTime(); }
 bool flows(int mat) { return mat > 20 && mat < 24; }`;
 
 // Share the motion equations between the cache, its coverage test and the direct path.

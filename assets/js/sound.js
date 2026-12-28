@@ -18,7 +18,7 @@ const CLIPS = {
 };
 const LOUDEST = 0.8; // the master level at full volume
 const EVERY = 100; // milliseconds between updates
-const FOOTFALL = Math.PI / 5; // of the walk's stride, in step with the bobbing view
+const FOOTFALL = Math.PI / 5; // of the walk's stride
 
 export const under = ({ x, z }) => Math.abs(x) < GLASS.half && z > GLASS.from && z < GLASS.to; // the greenhouse roof
 export const onBricks = (at) => Math.abs(at.x) < 1 && at.z > FENCE.from && at.z < FENCE.to && !under(at);

@@ -27,9 +27,10 @@ function blossom(plants, index, stage, frame, ripe) {
   }
 }
 
-export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe, frame) {
+export function pollinators({ time = 0, sky, calm, nearby }, eye, fwd, air, growth, ripe, frame) {
   const light = Math.max(0, Math.min(sky[1], 1 - 8 * (air.rain + air.snow), 2.5 - 4 * air.wind, 1 - air.fog));
   const flights = [], butterflies = [];
+  if (nearby) nearby.buzz = 0;
   if (light < 0.02) return { flights, butterflies };
   const t = calm ? 0 : time;
   for (const { bed: [x, z], plants } of patches) {
@@ -52,6 +53,11 @@ export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe
       const distance = Math.hypot(px - eye[0], py - eye[1], pz - eye[2]);
       if (distance >= 8) continue;
       if (monarch) butterflies.push([px, py, pz]);
+      // Listen before frustum culling. A bee behind your shoulder still buzzes.
+      if (nearby && !monarch && distance < 3.5) {
+        const buzz = light * (1 - distance / 3.5) ** 2 * (0.24 + 0.76 * arc);
+        if (buzz > nearby.buzz) { nearby.buzz = buzz; nearby.beeX = px; nearby.beeZ = pz; }
+      }
       if ((px - eye[0]) * fwd[0] + (pz - eye[2]) * fwd[1] < -1.5) continue;
       const dir = (to[0] - from[0]) * fwd[1] < (to[2] - from[2]) * fwd[0] ? -1 : 1;
       const flap = 0.5 + 0.5 * Math.cos(t * (monarch ? 5 : 28) + seed * 6 + 4 * arc);

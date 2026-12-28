@@ -6,7 +6,7 @@ export function createBrush(plants, order, height) {
   const moving = new Map(), angle = new Float32Array(plants.length);
   let walker, x, z, last;
 
-  function update({ roam, time, calm }, ids) {
+  function update({ roam, time, calm, nearby }, ids) {
     if (!roam || calm || walker !== roam || time < last) {
       if (moving.size) { angle.fill(0); moving.clear(); }
       walker = calm ? undefined : roam;
@@ -32,6 +32,7 @@ export function createBrush(plants, order, height) {
         if (ahead < 0 || Math.abs(across) >= reach || tall < 0.35 || tall + BED.height < roam.y) continue;
         const pressure = Math.min(1, (1.6 - Math.sqrt(d2)) * Math.min(1, tall),
           (reach - Math.abs(across)) * 2 / reach);
+        if (nearby && !nearby.leaves && pressure > 0.12) nearby.leaves = plant;
         let stem = moving.get(id);
         if (!stem) {
           stem = { x: 0, z: 0, vx: 0, vz: 0, targetX: 0, targetZ: 0 };

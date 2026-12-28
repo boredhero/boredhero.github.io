@@ -1,6 +1,7 @@
 // The garden's sounds, heard only while playing. They follow the weather, the hour, the season and where you stand.
 // Nothing is made or fetched before play starts with the volume up, and each file waits until it is first needed.
-import { FENCE, GLASS } from "./ascii/garden/plan.js";
+import { effect } from "./garden-effects.js";
+import { BED, BEDS, FENCE, GLASS } from "./ascii/garden/plan.js";
 
 const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
 const NAMES = ["rain", "glass", "wind", "crickets", "cicadas", "minmin", "birds", "thunder", "steps", "pluck"];
@@ -23,6 +24,21 @@ const FOOTFALL = Math.PI / 5; // of the walk's stride
 export const under = ({ x, z }) => Math.abs(x) < GLASS.half && z > GLASS.from && z < GLASS.to; // the greenhouse roof
 export const onBricks = (at) => Math.abs(at.x) < 1 && at.z > FENCE.from && at.z < FENCE.to && !under(at);
 export const loudness = (volume) => LOUDEST * volume ** 1.6; // even steps to the ear
+
+// Side of the listener, softened when the source is almost underfoot.
+function direction(roam, x, z) {
+  const dx = x - roam.x, dz = z - roam.z, yaw = roam.yaw || 0;
+  return 0.88 * (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / Math.max(0.35, Math.hypot(dx, dz));
+}
+
+function landing({ x, y, z }) {
+  if (!y) return Math.abs(x) < 0.98 + 0.05 * Math.sin(2.3 * z) || under({ x, z }) ? "brick" : "soil";
+  for (const [cx, cz] of BEDS) {
+    const rim = Math.min(BED.width - Math.abs(x - cx), BED.length - Math.abs(z - cz));
+    if (rim >= -0.28) return rim < 0.06 ? "wood" : "soil";
+  }
+  return "soil";
+}
 
 // How loud and how bright everything should be. Fills in and returns to.
 export function levels(air, hour, [spring, summer, autumn, winter], inside, to = {}) {
@@ -63,6 +79,7 @@ export class Sound {
   constructor({ Context = globalThis.AudioContext ?? globalThis.webkitAudioContext, random = Math.random } = {}) {
     Object.assign(this, { Context, random, playing: false, hidden: false, volume: 0.5, muted: false });
     this.to = {};
+    this.nearby = {}; // filled during the same pass that places plants, birds and bees
     this.buffers = {}; // name to its decoded sound, null while it is on the way, false after it failed
     this.loops = {};
     this.shots = new Set();
@@ -107,6 +124,9 @@ export class Sound {
       this.started = true;
     } else if (this.context && this.started) {
       this.started = false;
+      this.airborne = false;
+      this.nearby.leaves = null;
+      this.stopBee();
       this.ease(this.master.gain, 0, this.hidden ? 0.08 : 0.25);
       clearTimeout(this.rest);
       this.rest = setTimeout(() => this.sleep(), this.hidden ? 500 : 1600);
@@ -226,22 +246,62 @@ export class Sound {
     loop.idle = undefined;
     this.ease(loop.gain.gain, level, name === "glass" ? 0.17 : 0.4);
   }
-  // Plays one clip of a file, never the same one twice running
-  shot(name, { clip, level, to = this.mix, delay = 0, rate = 1, side = 0, upTo }) {
-    const buffer = this.get(name);
-    if (!buffer) return false;
+  // A single looping wingbeat follows the loudest nearby bee.
+  buzz(roam) {
+    const { buzz, beeX, beeZ } = this.nearby;
+    if (!(buzz > 0.005)) {
+      this.stopBee();
+      return;
+    }
+    if (!this.bee) {
+      const source = this.context.createBufferSource(), pan = this.pan(0, this.wall);
+      const gain = this.gain(0, pan);
+      source.buffer = this.buffers.bee ??= effect(this.context, "bee");
+      source.loop = true;
+      source.connect(gain);
+      source.start();
+      this.bee = { source, gain, pan };
+    }
+    const { source, gain, pan } = this.bee;
+    this.ease(gain.gain, 0.21 * buzz, 0.08);
+    this.ease(source.playbackRate, 0.93 + 0.22 * buzz, 0.1);
+    if (pan.pan) this.ease(pan.pan, direction(roam, beeX, beeZ), 0.065);
+  }
+  stopBee() {
+    if (!this.bee) return;
+    const { source, gain, pan } = this.bee;
+    this.bee = undefined;
+    this.ease(gain.gain, 0, 0.025);
+    for (const param of [gain.gain, source.playbackRate, pan.pan]) this.eased.delete(param);
+    source.onended = () => gain.disconnect();
+    source.stop(this.context.currentTime + 0.14);
+  }
+
+  // Play a synthesized effect or a clip from a file, varying the take.
+  shot(name, { clip, level, to = this.mix, delay = 0, rate = 1, side = 0, upTo, bird }) {
     const clips = CLIPS[name];
-    clip ??= Math.floor(this.random() * clips.length);
-    if (clip === this.last[name]) clip = (clip + 1) % clips.length;
-    this.last[name] = clip;
-    const [start, length] = clips[clip], source = this.context.createBufferSource();
-    const gain = this.gain(level, this.pan(side, to)), first = upTo ? this.filter("lowpass", upTo, gain) : gain;
+    const buffer = clips ? this.get(name) : (this.buffers[name] ??= effect(this.context, name));
+    if (!buffer) return false;
+    const source = this.context.createBufferSource(), pan = this.pan(side, to);
+    const gain = this.gain(level, pan), first = upTo ? this.filter("lowpass", upTo, gain) : gain;
+    if (bird && pan.pan) this.singer = { x: bird.x, z: bird.z, pan: pan.pan };
     source.buffer = buffer;
     source.playbackRate.value = rate;
     source.connect(first);
-    source.onended = () => { this.shots.delete(source); gain.disconnect(); };
+    source.onended = () => {
+      this.shots.delete(source);
+      gain.disconnect();
+      if (pan.pan && this.singer?.pan === pan.pan) this.singer = undefined;
+      this.eased.delete(pan.pan);
+    };
     this.shots.add(source);
-    source.start(this.context.currentTime + delay, start - 0.02, length + 0.08);
+    if (clips) {
+      clip ??= Math.floor(this.random() * clips.length);
+      if (clip === this.last[name]) clip = (clip + 1) % clips.length;
+      this.last[name] = clip;
+      const [start, length] = clips[clip];
+      source.start(this.context.currentTime + delay, start - 0.02, length + 0.08);
+    } else source.start();
     return true;
   }
   between(low, high) { return low + (high - low) * this.random(); }
@@ -260,12 +320,30 @@ export class Sound {
   // Called for every frame drawn while playing. Most of them return at once.
   update(now, state, play) {
     if (!this.running || !state.roam) {
+      this.airborne = false;
+      this.nearby.leaves = null;
       this.stride = state.roam?.stride ?? 0; // no catch-up footstep when sound resumes
       return;
     }
-    this.walk(state.roam);
+    const { roam } = state, leaves = this.nearby.leaves;
+    this.nearby.leaves = null;
+    if (leaves && now >= (this.nextRustle ?? 0)) {
+      const distance = Math.hypot(leaves.x - roam.x, leaves.z - roam.z);
+      if (distance < 4) {
+        this.shot("rustle", { level: 0.34 * (1 - distance / 4), rate: this.between(0.82, 1.19), side: direction(roam, leaves.x, leaves.z) });
+        this.nextRustle = now + 330;
+      }
+    }
+    if (this.airborne && roam.vy === null) {
+      this.shot(landing(roam), { level: 0.47, rate: this.between(0.92, 1.08) });
+      this.stride = roam.stride; // landing replaces any coincident footstep
+    }
+    this.airborne = roam.vy != null;
+    this.walk(roam);
     if (now < this.due) return;
     this.due = now + EVERY;
+    this.buzz(roam);
+    if (this.singer) this.ease(this.singer.pan, direction(roam, this.singer.x, this.singer.z), 0.08);
     const { air } = play.weather, time = this.context.currentTime, inside = under(state.roam);
     if (now >= this.season) { this.seasons = play.seasons(); this.season = now + 1000; }
     const to = levels(air, state.hour, this.seasons, inside, this.to);
@@ -301,8 +379,10 @@ export class Sound {
     if (to.birds < 0.02) this.nextBird = 0;
     else if (!this.nextBird) { this.get("birds"); this.nextBird = time + this.between(0.5, 3) / to.birds; }
     else if (time >= this.nextBird) {
-      const near = this.random() ** 2;
-      this.shot("birds", { level: 0.24 + 0.5 * near, upTo: 5000 + 9000 * near, to: this.wall, rate: this.between(0.94, 1.06), side: this.between(-0.85, 0.85) });
+      const { bird } = this.nearby;
+      const near = bird ? 1 - Math.hypot(bird.x - roam.x, bird.z - roam.z) / 12 : this.random() ** 2;
+      const side = bird ? direction(roam, bird.x, bird.z) : this.between(-0.85, 0.85);
+      this.shot("birds", { level: 0.24 + 0.5 * near, upTo: 5000 + 9000 * near, to: this.wall, rate: this.between(0.94, 1.06), side, bird });
       this.nextBird = time + this.between(3, 10) / to.birds;
     }
   }

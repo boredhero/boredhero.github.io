@@ -30,6 +30,10 @@ class FakeContext {
   createBiquadFilter() { return this.node("filter"); }
   createStereoPanner() { return this.node("pan"); }
   createDynamicsCompressor() { return this.node("limiter"); }
+  createBuffer(channels, length, sampleRate) {
+    const samples = new Float32Array(length);
+    return { channels, length, sampleRate, data: "", getChannelData: () => samples };
+  }
   createBufferSource() { return this.node("source"); }
   createAnalyser() { return this.node("ear"); }
   async decodeAudioData(data) { return { data }; }
@@ -324,4 +328,111 @@ test("cicadas drone on hot dry days only, and one calls a few times before it re
   assert.ok(calls.length >= 4);
   assert.ok(calls.slice(1, 4).every((time, i) => time - calls[i] > 7 && time - calls[i] < 8));
   assert.ok(calls.length === 4 || calls[4] - calls[3] > 13);
+});
+
+test("bees and birds are audible behind the listener and swap ears when turning", async (t) => {
+  const g = garden(t);
+  const { sound, state } = g, { nearby } = sound;
+  sound.play(true);
+  state.hour = 8.3;
+  Object.assign(state.roam, { x: 0, z: 13.3, yaw: 0, y: 0, vy: null, pace: [0, 0] });
+  const { default: scene } = await import("../assets/js/ascii/scenes/garden.js");
+  scene.play.setDate(new Date(2026, 6, 15));
+  Object.assign(state, { nearby, time: 40, sky: [0, 1, 0, 0], halfWidth: 1.95, step: 0,
+    date: new Date(2026, 6, 15), pointer: [0, 0], pitch: 0 });
+  function draw(kind = "clear") {
+    scene.play.weather.choose({ kind, strength: 0.8, wind: 0.15 });
+    const view = scene.camera(state), uniforms = scene.uniforms(state, view);
+    scene.cards.update(state);
+    for (const visitor of scene.cards.wildlife) visitor.update(state, view, uniforms);
+  }
+  draw();
+  await g.run(0.2);
+  const first = sound.bee;
+  assert.ok(first.gain.gain.value > 0 && first.pan.pan.value > 0);
+  assert.ok(nearby.bird && nearby.bird.x < 0);
+  sound.nextBird = 0.21;
+  await g.run(0.2);
+  assert.ok(sound.singer.pan.value < 0);
+  state.roam.yaw = Math.PI;
+  draw();
+  await g.run(0.2);
+  assert.equal(sound.bee, first);
+  assert.ok(first.pan.pan.value < 0 && sound.singer.pan.value > 0);
+  draw("storm");
+  await g.run(0.2);
+  assert.equal(sound.bee, undefined);
+  assert.ok(first.source.stopped);
+  assert.ok(!sound.eased.has(first.pan.pan));
+  assert.equal(nearby.bird, null);
+});
+
+test("a landing replaces the step on that frame and uses the surface underfoot", async (t) => {
+  const g = garden(t);
+  const { sound, state: { roam } } = g;
+  sound.play(true);
+  let last = 0;
+  for (const [x, y, z, surface] of [[0, 0, 3.4, "brick"], [1.03, 0.34, 3.4, "wood"],
+    [2.15, 0.34, 3.4, "soil"], [4, 0, 3.4, "soil"], [0, 0, 22, "brick"]]) {
+    Object.assign(roam, { x, y, z, vy: -2 });
+    await g.run(0.1);
+    const before = sound.shots.size;
+    assert.equal(before, last);
+    roam.vy = null;
+    roam.stride++;
+    await g.run(0.2);
+    assert.equal(sound.shots.size, ++last);
+    assert.equal([...sound.shots].at(-1).buffer, sound.buffers[surface]);
+  }
+  assert.equal(g.playing("steps").length, 0);
+  assert.ok(!g.asked.some(name => ["soil", "wood", "brick"].includes(name)));
+});
+
+test("rustles are directional and limited, and muting prevents stale sounds", async (t) => {
+  const g = garden(t);
+  const { sound, state: { roam } } = g;
+  sound.play(true);
+  Object.assign(sound.nearby, { beeX: 1, beeZ: 8, buzz: 0.7 });
+  for (let i = 0; i < 10; ++i) {
+    sound.nearby.leaves = { x: -1, z: 8 };
+    await g.run(0.1);
+  }
+  assert.equal(sound.shots.size, 3);
+  for (const shot of sound.shots) {
+    assert.equal(shot.buffer, sound.buffers.rustle);
+    assert.ok(shot.to[0].to[0].pan.value < 0);
+  }
+  const bee = sound.bee;
+  roam.vy = -1;
+  await g.run(0.1);
+  sound.set({ muted: true });
+  assert.ok(bee.source.stopped);
+  sound.nearby.leaves = { x: 1, z: 8 };
+  await g.run(0.4);
+  roam.vy = null;
+  sound.set({ muted: false });
+  await g.run(0.2);
+  assert.equal(sound.shots.size, 3);
+  assert.equal(sound.bee.source.buffer, bee.source.buffer);
+  sound.play(true, true);
+  assert.equal(sound.bee, undefined);
+});
+
+test("generated effects stay within range, are distinct and use bounded memory", async (t) => {
+  const g = garden(t), { effect } = await import("../assets/js/garden-effects.js");
+  g.sound.play(true);
+  let bytes = 0;
+  const clips = [];
+  for (const name of ["bee", "rustle", "brick", "wood", "soil"]) {
+    const data = effect(g.context, name).getChannelData(0);
+    bytes += data.byteLength;
+    assert.ok(data.every(v => Math.abs(v) < 1));
+    assert.ok(data.some(v => Math.abs(v) > 0.1));
+    assert.equal(data[0], 0);
+    if (name !== "bee") assert.equal(data.at(-1), 0);
+    if (name === "bee") assert.ok(Math.abs(data[1] + data.at(-1)) < 0.01);
+    for (const clip of clips) assert.notDeepEqual(data, clip);
+    clips.push(data);
+  }
+  assert.equal(bytes, 144000);
 });

@@ -157,6 +157,7 @@ const scrollGoal = () => {
 
 function paint() {
   renderer.resize(level(), root.classList.contains("bare"));
+  state.nearby = sound.running ? sound.nearby : undefined;
   renderer.draw(state, level());
 }
 

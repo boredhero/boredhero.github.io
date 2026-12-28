@@ -327,9 +327,14 @@ away faster. Today's garden remembers recent snow on this device when storage is
 available. Calendar previews have their own temporary cover. Walk through snow and
 look back for boot prints. Percy leaves a smaller trail of paws. Both fill in as snow falls.
 
-While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
-drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,
-picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with
+While you play, rain, thunder and wind follow the weather. Rain drums on the
+greenhouse roof. Cicadas call on hot summer days and crickets at night.
+In stereo you can follow a bee between flowers, turn toward a bird on the
+fence or hear Percy rustling a plant. Picking and footsteps have their own
+sounds. Jump onto a wooden bed rim and listen for a hollow knock. Brick
+clicks and soft ground gives a quieter thud.
+
+The volume is in the scene settings. `assets/js/sound.js` mixes it with
 Web Audio. It makes nothing and fetches nothing until play starts with the volume up, and
 fetches each recording when it is first needed. Footsteps start loading when you
 begin moving on the brick path. The portfolio itself stays silent.

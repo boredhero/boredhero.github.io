@@ -153,6 +153,9 @@ monitors, and the browser remembers your choice.
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 
+In daylight, look along the side fences for cardinals, bluebirds and sparrows.
+Step close to a bird and watch it crouch, take off and find another picket.
+
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones
 the list starts folded each time you enter the garden. The total updates
@@ -219,13 +222,17 @@ what another tab may have saved there. The harvest totals are stored
 separately. When the berries started ripening is kept per tab, so each visit
 begins with some at every stage.
 
-All ten card families use the same vertex shader for placement. Each
+The ten plant, decoration and cat families share a placement shader. Each
 fragment shader includes the drawing for one family and its shared helpers.
 The `drawings` table in `assets/js/ascii/garden/draw/cards.js` lists those
 helpers in declaration order. When a drawing borrows a helper from another
 file, export the helper and add it to both families in the table. With
-`glslangValidator` on the path, `node --test` also checks that all ten
+`glslangValidator` on the path, `node --test` also checks that all
 shader pairs link, including those for plants out of season.
+
+Wildlife uses the same depth and reflection passes. Each visiting family has
+its own placement and drawing shaders, compiled on first sight. Its instances
+use a small pose array and leave the picking buffer empty where they appear.
 
 When the month changes, the renderer looks up programs by scene and card
 family, assembling shader source only for new families. It uploads the

@@ -13,7 +13,7 @@
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 //   inReach(id): whether a visible card is close enough to interact with
 //   wildlife (optional): separate non-pickable families, with their own vertex and fragment strings.
-//     update(view, camera) fills poses (vec4s for uPoses) and count once per frame, including for reflections.
+//     update(view, camera, uniforms) fills poses (vec4s for uPoses) and count once per frame, including for reflections.
 //   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
@@ -93,7 +93,6 @@ export class Cards {
     this.scene = scene;
     if (scene.cards.shadows) this.shadows = new scene.cards.shadows(renderer, scene.cards);
     if (scene.cards.contacts) this.contacts = new scene.cards.contacts(renderer, scene.cards);
-    this.wildlife = scene.cards.wildlife ?? [];
     this.programs = []; // by family
     this.batches = Array.from({ length: scene.cards.families }, () => []);
     const { data } = scene.cards;
@@ -175,7 +174,7 @@ export class Cards {
     const { gl } = this.renderer, { data, update } = this.scene.cards;
     this.resize();
     const { ids, dirty, shadowRevision } = update(view);
-    for (const visitor of this.wildlife) visitor.update(view, camera);
+    this.scene.cards.wildlife?.forEach(visitor => visitor.update(view, camera, uniforms));
     this.begin();
     if (dirty.length === data.height) {
       // A calendar change updates the whole table, including any pending picks.
@@ -243,7 +242,7 @@ export class Cards {
     };
     batches.forEach((batch, number) => draw(number, batch.length));
     // Visitors share the card targets, never the plant IDs or the cached sun maps.
-    if (!bounds) this.wildlife.forEach(({ count, poses }, i) => draw(batches.length + i, count, poses));
+    if (!bounds) this.scene.cards.wildlife?.forEach(({ count, poses }, i) => draw(batches.length + i, count, poses));
   }
 
   bind({ at }) {

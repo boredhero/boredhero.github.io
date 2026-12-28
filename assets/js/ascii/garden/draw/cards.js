@@ -1,9 +1,11 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
+import { MARIGOLD_PARTS, ruffles, stalks } from "./marigold.js";
 import { DISTANCE, PARTS, petals, stems } from "./zinnia.js";
 import { GLASS } from "../plan.js";
 import { GUST } from "../gust.js";
 import decor, { holiday, hats } from "./decor.js";
 import beans from "./beans.js";
+import { canopy } from "./canopy.js";
 import field, { vines } from "./field.js";
 import fruiting, { line, blade, tomato, bloom } from "./fruiting.js";
 import greens from "./greens.js";
@@ -60,6 +62,7 @@ SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not
 const placement = ({ cat, regrow, bed }) => `
 ${GROWTH}
 ${GUST}
+${canopy}
 // Pivot around the base when seen from above. Shallow views stay upright.
 vec3 tiltedUp(vec3 foot, vec2 way, float amount, float limit) {
   float angle = atan(uEye.y - foot.y, max(0.001, length(foot.xz - uEye.xz)));
@@ -87,6 +90,7 @@ float aside(int shape, float tall, int i, float seed) {
   return s * (big ? (j == 0 ? -0.088 : j == 1 ? 0.08 : j == 2 ? -0.066 : 0.05) : cherry ? (j == 1 ? 0.04 : -0.04) : j == 0 ? -0.042 : j == 1 ? 0.042 : -0.012);
 }
 ${stems(PICK_AT, regrow)}
+${stalks(PICK_AT, regrow)}
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vShoot = vec3(-1, 0, 0);
   vFace = 1.0;
@@ -140,14 +144,22 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   if (it.x > 99.5 || shadow && uExtras.z > 0.5) gust = 0.0; // swayingSun bends the stored shadows itself
   vHow = vec4(size, how.y, (gust + shake) * min(max(tall, 0.05), 1.2), atan(side.y, side.x));
   if (gl_VertexID >= 4) {
-    int piece = gl_InstanceID % ${PARTS} - 1;
+    bool bush = it.x == 43.0;
+    int piece = gl_InstanceID % (bush ? ${MARIGOLD_PARTS} : ${PARTS}) - 1;
     float coverage = 1.0 - smoothstep(2.5, ${DISTANCE}, length(foot.xz - uEye.xz));
-    vShoot.xy = vec2(float(piece), coverage);
-    if (piece < 0 ? coverage == 1.0 : coverage == 0.0) { world = foot; q = vec2(0); return; }
+    if (bush) {
+      vShoot.x = piece < 0 ? -2.0 : float(piece); // -2 keeps just the leaves and buds
+    } else {
+      vShoot.xy = vec2(float(piece), coverage);
+      if (piece < 0 ? coverage == 1.0 : coverage == 0.0) { world = foot; q = vec2(0); return; }
+    }
     if (piece >= 0) {
       q = corner * 2.0 - 1.0;
-      world = zinniaPiece(id, piece, foot, side, how.w, body.z, q);
-      vShoot.z = (world.y - foot.y) / max(tall, 0.05);
+      if (bush) world = marigoldPiece(id, piece, foot, way, side, how.w, body.z, coverage, q);
+      else {
+        world = zinniaPiece(id, piece, foot, side, how.w, body.z, q);
+        vShoot.z = (world.y - foot.y) / max(tall, 0.05);
+      }
       vHow.z = 0.0; // the geometry has already bent with the wind
       return;
     }
@@ -178,6 +190,8 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   } else {
     world = foot + vec3(side.x * q.x, q.y + lift, side.y * q.x);
   }
+  // The sun pass keeps the upright silhouettes independent of the viewer.
+  if (!shadow && !low) openCanopy(int(it.x), foot, way, lift, world);
   // Rotate the visible card and its pick IDs together about the root.
   if (dot(lean, lean) > 0.0) {
     vec3 up = normalize(vec3(lean.x, 1.0, lean.y));
@@ -281,6 +295,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
 #if FAMILY == 2
+  if (vShoot.x == -2.0) it.z = 0.0;
   if (vShoot.x >= 0.0) up = vShoot.z; // q is local to each individual leaf
   // The card and the individual pieces cover complementary cells as
   // the plant recedes. Inside picking distance only the pieces remain.
@@ -305,7 +320,10 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   vec3 leaves = mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8);
   Ink ink;
 #if FAMILY == 2
-  if (vShoot.x >= 0.0) ink = zinniaInk(q, int(vShoot.x), pad, leaves, part);
+  if (vShoot.x >= 0.0) {
+    if (it.x == 43.0) ink = marigoldInk(q, int(vShoot.x), pad, leaves, it.y, part);
+    else ink = zinniaInk(q, int(vShoot.x), pad, leaves, part);
+  }
   else
 #endif
   {
@@ -369,7 +387,7 @@ export default function art(cards) {
     fragment(family) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return common + parts.join("\n") + plant + (family === 2 ? petals : "") + draw;
+      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw;
     },
   };
 }

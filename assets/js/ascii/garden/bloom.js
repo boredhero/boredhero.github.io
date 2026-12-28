@@ -48,6 +48,6 @@ export function bloomAt(p, [dx, dy, dz], scale, frame) {
     return [p.x + side * sx + up * gustStrength * gust[0], BED.height + y, p.z + side * sz + up * gustStrength * gust[1]];
   }
   const tilt = p.name === "marigold" ? Math.min(0.35, 0.45 * Math.max(0, Math.atan2(eye[1] - BED.height, far) - 0.21)) : 0;
-  const depth = p.name === "zinnia" ? (dz * sx - dx * sz) * scale * smooth((DISTANCE - far) / (DISTANCE - 2.5)) : high * Math.sin(tilt);
+  const depth = high * Math.sin(tilt) + (dz * sx - dx * sz) * scale * smooth((DISTANCE - far) / (DISTANCE - 2.5));
   return [p.x + sx * across - sz * depth, BED.height + high * Math.cos(tilt), p.z + sz * across + sx * depth];
 }

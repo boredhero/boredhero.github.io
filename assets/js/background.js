@@ -122,9 +122,10 @@ function labelWhen(time) {
   timeButton.textContent = text[0].toUpperCase() + text.slice(1);
   timeButton.setAttribute("aria-label", `Date and time: ${text}`);
 }
+const clockFormat = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
 function showHour() {
   const hour = hourNow(), now = chosenHour === null;
-  const time = new Date(2026, 0, 1, Math.floor(hour), Math.floor((hour % 1) * 60 + 0.01)).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const time = clockFormat.format(new Date(2026, 0, 1, Math.floor(hour), Math.floor((hour % 1) * 60 + 0.01)));
   labelWhen(now ? "now" : time);
   clockLabel.textContent = now ? `Now, ${time}` : time;
   if (Number(clockRange.value) % 24 !== hour) clockRange.value = hour; // both ends of the slider are midnight

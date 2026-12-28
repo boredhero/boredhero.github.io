@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 globalThis.location ??= { search: "" };
 const { forecast, KINDS } = await import("../assets/js/ascii/garden/weather.js");
-const { bolt, pace, pick, sprites, step, strip } = await import("../assets/js/weather-menu.js");
+const { bolt, pace, pick, sprites, step, strip, WeatherMenu } = await import("../assets/js/weather-menu.js");
 
 const now = { kind: "rain", wind: 0.4, strength: 0.5 }, gone = { fallen: 900, slid: 300, blown: 200, time: 4 };
 
@@ -58,4 +58,50 @@ test("the slider shows a colour for each spell that is not clear", () => {
 test("the page has a button for every kind, and the app has them too", () => {
   const controls = readFileSync("index.html", "utf8").match(/<!-- garden app: controls -->[^]*?<!-- \/garden app -->/)[0];
   assert.deepEqual([...controls.matchAll(/data-kind="(\w+)" aria-label="\w+"/g)].map((match) => match[1]), ["auto", ...KINDS]);
+});
+
+test("scrubbing the clock reuses the day's strip and the current forecast spell", () => {
+  const calls = { forecasts: 0, controls: 0, draws: [] };
+  let choice = null, background;
+  const weather = {
+    SPELL: 3,
+    chosen: () => choice,
+    choose: value => { choice = value; },
+    forecast() { calls.forecasts++; return now; },
+  };
+  const menu = Object.assign(Object.create(WeatherMenu.prototype), {
+    root: {}, button: {}, clock: { style: { setProperty(_, value) { background = value; } } },
+    shown: true, request: 0, changed() {},
+    updateControls() { calls.controls++; },
+    draw() { calls.draws.push(this.hour); },
+  });
+  const today = new Date(2026, 5, 12, 19, 59);
+  menu.refresh(weather, today, 19.75);
+  menu.refresh(weather, new Date(2026, 5, 12, 20), 20);
+  assert.deepEqual(calls, { forecasts: 8, controls: 1, draws: [19.75, 20] });
+  assert.notEqual(background, "none");
+  menu.refresh(weather, today, 21);
+  assert.equal(calls.controls, 2);
+  assert.equal(calls.forecasts, 8);
+  menu.refresh(weather, new Date(2026, 5, 13), 21);
+  assert.equal(calls.forecasts, 16);
+  assert.equal(calls.controls, 3);
+
+  menu.choose(now);
+  assert.equal(background, "none");
+  menu.refresh(weather, today, 6);
+  menu.refresh(weather, today, 0);
+  assert.equal(calls.controls, 5);
+  menu.choose({ ...now, wind: 0.9 });
+  assert.equal(calls.controls, 6);
+  menu.choose(null);
+  assert.equal(calls.forecasts, 24);
+  assert.notEqual(background, "none");
+
+  menu.refresh(undefined, today, 0);
+  assert.equal(menu.root.hidden, true);
+  assert.equal(background, "none");
+  menu.refresh(weather, today, 0);
+  assert.equal(menu.root.hidden, false);
+  assert.equal(calls.forecasts, 32);
 });

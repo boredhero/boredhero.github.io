@@ -264,6 +264,7 @@ const gust = gustTrack();
 
 // Percy moves before anything is drawn, so every pass agrees on where he is.
 export function uniforms(state, { eye, target }) {
+  percy.observe(state);
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
   const uGust = gust(state, air);

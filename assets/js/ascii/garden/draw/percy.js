@@ -3,6 +3,7 @@
 // Walking poses share paw placement with the contact shadow. Return x and
 // fractional lift so that the shadow softens as each foot leaves the path.
 export const GAIT = `
+uniform float uPercyPaw; // signed lift of the paw reaching for a butterfly
 vec2 passingPaw(float anchor, float phase) {
   return vec2(anchor + 0.075 * sin(phase), max(0.0, cos(phase)));
 }
@@ -162,10 +163,15 @@ Cat percy(vec2 q, int pose, vec4 state, float pad) {
     lay(oval(q, vec2(0.0, 0.175), vec2(0.18 + breath, 0.188)), tabby(sin(abs(q.x) * 62.0 + q.y * 16.0), 0.9 * smoothstep(0.06, 0.12, abs(q.x)), pad, 0.045), 0.8, 0.5 - q.x * 1.5, cat);
     lay(oval(vec2(abs(q.x), q.y), vec2(0.122, 0.072), vec2(0.082, 0.077)), tabby(sin(q.y * 80.0), 0.7, pad, 0.035), 0.84, 0.4, cat);
     bib(q, vec2(0.0, 0.25), vec2(0.095, 0.115), cat);
-    leg(q, vec2(-0.047, 0.17), vec2(-0.05, 0.024), 0.035, pad, cat);
-    float wash = uPercyMore.x;
-    if (wash < 0.05) leg(q, vec2(0.047, 0.17), vec2(0.05, 0.024), 0.035, pad, cat);
-    vec2 h = q - vec2(purr * 0.02 * sin(uTime * 2.2), 0.405 + breath - 0.028 * wash); h = nod(h);
+    float wash = uPercyMore.x, lift = abs(uPercyPaw), paw = uPercyPaw < 0.0 ? -1.0 : 1.0;
+    leg(q, vec2(-0.047 * paw, 0.17), vec2(-0.05 * paw, 0.024), 0.035, pad, cat);
+    if (wash < 0.05) {
+      vec2 shoulder = vec2((0.047 + lift * 0.04) * paw, 0.17 + 0.06 * lift);
+      vec2 foot = vec2((0.05 + 0.19 * lift * (2.0 - lift)) * paw, 0.024 + 0.286 * lift);
+      leg(q, shoulder, foot, 0.035, pad, cat);
+    }
+    vec2 lean = uPercyLook.xy * vec2(0.021, 0.017) * uPercyMood.z;
+    vec2 h = q - lean - vec2(purr * 0.02 * sin(uTime * 2.2), 0.405 + breath - 0.028 * wash); h = nod(h);
     face(h, 1.0, blink, true, pad, cat); whiskers(h, 1.0, pad, cat); hat(h / 1.0, int(uHoliday + 0.5), true, pad / 1.0, cat);
     if (wash >= 0.05) { // washing: a paw comes up to be licked
       float lick = sin(uTime * 5.5);

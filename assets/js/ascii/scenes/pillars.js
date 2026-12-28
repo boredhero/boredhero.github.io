@@ -11,7 +11,7 @@ export default {
   colors: { flowLo: "#4a3048", flowHi: "#b58fae", accent: "#ff9d8a" },
   camera: orbit({ center: [0, 0], aim: 3.3, radius: 16, height: 2.5, lift: 0.6, focal: FOCAL }),
   mist: 0.34,
-  body: `
+  body: /* glsl */ `
 const float STEP = 3.7;      // grid spacing
 const float FAR = 58.0;
 vec3 eye; float focal; vec3 lamp;

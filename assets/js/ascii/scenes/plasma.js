@@ -7,7 +7,7 @@ export default {
   horizon: 0,
   mist: 0.1,
   uniforms: ({ pointer, pointerOn }) => ({ uPointer: pointer, uPointerOn: [pointerOn] }),
-  body: `
+  body: /* glsl */ `
 uniform vec2 uPointer;
 uniform float uPointerOn;
 const float TURN = 6.2831853;

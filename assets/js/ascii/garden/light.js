@@ -7,7 +7,7 @@ import { GRID, MIN, SIZE, THICKEST, leaves, sameSizes } from "./foliage.js";
 const f = (v) => v.toFixed(3);
 const list = (v) => v.map(f).join(", ");
 
-export const LAMPS = `
+export const LAMPS = /* glsl */ `
 const vec3 MAP_MIN = vec3(${list(MIN)}), MAP_SIZE = vec3(${list(SIZE)});
 const float GLASS_FROM = ${f(GLASS.from)}, GLASS_TO = ${f(GLASS.to)}, GLASS_HALF = ${f(GLASS.half)};
 const float LAMP_GAP = 1.15, LAMPS_FROM = ${f(FENCE.from + 1)}, LAMPS_TO = 48.0;
@@ -36,7 +36,7 @@ vec3 bulbColor(float z, float side) { // plain bulbs, or the colours of the day
   return n % 2 == 0 ? vec3(1.0, 0.8, 0.36) : vec3(1.0, 0.96, 0.9);
 }`;
 
-const BAKE = `#version 300 es
+const BAKE = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 uniform float uLayer;
@@ -60,7 +60,7 @@ float through(vec3 a, vec3 b, int steps) {
 }
 vec3 here() { return (MAP_MIN + MAP_SIZE * vec3(gl_FragCoord.xy, uLayer + 0.5) / vec3(${list(GRID)})).xzy; }`;
 
-const WALLS = `
+const WALLS = /* glsl */ `
 float walls(vec3 a, vec3 b) { // the greenhouse: brick stops light, glass lets most of it through
   if (max(a.z, b.z) < GLASS_FROM || min(a.z, b.z) > GLASS_TO) return 1.0;
   float k = 1.0;
@@ -77,7 +77,7 @@ float walls(vec3 a, vec3 b) { // the greenhouse: brick stops light, glass lets m
 }`;
 
 // First pass: light straight from the lamps
-const DIRECT = `${BAKE}
+const DIRECT = /* glsl */ `${BAKE}
 ${WALLS}
 void main() {
   vec3 q = here() + vec3(0, 0.05, 0), sum = vec3(0);
@@ -95,7 +95,7 @@ void main() {
 
 // Second pass: trace one bounce and sky visibility once. Keep the original
 // blue fill for daytime and a lamp-only result for the moving moon at night.
-const BOUNCE = `${BAKE}
+const BOUNCE = /* glsl */ `${BAKE}
 uniform highp sampler3D uDirect;
 layout(location = 1) out vec4 lampOnly;
 vec3 direct(vec3 q) { vec3 l = texture(uDirect, onMap(q)).rgb; return l * l * 2.0; }
@@ -125,7 +125,7 @@ void main() {
   lampOnly = vec4(sqrt(clamp(lamps * 0.5, 0.0, 1.0)), open / most);
 }`;
 
-export const LIGHT_IN_SCENE = `
+export const LIGHT_IN_SCENE = /* glsl */ `
 ${LAMPS}
 uniform highp sampler3D uLight, uLampOnly;
 uniform vec4 uPercy;

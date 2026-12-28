@@ -7,7 +7,7 @@ export function condensation({ sky, calm, time }, air, winter) {
   return [Math.min(1, cool + damp), calm ? 0 : time];
 }
 
-export const CONDENSATION = `
+export const CONDENSATION = /* glsl */ `
 uniform vec2 uCondensation; // dampness, animation time
 vec3 paneAt = vec3(0.0, 0.0, 1e4); // across, height and distance to the nearest vertical pane
 

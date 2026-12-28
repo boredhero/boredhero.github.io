@@ -2,7 +2,7 @@ import { FENCE } from "../plan.js";
 
 // Match the height and slight lean of the picket tips in scenes/garden.js.
 // Keep both hashes on the GPU so even the rounding matches the fence.
-export const vertex = count => `
+export const vertex = count => /* glsl */ `
 uniform vec4 uPoses[${count * 2}];
 flat out vec4 vBird, vWing;
 vec3 perch(float number, float side) {
@@ -33,7 +33,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   vWing = vec4(sin(angle), cos(angle), 0.11 * sin(clock * 4.5), 4.0 * tanh(4.0 * sin(clock * 2.0)));
 }`;
 
-export const fragment = `
+export const fragment = /* glsl */ `
 flat in vec4 vBird, vWing;
 bool insideBird(vec2 p, vec2 radius) {
   vec2 d = p / radius;

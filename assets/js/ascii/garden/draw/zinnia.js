@@ -3,7 +3,7 @@
 const SHOOTS = 5;
 export const PARTS = 1 + SHOOTS * 9, DISTANCE = 3.25;
 
-export const stems = (pickAt, regrow) => `
+export const stems = (pickAt, regrow) => /* glsl */ `
 // The stem and leaf pairs follow the same bending curve. The tip
 // moves with the usual wind and touch, with the root pinned in the soil.
 vec3 nodeAt(vec3 tip, vec2 bend, float h) {
@@ -44,7 +44,7 @@ vec3 zinniaPiece(int id, int piece, vec3 foot, vec2 side, float maturity, float 
 }
 `;
 
-export const petals = `
+export const petals = /* glsl */ `
 Ink zinniaInk(vec2 q, int piece, float pad, vec3 rgb, inout int part) {
   int section = piece % 9;
   Ink ink = Ink(vec4(0), rgb, -2.0);

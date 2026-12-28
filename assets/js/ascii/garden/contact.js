@@ -1,7 +1,7 @@
 import { GAIT } from "./draw/percy.js";
 import { SPAN } from "./soil.js";
 
-export const CONTACT_LIGHTING = `
+export const CONTACT_LIGHTING = /* glsl */ `
 uniform vec4 uPercyState;
 uniform vec4 uFox; // x, z, facing and contact strength. Zero off season.
 uniform float uPercySize;

@@ -47,7 +47,7 @@ float fruitScale(float ripe, bool bySize) {
   return bySize ? 0.25 + 0.75 * ripe : 0.35 + 0.65 * min(1.0, ripe * 1.4);
 }`;
 
-const shared = `
+const shared = /* glsl */ `
 uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, z, pose
 uniform float uPack, uPercySize, uHoliday, uBlown;
 uniform vec4 uGale; // rain, wind, and the lightning's place and shape
@@ -59,7 +59,7 @@ SHARED float vGust; // how much of the pale underside of a leaf shows
 SHARED float vFace; // how squashed a sunflower's head looks from here: 1 is not at all
 `;
 
-const placement = ({ cat, regrow, bed }) => `
+const placement = ({ cat, regrow, bed }) => /* glsl */ `
 ${GROWTH}
 ${GUST}
 ${canopy}
@@ -200,7 +200,7 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   }
 }`;
 
-const paint = ({ regrow }) => `
+const paint = ({ regrow }) => /* glsl */ `
 vec3 own; // the colour of this plant's produce
 float ripeness(int i) { // of one fruit, straight from when it was picked
   float picked = texelFetch(uCards, ivec2(${PICK_AT} + i / 4, vId), 0)[i % 4];
@@ -233,7 +233,7 @@ float aboveSoil(vec2 k, float level) {
 }
 ${kit}`;
 
-const crop = (name) => `
+const crop = (name) => /* glsl */ `
 Ink plant(vec2 q, int kind, float h, float seed, float pad, vec3 rgb, float dry) {
   Ink ink = Ink(vec4(0), rgb, -2.0);
   float row = seed * 37.0;
@@ -273,7 +273,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   return hit;
 }`;
 
-const draw = `
+const draw = /* glsl */ `
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
 #if FAMILY == 8 || FAMILY == 9

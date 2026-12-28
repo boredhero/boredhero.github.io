@@ -164,7 +164,9 @@ Percy can brush them loose as he passes, too. Look for tiny notches at
 the petal tips. In autumn, fine strokes trace the veins of tumbling leaves.
 
 On fair days, bees and monarch butterflies visit open flowers. Pick a bloom
-and the visitors look for another until it grows back.
+and the visitors look for another until it grows back. Each patch checks
+the highest flowers first. A resting bee looks up its next flower only
+when it needs to face it on screen.
 
 In daylight, look along the side fences for cardinals, bluebirds and sparrows.
 Step close to a bird and watch it crouch, take off and find another picket.

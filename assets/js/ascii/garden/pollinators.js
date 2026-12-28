@@ -1,5 +1,6 @@
 // A little circuit per flower patch. Keep the same routes when a flower is
 // picked, but skip its stop until the bloom grows back.
+import { bloomAt } from "./bloom.js";
 import { BED, BEDS, PLANTS } from "./plan.js";
 
 export const POLLINATOR = 7, LIMIT = 16;
@@ -13,26 +14,20 @@ for (const plant of PLANTS) {
   patch.plants.push(plant);
 }
 
-// A blossom sits on a card facing the viewer. Match place() and tiltedUp()
-// in draw/cards.js, so the feet stay on the flower as you walk around it.
-function blossom(plants, index, stage, eye, ripe) {
+function blossom(plants, index, stage, frame, ripe) {
   for (let i = 0; i < plants.length; i++) {
     const p = plants[(index + i) % plants.length];
-    const x = p.x - eye[0], z = p.z - eye[2], far = Math.max(0.001, Math.hypot(x, z));
-    const tilt = p.name === "marigold" ? Math.min(0.35, 0.45 * Math.max(0, Math.atan2(eye[1] - BED.height, far) - 0.21)) : 0;
     // Prefer the highest blossom, easier to reach above the other stems.
     let top = -1;
     for (let j = 0; j < p.slots.length; j++) {
       if ((top < 0 || p.slots[j][1] > p.slots[top][1]) && ripe(p, j, stage) > 0.65) top = j;
     }
     if (top < 0) continue;
-    const [dx, dy, dz] = p.slots[top], size = p.scale * stage.size;
-    const across = (dx * z - dz * x) * size / far, up = dy * size, back = up * Math.sin(tilt);
-    return [p.x + (z * across + x * back) / far, BED.height + up * Math.cos(tilt), p.z + (z * back - x * across) / far];
+    return bloomAt(p, p.slots[top], p.scale * stage.size, frame);
   }
 }
 
-export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe) {
+export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe, frame) {
   const light = Math.max(0, Math.min(sky[1], 1 - 8 * (air.rain + air.snow), 2.5 - 4 * air.wind, 1 - air.fog));
   const flights = [], butterflies = [];
   if (light < 0.02) return { flights, butterflies };
@@ -46,9 +41,9 @@ export function pollinators({ time = 0, sky, calm }, eye, fwd, air, growth, ripe
       const monarch = i === 0 && visitors > 1, seed = plants[i % plants.length].seed;
       const leg = t / ((monarch ? 3.3 : 2.1) + seed * 0.4) + seed * plants.length;
       const index = Math.floor(leg), stride = monarch ? first.crop.cols + 1 : 1;
-      const from = blossom(plants, index * stride, stage, eye, ripe);
+      const from = blossom(plants, index * stride, stage, frame, ripe);
       if (!from) break;
-      const to = blossom(plants, (index + 1) * stride, stage, eye, ripe);
+      const to = blossom(plants, (index + 1) * stride, stage, frame, ripe);
       const progress = Math.max(0, (leg - index - 0.36) / 0.64), arc = Math.sin(progress * Math.PI);
       const along = 0.5 - 0.5 * Math.cos(progress * Math.PI);
       const px = from[0] + (to[0] - from[0]) * along + arc * 0.08 * Math.sin(t * 5);

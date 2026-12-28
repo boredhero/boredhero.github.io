@@ -13,6 +13,7 @@
 //     The vertex shader gets vertices 4..7, one instance per part, same aId.
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
+//   bend (optional update result): encode motion in the fractional part of each instance ID
 //   inReach(id): whether a visible card is close enough to interact with
 //   wildlife (optional): separate non-pickable families, with their own vertex and fragment strings.
 //     update(view, camera, uniforms) fills poses (vec4s for uPoses) and count once per frame, including for reflections.
@@ -175,7 +176,8 @@ export class Cards {
   draw(view, camera, uniforms) {
     const { gl } = this.renderer, { data, update } = this.scene.cards;
     this.resize();
-    const { ids, dirty, shadowRevision } = update(view);
+    const { ids, dirty, shadowRevision, bend } = update(view);
+    this.bend = bend;
     this.scene.cards.wildlife?.forEach(visitor => visitor.update(view, camera, uniforms));
     this.begin();
     if (dirty.length === data.height) {
@@ -221,6 +223,7 @@ export class Cards {
     }
     let first = nearby;
     for (const batch of batches) { this.ids.set(batch, first); first += batch.length; }
+    if (!bounds) this.bend?.(this.ids, ids.length);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
     first = nearby;
     const draw = (number, count, poses) => {

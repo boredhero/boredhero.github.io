@@ -383,7 +383,12 @@ export class Renderer {
     gl.uniform1f(scene.at.uScale, this.scale);
     gl.uniform1f(scene.at.uTime, state.time);
     gl.uniform1f(scene.at.uScroll, state.scroll);
+    const last = this.fresh ? view : this.view ?? view;
+    this.view = view;
+    gl.uniform1f(scene.at.uFollow, view ? this.scene.play?.focal ?? 0 : 0);
     if (view) {
+      gl.uniform3f(scene.at.uPastEye, ...last.eye);
+      gl.uniform3f(scene.at.uPastTarget, ...last.target);
       gl.uniform3f(scene.at.uEye, ...view.eye);
       gl.uniform3f(scene.at.uTarget, ...view.target);
     }

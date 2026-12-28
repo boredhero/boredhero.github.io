@@ -242,6 +242,10 @@ changes or produce is picked. Percy has a small moving shadow map of his
 own. The garden also accounts for shade from the beds, fence, lamp posts
 and greenhouse frame.
 
+Passing clouds cast soft patches of shade across the beds. The wind carries
+them over the path, dimming the sunbeams as they pass. The patches fade
+under heavy cloud cover and turn off with reduced motion.
+
 At night, the moon shares those shadow maps. Its phase, height and
 position follow the date and local clock, using the time zone to estimate
 location. When the moon is new or below the horizon, dim skylight and

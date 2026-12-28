@@ -1,5 +1,6 @@
 // The painted sky compresses the sun's arc into the view. Its light travels
 // along the same arc in garden coordinates, independent of the camera.
+import { CLOUD_SHADOWS } from "./clouds.js";
 import { sunProgress } from "../heavens.js";
 
 export const SUN_STRENGTH = 0.72;
@@ -197,10 +198,17 @@ float structureSun(vec3 q) {
   return vis;
 }
 
+${CLOUD_SHADOWS}
+
 // Return the unscaled daylight reaching the surface for material shading.
 float shadeSun(vec3 q, bool ground, bool carded, bool fence, inout vec4 c) {
-  if (c.y == EYE || c.y == LIGHT || c.y == SPARK || c.y == FUR) return 0.0;
-  float visible = cardSun(q) * structureSun(q);
+  if (c.y == EYE || c.y == LIGHT || c.y == SPARK) return 0.0;
+  float cloud = cloudShade(q.xz - q.y * skyDirection.xz / skyDirection.y);
+  // In shade the blue sky still fills the gaps between the leaves.
+  dye.rgb *= mix(vec3(1.0), vec3(0.80, 0.90, 1.10), cloud);
+  c.x *= 1.0 - (carded ? 0.30 : 0.18) * cloud;
+  if (c.y == FUR) return 0.0;
+  float visible = cardSun(q) * structureSun(q) * (1.0 - cloud);
   float strength = uDirectSun.w * (carded ? 0.46 : fence ? 0.38 : ground ? 1.0 : 0.74);
   float warm = 1.0 - skyDirection.y;
   vec3 light = mix(vec3(1.035, 1.02, 0.96), vec3(1.15, 1.015, 0.78), warm);

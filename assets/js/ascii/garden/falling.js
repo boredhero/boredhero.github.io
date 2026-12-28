@@ -356,7 +356,9 @@ void main() {
     if (leaf.x < 0.0 && !stem && !heart) discard;
     // One stroke for the rib. Only larger leaves have room for side veins.
     bool maple = vShape.y < 0.375, drawn = px > uCell.y, bare = drawn && stem && leaf.x < 0.0;
-    bool vein = drawn && leaf.x >= 0.0 && (rib || (px > 2.2 * uCell.y && leaf.y * px < (maple ? 0.45 : 0.3) * uCell.x));
+    // Stagger the side strokes so the veins appear a few cells at a time.
+    float threshold = (2.2 + 0.35 * (pick - 0.5)) * uCell.y;
+    bool vein = drawn && leaf.x >= 0.0 && (rib || (px > threshold && leaf.y * px < (maple ? 0.45 : 0.3) * uCell.x));
     float sheen = 1.0 - smoothstep(0.0, 0.5, abs(q.y - 0.8 * vShape.z + 0.3 * q.x));
     level = mix(0.66, 0.86, smoothstep(-0.2, 0.2, vShape.z)) * (0.72 + 0.34 * abs(vShape.z));
     level += (vein || leaf.y < 0.06 ? 0.3 : 0.0) + 0.2 * (pick - 0.5);

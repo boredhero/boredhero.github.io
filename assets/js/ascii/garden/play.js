@@ -62,7 +62,7 @@ export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, 
 // ---- Free roaming, once the page's windows are hidden ----
 export function startRoam(state) {
   const { eye, target } = camera(state);
-  return { x: eye[0], y: 0, vy: null, z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0] };
+  return { x: eye[0], y: 0, vy: null, z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0], spin: 0 };
 }
 const BODY = 0.28;
 // Half a second in the air, 55 cm above takeoff. Null velocity means
@@ -90,7 +90,8 @@ export function walk(roam, [right, forward, spin, jump], step, hurry) {
   if (jump && roam.vy === null) roam.vy = JUMP;
   const size = Math.max(1, Math.hypot(right, forward)), ease = 1 - Math.exp(-step * 9);
   roam.pace = [right, forward].map((v, i) => roam.pace[i] + ((v / size) * (hurry ? 4.2 : 2.3) - roam.pace[i]) * ease);
-  roam.yaw += spin * step * 1.7;
+  roam.spin += (spin - roam.spin) * (1 - Math.exp(-step * 18)); // keys start and stop turning gently
+  roam.yaw += roam.spin * step * 1.7;
   const s = Math.sin(roam.yaw), c = Math.cos(roam.yaw), [r, f] = roam.pace;
   const dx = (r * c + f * s) * step, dz = (f * c - r * s) * step;
   // At a run, 1/120 s moves 3.5 cm, just under the 4 cm clearance

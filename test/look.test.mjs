@@ -36,15 +36,14 @@ test("canceling a look clears momentum and allows a fresh swipe", () => {
   }
 });
 
-test("mouse flicks and portfolio touch flicks still glide", () => {
-  for (const pointerType of ["mouse", "touch"]) {
+test("flicks glide while reading, but in play the view stops when you let go", () => {
+  for (const pointerType of ["mouse", "touch"]) for (const roaming of [false, true]) {
     const drag = new LookDrag();
-    const roaming = pointerType === "mouse";
     drag.start({ ...swipe, pointerType });
     const delta = drag.move({ ...moved, pointerType }, 0.01, roaming);
-    assert.equal(delta.pitch, roaming ? 0.1 : 0);
+    assert.equal(delta.pitch, roaming || pointerType === "mouse" ? 0.1 : 0);
     drag.release({ ...up, pointerType }, roaming);
-    assert.ok(drag.speed > 0);
+    assert.equal(drag.speed > 0, !roaming);
   }
 });
 

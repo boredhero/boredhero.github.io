@@ -165,6 +165,8 @@ When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds
 and the sky. The other presets keep the simpler puddles.
 In mist and rain, Ultra's string lights have soft halos, and a low sun sends beams through the
 haze. In clear weather it is only a hint.
+Gusts bend the outdoor crops in sequence, turning leaves as they pass.
+The greenhouse shelters the plants inside. Reduced motion turns gusts off.
 On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
 shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps
@@ -273,10 +275,6 @@ character. Greenhouse brick blocks lamp light, glass lets most of it through
 and open doorways let it pass freely.
 
 The controls include a date (garden only) and a time of day. The date sets the season, the holiday, the moon and the colors of the sunset. Changing the time turns the clock smoothly to the new hour. The garden's weather is made up from the date in `garden/weather.js`, with no outside service, unless one is picked in the menu.
-
-Gusts move through the outdoor beds, turning leaves and bending stems in
-sequence. The greenhouse shelters the plants inside. Reduced motion turns
-these gusts off.
 
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,

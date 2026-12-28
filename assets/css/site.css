@@ -1907,6 +1907,36 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   color: transparent;
 }
 
+/* On a wide bar the quality and its speed are always in view. The list lies over them, its own text see-through */
+.scene-controls > .scene-speeds {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: calc(14ch + 3.125rem); /* room for the longest, so the other controls stay put */
+  color: var(--accent);
+  border-left: 1px solid var(--line);
+}
+
+.scene-speeds .scene-value {
+  padding: 0 2.25rem 0 0.875rem;
+  font-size: inherit;
+  white-space: nowrap;
+}
+
+.scene-controls .scene-speeds select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  color: transparent;
+  border: 0;
+}
+
+.scene-speeds option {
+  color: var(--cream);
+  background: #1b101d;
+}
+
 .scene-sheet #show-fps {
   position: relative;
   width: 2.5rem;

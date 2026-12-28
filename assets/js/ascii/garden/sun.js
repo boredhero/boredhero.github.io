@@ -95,7 +95,7 @@ export class SunShadows {
   }
 }
 
-export const SUNLIGHT = `
+export const SUNLIGHT = /* glsl */ `
 ${GUST}
 uniform vec4 uDirectSun, uPercyBounds;
 uniform highp sampler2D uSunDepth, uPercyDepth;

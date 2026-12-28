@@ -1,7 +1,7 @@
 // Shared by the painted fruit highlights and the scene's light-dependent shading.
 export const MATERIAL_STRENGTH = 0.68;
 
-export const MATERIAL_LIGHTING = `
+export const MATERIAL_LIGHTING = /* glsl */ `
 vec3 safeUnit(vec3 v) { return v * inversesqrt(max(dot(v, v), 0.00001)); }
 
 void shadeMaterial(vec3 q, vec3 rd, vec3 right, vec3 up, bool carded, bool ground, bool fence,

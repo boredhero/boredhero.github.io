@@ -2,7 +2,7 @@
 // heads continuously out of the old card within the same range as zinnias.
 export const HEADS = 5, MARIGOLD_PARTS = 1 + HEADS * 2;
 
-export const stalks = (pickAt, regrow) => `
+export const stalks = (pickAt, regrow) => /* glsl */ `
 vec3 marigoldPiece(int id, int piece, vec3 foot, vec2 way, vec2 side, float maturity, float height, float coverage, vec2 q) {
   int i = piece % ${HEADS};
   vec4 slot = texelFetch(uCards, ivec2(5 + i, id), 0);
@@ -33,7 +33,7 @@ vec3 marigoldPiece(int id, int piece, vec3 foot, vec2 way, vec2 side, float matu
   return mix(root, head, 0.5 + 0.5 * q.y) + right * width * q.x;
 }`;
 
-export const ruffles = `
+export const ruffles = /* glsl */ `
 Ink marigoldInk(vec2 q, int piece, float pad, vec3 leaves, float seed, inout int part) {
   Ink ink = Ink(vec4(0), leaves, -2.0);
   vec4 data = vFruit[0];

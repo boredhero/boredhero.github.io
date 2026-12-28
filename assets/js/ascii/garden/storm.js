@@ -1,7 +1,7 @@
 // What the weather does to the scene: cloud cover, lightning, puddles and fog. Falling things are in falling.js.
 import { SUN_STRENGTH } from "./sun.js";
 
-export const AIR = `
+export const AIR = /* glsl */ `
 uniform float uAfterRain;
 uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
 uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
@@ -9,7 +9,7 @@ uniform vec3 uExtras; // on Ultra: reflections, light in the air, swaying shadow
 uniform vec2 uCarried; // how far the wind has carried the clouds
 vec3 dayNight(vec3 day, vec3 night, vec3 between) { return uSky.y * day + uSky.w * night + (uSky.x + uSky.z) * between; }`;
 
-export const STORM = `
+export const STORM = /* glsl */ `
 // A bolt, written in the brightest characters. It wanders as it comes down, and forks once
 bool boltAt(float az, float el, inout vec4 c) {
   if (uAir.w < 0.06 || el < 0.0 || el > 0.62) return false;
@@ -91,7 +91,7 @@ void misty(vec3 rd, float far, inout vec4 c) {
 
 // What a puddle at q shows: the sky and trees, then the cottage and the beds, then the plants and Percy, which the
 // card pass has drawn upside down. Leaves its color in dye.
-export const REFLECTIONS = `
+export const REFLECTIONS = /* glsl */ `
 uniform vec2 uMirrorCell; // pixels
 uniform highp sampler2D uMirrorInk, uMirrorDye, uMirrorDepth;
 vec4 reflected(vec3 q, vec3 rd, vec2 shake) {
@@ -123,7 +123,7 @@ vec4 reflected(vec3 q, vec3 rd, vec2 shake) {
 
 // Light hanging in the air, on Ultra. Every lamp lights the mist around it: the sum along the line of sight has an
 // exact answer, so there is nothing to march. By day the sun slants through in beams.
-export const AIRLIGHT = `
+export const AIRLIGHT = /* glsl */ `
 void airlight(vec3 rd, float far, inout vec4 c) {
   float mist = 0.018 + 0.75 * uAir.z + 0.16 * uGale.x, reach = min(far, 40.0), dark = 1.0 - 0.9 * cottageDay();
   vec3 glow = vec3(0);

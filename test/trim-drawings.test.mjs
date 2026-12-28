@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { build } from "esbuild";
-import { trimDrawing, trimDrawings } from "../build/drawings.mjs";
+import { trimDrawing, trimDrawings, trimTemplates } from "../build/drawings.mjs";
 import art, { FAMILIES } from "../assets/js/ascii/garden/draw/cards.js";
+
+const lines = (src) => src.split("\n").map((line) => line.split("//")[0].trim());
 
 test("drawing cleanup preserves line endings, directives and token boundaries", () => {
   assert.equal(
@@ -29,11 +31,69 @@ test("each bundled family retains its drawing, interpolated values and source li
   const { default: bundled } = await import("data:text/javascript;base64," + code);
   const cards = { cat: 123, regrow: 1234, bed: 0.34 };
   const before = art(cards), after = bundled(cards);
-  const lines = (src) => src.split("\n").map((line) => line.split("//")[0].trim());
-  assert.equal(after.vertex, before.vertex);
+  assert.deepEqual(lines(after.vertex), lines(before.vertex));
   for (let i = 0; i < FAMILIES; i++) {
     const raw = before.fragment(i), compact = after.fragment(i);
     assert.ok(compact.length < raw.length, `family ${i} was not trimmed`);
     assert.deepEqual(lines(compact), lines(raw), `family ${i} changed`);
+  }
+});
+
+test("only marked GLSL literals are trimmed, with interpolation and source boundaries intact", () => {
+  const source = [
+    'const url = "https://example.org/a//b";',
+    'const art = `//  /\\  //\n    // / //\n`;',
+    'const shader = /* glsl */ `  prefix ',
+    '  #define KEEP 1 // directive',
+    '  // removed',
+    '  float scale = ${size}; // interpolation',
+    '  float x = - -1.0; // shade',
+    '  // https://example.org/attribution',
+    '  suffix  `;',
+  ].join("\r\n");
+  const result = trimTemplates(source);
+  const quoted = 'const prefix = "/* glsl */ `";\n// retain this comment\nconst text = `line\n  // ASCII\n`;';
+  assert.equal(trimTemplates(quoted), quoted);
+  assert.equal(result, source.replace("/* glsl */ ", "").replace("  // removed", "").replace("  float x = - -1.0; // shade", "float x = - -1.0;"));
+  for (const body of ["/* block */", "\\n", "${inner(`literal`)}", "${a +\nb}", "${fn({ nested: true })}"]) {
+    const unknown = "const code = /* glsl */ `\n  // keep\n" + body + "\n`;";
+    assert.equal(trimTemplates(unknown), unknown);
+  }
+});
+
+async function compilePrograms(plugins) {
+  const { outputFiles } = await build({
+    stdin: {
+      resolveDir: "assets/js/ascii",
+      contents: `
+        import { cardShaders } from "./cards.js";
+        import { sceneShader, VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS } from "./shaders.js";
+        import garden from "./scenes/garden.js";
+        import pillars from "./scenes/pillars.js";
+        import pittsburgh from "./scenes/pittsburgh.js";
+        import plasma from "./scenes/plasma.js";
+        const { cards } = garden;
+        export const alphabet = [GLYPHS, MARKS, garden.falling.letters];
+        export const programs = [
+          ...[garden, pillars, pittsburgh, plasma].map(scene => sceneShader(scene.body)),
+          VERTEX, TEXT, CACHED_TEXT, STROKES, ...garden.shaders, ...garden.falling.shaders, ...cards.contacts.shaders,
+          ...Array.from({ length: cards.families + cards.wildlife.length }, (_, i) => cardShaders(garden, i)).flat(),
+        ];`,
+    },
+    plugins, format: "esm", bundle: true, minify: true, write: false,
+  });
+  const code = Buffer.from(outputFiles[0].contents).toString("base64");
+  return import("data:text/javascript;base64," + code);
+}
+
+test("every assembled shader preserves code on each line and every glyph stays identical", async (t) => {
+  globalThis.location = { search: "" };
+  t.after(() => { delete globalThis.location; });
+  const before = await compilePrograms([]), after = await compilePrograms([trimDrawings]);
+  assert.deepEqual(after.alphabet, before.alphabet);
+  assert.equal(after.programs.length, before.programs.length);
+  assert.match(after.programs[2], /OpenStreetMap contributors, ODbL/);
+  for (const [i, raw] of before.programs.entries()) {
+    assert.deepEqual(lines(after.programs[i]), lines(raw), `shader ${i} changed`);
   }
 });

@@ -3,7 +3,7 @@
 // Keep the opening pose. The night sky, the trees and the meadow then drift at half speed in both passes:
 // they never stop, and any faster is tiring to stand in front of.
 export const START_TIME = 40;
-export const WIND = `
+export const WIND = /* glsl */ `
 uniform float uBlown; // how far a strong wind has hurried things along, in seconds
 float slowTime() {
   const float start = float(${START_TIME});
@@ -34,7 +34,7 @@ float noise(vec2 p) {
 // A scene returns vec4(brightness, material, accent amount, stroke angle / PI).
 export const SOLID = 1, STROKE = 2, WATER = 3, LIGHT = 4, SPARK = 5;
 
-export const MATERIALS = `
+export const MATERIALS = /* glsl */ `
 const float SOLID = 1.0, STROKE = 2.0, WATER = 3.0, LIGHT = 4.0, SPARK = 5.0;
 // Textures, each with its own characters. See GLYPHS.
 const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERRY = 11.0,
@@ -44,7 +44,7 @@ const float BRICK = 6.0, SOIL = 7.0, WOOD = 8.0, GLASS = 9.0, PETAL = 10.0, BERR
 const float FLOW = 21.0, FLOW_SKY = 22.0, FLOW_GRASS = 23.0; // strokes that travel. Their angle is a whole turn, so they know which way they are going
 float eyeChar(int place) { return pow((float(place) + 0.5) / 12.0, 1.0 / 0.72); }`;
 
-export const sceneShader = (body) => `#version 300 es
+export const sceneShader = (body) => /* glsl */ `#version 300 es
 precision highp float;
 uniform vec2 uCell, uCenter;
 uniform float uScale, uTime, uScroll;
@@ -174,7 +174,7 @@ const uint LAST_ROW = 127u, HAS_FLOW = 128u, NEEDS_NEIGHBORS = 256u;`;
 
 // One texel per stroke cell, plus a strip on the right for the two layers of
 // floating characters. Store float bits exactly in the same integer targets.
-export const STROKES = `#version 300 es
+export const STROKES = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uNow;

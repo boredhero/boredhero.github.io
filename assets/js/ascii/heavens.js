@@ -84,7 +84,7 @@ export function heavens(hour, { span, low, high, size, date }) {
   return { lunar: { phase, height: lost ? -1 : m.height, across }, ...palette(hour, now), uSunAt: [...sun, size, 1 - climb], uMoonAt: [...moon, size, phase], uMoonLean: [m.lean] };
 }
 
-export const HEAVENS = `
+export const HEAVENS = /* glsl */ `
 uniform float uMoonLean;
 uniform vec4 uSunAt, uMoonAt; // direction, slope, radius; then how red the sun is, and the moon's phase
 vec2 onDisc(vec3 rd, vec3 at) { // position from the centre, in radii

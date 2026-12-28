@@ -20,7 +20,7 @@ const at = (row) => LETTERS.indexOf(row);
 const PAST = 21, GAP = 0.5; // how often to note where the air had carried things, and how many notes to keep
 const LAP = 900; // metres. Every square of air fits into a tenth of it a whole number of times, so nothing moves when drift starts over
 
-const VERTEX = `#version 300 es
+const VERTEX = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 const float ROOM = 1.3; // from one character of a raindrop to the next, so that each can be told apart
@@ -229,7 +229,7 @@ void main() {
   vShape = vec4(detail, facing, px);
 }`;
 
-const FRAGMENT = `#version 300 es
+const FRAGMENT = /* glsl */ `#version 300 es
 precision highp float;
 precision highp int;
 const float ROOM = 1.3; // from one character of a raindrop to the next, so that each can be told apart

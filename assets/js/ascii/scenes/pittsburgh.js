@@ -10,7 +10,7 @@ export default {
   colors: { flowLo: "#3d2742", flowHi: "#a98bb0", accent: "#ffb454" },
   camera: orbit({ center: [1.0, 16.7], aim: 1.4, radius: 33, height: 2.3, lift: 1.3, focal: FOCAL }),
   mist: 0.3,
-  body: `
+  body: /* glsl */ `
 struct Hit { float t; vec3 n; vec3 c; vec3 h; float id; };
 vec3 eye; mat3 look; float focal;
 

@@ -35,6 +35,7 @@ function nearestCenter(axis, component) {
     .reduce((a, b) => `min(${a}, ${b})`);
 }
 
+const points = list => list.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ");
 const cloudShadow = cloudTrack();
 
 export default {
@@ -78,10 +79,10 @@ export default {
     return new Light(renderer, growth, holiday, prepared);
   },
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate, seasons, weather },
-  body: `
+  body: /* glsl */ `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};
-const vec2 BED[BEDS] = vec2[BEDS](${BEDS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+const vec2 BED[BEDS] = vec2[BEDS](${points(BEDS)});
 const vec3 BED_HALF = vec3(${BED.width.toFixed(2)}, ${(BED.height / 2).toFixed(3)}, ${BED.length.toFixed(2)});
 const float FENCE_HALF = ${FENCE.half.toFixed(2)}, FENCE_FROM = ${FENCE.from.toFixed(2)}, FENCE_TO = ${FENCE.to.toFixed(2)};
 const float GATE = ${GATE.toFixed(2)};
@@ -481,7 +482,7 @@ void soilInk(vec2 at, float pad, float bed, float soil, inout vec4 c) {
 ${MEADOW}
 // Shafts of sunlight on the path, by day. Percy likes them
 const int BEAMS = ${SUNBEAMS.length};
-const vec2 BEAM[BEAMS] = vec2[BEAMS](${SUNBEAMS.map(([x, z]) => `vec2(${x.toFixed(2)}, ${z.toFixed(2)})`).join(", ")});
+const vec2 BEAM[BEAMS] = vec2[BEAMS](${points(SUNBEAMS)});
 vec2 nearestBedGap(vec2 p) {
   return vec2(${nearestCenter(0, "x")}, ${nearestCenter(1, "y")}) - BED_HALF.xz;
 }

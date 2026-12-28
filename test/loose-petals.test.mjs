@@ -46,7 +46,7 @@ test("petals start at the bloom, move on garden time and settle at bed or path h
   const { x, z, slots, scale } = PLANTS[flower], [sx, sy, sz, radius] = slots[0];
   shake(flower);
   const start = petals(10).slice();
-  assert.ok(Math.abs(Math.hypot(start[0] - x - sx * scale, start[1] - z - sz * scale) - radius) < 1e-5);
+  assert.ok(Math.abs(Math.hypot(start[0] - x - sx * scale, start[1] - z - sz * scale) - radius * scale) < 1e-5);
   assert.ok(Math.abs(start[2] - (BED.height + sy * scale + 0.012)) < 1e-5);
   const flying = petals(10.7).slice();
   assert.equal(flying.length, 80);

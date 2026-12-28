@@ -50,7 +50,7 @@ uniform vec4 uSeason, uPercy, uPercyState; // uPercy: x, height off the ground, 
 uniform float uPack, uPercySize, uHoliday, uBlown;
 uniform vec4 uGale; // rain, wind, and the lightning's place and shape
 uniform vec3 uExtras; // see storm.js
-SHARED vec2 vShoot; // piece index and close coverage, -1 for the single card
+SHARED vec3 vShoot; // piece (-1 for a single card), coverage, height on the stem
 SHARED vec4 vFruit[${SLOTS}]; // across, up, size, ripeness
 SHARED vec4 vHow; // size, dryness, sideways bend, direction faced
 SHARED float vGust; // how much of the pale underside of a leaf shows
@@ -88,7 +88,7 @@ float aside(int shape, float tall, int i, float seed) {
 }
 ${stems(PICK_AT, regrow)}
 void place(int id, vec2 corner, out vec3 world, out vec2 q) {
-  vShoot = vec2(-1, 0);
+  vShoot = vec3(-1, 0, 0);
   vFace = 1.0;
   vGust = 0.0;
   vec3 foot = uPercy.xyz;
@@ -142,11 +142,12 @@ void place(int id, vec2 corner, out vec3 world, out vec2 q) {
   if (gl_VertexID >= 4) {
     int piece = gl_InstanceID % ${PARTS} - 1;
     float coverage = 1.0 - smoothstep(2.5, ${DISTANCE}, length(foot.xz - uEye.xz));
-    vShoot = vec2(float(piece), coverage);
+    vShoot.xy = vec2(float(piece), coverage);
     if (piece < 0 ? coverage == 1.0 : coverage == 0.0) { world = foot; q = vec2(0); return; }
     if (piece >= 0) {
       q = corner * 2.0 - 1.0;
       world = zinniaPiece(id, piece, foot, side, how.w, body.z, q);
+      vShoot.z = (world.y - foot.y) / max(tall, 0.05);
       vHow.z = 0.0; // the geometry has already bent with the wind
       return;
     }
@@ -280,6 +281,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   float grow = max(vHow.x, 0.05), up = q.y / max(body.z * grow, 0.05);
   turn = vHow.w;
 #if FAMILY == 2
+  if (vShoot.x >= 0.0) up = vShoot.z; // q is local to each individual leaf
   // The card and the individual pieces cover complementary cells as
   // the plant recedes. Inside picking distance only the pieces remain.
   if (vShoot.y > 0.0 && vShoot.y < 1.0 && (hash(gl_FragCoord.xy) < vShoot.y) != (vShoot.x >= 0.0)) return false;

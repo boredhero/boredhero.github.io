@@ -77,5 +77,11 @@ export function createBrush(plants, order, height) {
     for (let i = 0; i < count; i++) ids[i] += angle[ids[i]] || 0;
   }
 
-  return { update, bend };
+  // Only a few stems can be moving when a butterfly lands or petals fall.
+  function lean(plant) {
+    for (const id of moving.keys()) if (plants[id] === plant) return angle[id];
+    return 0;
+  }
+
+  return { update, bend, lean };
 }

@@ -16,6 +16,18 @@ export function gustTrack() {
   };
 }
 
+// Same pulse and stem flex as the shader for visitors landing on a flower.
+export function waveAt(x, z, gust, tall) {
+  if (!gust[3]) return 0;
+  const across = x + 0.4 * z + 0.36 * Math.sin(1.17 * z);
+  const phase = across + gust[2] + 4;
+  const d = phase - SPACING * Math.floor(phase / SPACING) - 4;
+  const push = Math.max(0, 1 - 0.44 * d * d), rebound = Math.max(0, 1 - (d - 2) ** 2);
+  const t = Math.max(0, Math.min(1, (tall - 0.28) / (1.65 - 0.28)));
+  const flex = 0.04 + 0.22 * t * t * (3 - 2 * t);
+  return gust[3] * (push * push - 0.25 * rebound * rebound) * flex * (1.9 / Math.max(tall, 1.9));
+}
+
 // Evaluate at the root, once per card vertex, and at the estimated caster
 // in Ultra's shadow lookup. Both pulses reach zero before the phase wraps.
 export const GUST = `

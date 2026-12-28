@@ -1,4 +1,5 @@
 // Garden state: what is growing, what is ripe, and what a click does.
+import { bloomAt } from "./bloom.js";
 import { createBrush } from "./brush.js";
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
@@ -227,12 +228,22 @@ const inReach = id => order.distanceSquared(id) <= REACH * REACH;
 const close = { family: family(15), parts: PARTS, near: id => PLANTS[id].name === "zinnia" && order.distanceSquared(id) < DISTANCE * DISTANCE };
 export const cards = { close, inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
+let flowerView;
 function shake(plant, t) {
+  if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") {
+    plant.shaken = t;
+    return;
+  }
+  // Sample the head as last drawn, before restarting its shake.
+  const stage = growth(plant), blooms = [];
+  plant.slots.forEach((slot, i) => {
+    const ripe = ripeness(plant, i, stage);
+    if (ripe < 0.5) return;
+    const radius = slot[3] * plant.scale * (0.35 + 0.65 * Math.min(1, 1.4 * ripe));
+    blooms.push([...bloomAt(plant, slot, plant.scale * stage.size, flowerView), radius]);
+  });
   plant.shaken = t;
-  if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") return;
-  const stage = growth(plant);
-  const blooms = plant.slots.filter((_, i) => ripeness(plant, i, stage) >= 0.5);
-  scatter(plant, plant.scale * stage.size, color(plant.color), blooms);
+  scatter(plant, color(plant.color), blooms);
 }
 
 // Plants stir as he pushes past
@@ -252,11 +263,13 @@ const gust = gustTrack();
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness);
+  const uGust = gust(state, air);
+  flowerView = { eye, gust: uGust, wind: air.wind, time: (state.time ?? 0) + (air.wind ? air.blown : 0), now: seconds(), lean: brush.lean };
+  const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness, flowerView);
   state.flights = flights;
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { butterflies, pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
-  return { uGust: gust(state, air), uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
+  return { uGust, uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }
 
 // Plants that are pulled up whole can be taken by any part, leaves included

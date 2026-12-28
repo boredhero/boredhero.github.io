@@ -11,7 +11,7 @@ const clamp = (x) => Math.max(0, Math.min(1, x));
 
 export function clearPetals() { bursts.length = 0; }
 
-export function scatter(plant, scale, color, blooms) {
+export function scatter(plant, color, blooms) {
   if (!blooms.length || bursts.some((b) => b.plant === plant && plant.shaken - b.when < 0.7)) return;
   if (bursts.length === BURSTS) bursts.shift();
   const petals = [];
@@ -22,8 +22,8 @@ export function scatter(plant, scale, color, blooms) {
     const [sx, sy, sz, radius] = blooms[i % blooms.length];
     const phase = (plant.seed * 6.28 + plant.shaken * 1.9 + i * 2.4) % (2 * Math.PI);
     const dx = Math.cos(phase), dz = Math.sin(phase);
-    const x = plant.x + sx * scale + radius * dx, z = plant.z + sz * scale + radius * dz;
-    const high = sy * scale, fall = 0.64 + high * (1.03 + 0.23 * dz);
+    const x = sx + radius * dx, z = sz + radius * dz;
+    const high = sy - BED.height, fall = 0.64 + high * (1.03 + 0.23 * dz);
     const across = dx * 0.24 + windX * drift * fall, along = dz * 0.24 + windZ * drift * fall;
     const soil = BEDS.some(([bx, bz]) => Math.abs(x + across - bx) <= BED.width && Math.abs(z + along - bz) <= BED.length);
     petals.push({ x, z, high, fall, across, along, soil, phase, delay: i * 0.042, size: Math.min(0.053, radius * 0.56) });

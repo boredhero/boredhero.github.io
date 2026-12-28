@@ -436,3 +436,30 @@ test("generated effects stay within range, are distinct and use bounded memory",
   }
   assert.equal(bytes, 144000);
 });
+
+test("an ongoing song follows its bird to the next picket", async (t) => {
+  const g = garden(t);
+  const { sound, state } = g, { fenceBirds } = await import("../assets/js/ascii/garden/birds.js");
+  const birds = fenceBirds(1.95);
+  Object.assign(state, { nearby: sound.nearby, hour: 8.3, sky: [0, 1, 0, 0], halfWidth: 1.95 });
+  Object.assign(state.roam, { x: 7, z: -7.2, yaw: Math.PI / 2 });
+  const draw = time => {
+    const { x, z } = state.roam;
+    birds.update({ ...state, time }, { eye: [x, 1.42, z], target: [x + 1, 1.42, z] });
+  };
+  const { air } = await import("../assets/js/ascii/garden/weather.js");
+  Object.assign(air, sky());
+  sound.play(true);
+  draw(0);
+  await g.run(0.1);
+  sound.nextBird = 0.15;
+  await g.run(0.2);
+  const { bird, pan } = sound.singer;
+  assert.ok(pan.value < 0);
+  state.roam.x = 7.64;
+  draw(0.3); // the bird takes off
+  state.roam.z = -5.5;
+  draw(2);
+  await g.run(0.1);
+  assert.ok(bird.z > state.roam.z && pan.value < 0);
+});

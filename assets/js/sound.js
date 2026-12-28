@@ -284,7 +284,7 @@ export class Sound {
     if (!buffer) return false;
     const source = this.context.createBufferSource(), pan = this.pan(side, to);
     const gain = this.gain(level, pan), first = upTo ? this.filter("lowpass", upTo, gain) : gain;
-    if (bird && pan.pan) this.singer = { x: bird.x, z: bird.z, pan: pan.pan };
+    if (bird && pan.pan) this.singer = { bird, pan: pan.pan };
     source.buffer = buffer;
     source.playbackRate.value = rate;
     source.connect(first);
@@ -343,7 +343,10 @@ export class Sound {
     if (now < this.due) return;
     this.due = now + EVERY;
     this.buzz(roam);
-    if (this.singer) this.ease(this.singer.pan, direction(roam, this.singer.x, this.singer.z), 0.08);
+    if (this.singer) {
+      const { bird, pan } = this.singer;
+      this.ease(pan, direction(roam, bird.x, bird.z), 0.08);
+    }
     const { air } = play.weather, time = this.context.currentTime, inside = under(state.roam);
     if (now >= this.season) { this.seasons = play.seasons(); this.season = now + 1000; }
     const to = levels(air, state.hour, this.seasons, inside, this.to);

@@ -61,11 +61,14 @@ export function fenceBirds(focal) {
         // Decide touchdown at the same precision as the vertex shader.
         const t = flying ? Math.fround(Math.min(1, Math.max(0, (age - CROUCH) / bird.duration))) : 0;
         const here = z + t * (along(bird.to) - along(bird.at));
-        if (nearby && !flying && x * x + here * here < closest) {
-          closest = x * x + here * here;
-          nearby.bird = bird;
-          bird.x = bird.side * FENCE.half;
-          bird.z = along(bird.at);
+        if (nearby) {
+          // An ongoing song follows its bird through a flight and behind the listener.
+          bird.x = bird.side * (FENCE.half + (flying ? 0.38 * Math.sin(t * Math.PI) : 0));
+          bird.z = eye[2] + here;
+          if (!flying && x * x + here * here < closest) {
+            closest = x * x + here * here;
+            nearby.bird = bird;
+          }
         }
         const deep = fx * x + fz * here;
         if (deep < -0.5 || x * x + here * here > 16 * 16) continue;

@@ -146,6 +146,9 @@ Hold two adjacent directions to walk diagonally. Press **Space** or tap
 **Jump** with your right thumb to hop onto a raised bed. Walk across it
 and step off any edge. You can pick produce even during a jump.
 
+While playing, the settings menu has a field of view slider, from 60° to 110°
+across a 16:9 screen. It starts at 90°, and the browser remembers your choice.
+
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 

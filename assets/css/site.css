@@ -1785,7 +1785,8 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   display: none;
 }
 
-.scene-sound output {
+.scene-sound output,
+.scene-view output {
   flex: none;
   width: 4ch;
   color: var(--accent);
@@ -1793,14 +1794,16 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   text-align: right;
 }
 
-.sound-track {
+.sound-track,
+.view-track {
   position: relative;
   flex: 1;
   min-width: 0;
   height: 2.75rem;
 }
 
-.sound-track:has(input:focus-visible) {
+.sound-track:has(input:focus-visible),
+.view-track:has(input:focus-visible) {
   outline: 3px solid var(--cream);
 }
 
@@ -1825,7 +1828,8 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   clip-path: inset(-1rem calc(100% - 0.4375rem - var(--volume) * (100% - 0.875rem)) -1rem 0);
 }
 
-.sound-track input {
+.sound-track input,
+.view-track input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -1835,10 +1839,11 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   background: none;
   outline: 0;
   cursor: ew-resize;
-  touch-action: none; /* a drag changes the volume, never scrolls the sheet */
+  touch-action: none; /* a drag moves the slider, never scrolls the sheet */
 }
 
-.sound-track input::-webkit-slider-thumb {
+.sound-track input::-webkit-slider-thumb,
+.view-track input::-webkit-slider-thumb {
   width: 0.875rem;
   height: 1.625rem;
   appearance: none;
@@ -1848,11 +1853,13 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   box-shadow: 0 0 0 1px var(--cream);
 }
 
-.sound-track input::-moz-range-track {
+.sound-track input::-moz-range-track,
+.view-track input::-moz-range-track {
   background: none;
 }
 
-.sound-track input::-moz-range-thumb {
+.sound-track input::-moz-range-thumb,
+.view-track input::-moz-range-thumb {
   box-sizing: border-box;
   width: 0.875rem;
   height: 1.625rem;
@@ -1860,6 +1867,33 @@ body:has(#scene-calendar:popover-open, #scene-weather:popover-open, #install-men
   border: 2px solid #1b101d;
   border-radius: 0;
   box-shadow: 0 0 0 1px var(--cream);
+}
+
+/* Field of view: the same slider on a line of characters */
+.scene-controls .scene-sheet .scene-view {
+  gap: var(--s2);
+  padding-right: var(--s2);
+}
+
+.view-track::before,
+.view-track::after {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: var(--violet);
+  font-size: 10px;
+  line-height: 2.75rem;
+  white-space: nowrap;
+  content: "------------------------------------------------------------" / "";
+}
+
+.view-track::after {
+  color: var(--accent);
+  clip-path: inset(0 calc(100% - 0.4375rem - var(--along) * (100% - 0.875rem)) 0 0);
+}
+
+.view-track input {
+  z-index: 1;
 }
 
 /* A cup of coffee with a heart on it, in the accent colour of the garden */

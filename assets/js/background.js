@@ -9,6 +9,7 @@ import { LookDrag, GardenHover } from "./look.js";
 import { roamInput } from "./roam.js";
 import { Sound } from "./sound.js";
 import { SoundMenu } from "./sound-menu.js";
+import { ViewMenu } from "./view-menu.js";
 import { WeatherMenu } from "./weather-menu.js";
 
 const SWITCH_SECONDS = 1.1;
@@ -25,6 +26,7 @@ const clearButton = document.querySelector("#scene-clear");
 const pauseButton = document.querySelector("#scene-pause");
 const supportRow = document.querySelector("#scene-support"); // only while playing
 const soundRow = document.querySelector("#scene-sound"); // likewise
+const viewRow = document.querySelector("#scene-view"); // and this
 const qualitySelect = document.querySelector("#scene-quality");
 const qualityLabel = document.createElement("span"); // lies under the list, whose own text is see-through
 qualityLabel.className = "scene-value";
@@ -94,6 +96,11 @@ function hourNow() {
 }
 const sound = new Sound();
 const soundMenu = new SoundMenu(soundRow, sound);
+const viewMenu = new ViewMenu(viewRow, (degrees) => {
+  renderer?.look(degrees);
+  auto.reset();
+  if (renderer && !request) paint();
+});
 // How far the clock has to turn to reach the hour wanted, the short way round. The light follows smoothly.
 let hourGoal = state.hour;
 function turnClock(step) {
@@ -295,7 +302,7 @@ function label() {
   showHour();
   if (dateRow) dateRow.hidden = dateButton.hidden;
   if (weatherRow) weatherRow.hidden = forecastButton.hidden;
-  soundRow.hidden = supportRow.hidden = !state.roam;
+  soundRow.hidden = viewRow.hidden = supportRow.hidden = !state.roam;
   if (installRow) installRow.hidden = !canInstall() || !(play || app);
   root.classList.toggle("playable", Boolean(play));
   if (!play) state.turn = state.pitch = 0;
@@ -335,6 +342,7 @@ function fail(error) {
 
 async function begin() {
   const made = renderer || new Renderer(canvas);
+  made.look(viewMenu.degrees);
   if (renderer) { renderer = undefined; made.start(); } // the graphics card was reset: nothing may draw until it is ready again
   // Let the GPU compile while the two font subsets load.
   const fonts = Promise.race([
@@ -558,7 +566,7 @@ function arrange() {
     controls.prepend(timeButton);
     if (clearButton) pauseButton.before(clearButton);
     moreButton.before(weatherBox, calendarMenu);
-    fill(nameLabel, switchButton, clock, dateRow, weatherRow, row, fpsRow, soundRow, installRow, supportRow); // you can watch the sky while you drag
+    fill(nameLabel, switchButton, clock, dateRow, weatherRow, row, fpsRow, viewRow, soundRow, installRow, supportRow); // you can watch the sky while you drag
   } else {
     dateRow = weatherRow = undefined;
     for (const button of [dateButton, forecastButton, switchButton]) button?.remove(); // the name and one button for both do their work here
@@ -567,7 +575,7 @@ function arrange() {
     nameButton.replaceChildren(nameLabel);
     controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
     moreButton.before(timeButton, ...(onBar ? [row] : []));
-    fill(clearButton, onBar ? undefined : row, soundRow, installRow, supportRow);
+    fill(clearButton, onBar ? undefined : row, viewRow, soundRow, installRow, supportRow);
   }
 }
 arrange();

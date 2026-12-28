@@ -4,6 +4,9 @@ import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
 import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
+// How wide the garden looks while playing, in degrees across a 16:9 screen. Wider screens see more to the sides.
+// Accessibility guidelines suggest 90 for a monitor: too narrow or too wide for the screen can cause motion sickness.
+export const VIEW = { min: 60, max: 110, step: 5, usual: 90 };
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
 const STARTUP_LIMIT = 2;
@@ -19,6 +22,7 @@ const paletteOf = (scene) =>
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
+    this.wide = VIEW.usual;
     this.start();
   }
 
@@ -287,7 +291,17 @@ export class Renderer {
     const across = open ? this.scene?.tall ?? 0.95 : 0.7; // smaller sees further to each side
     this.scale = wide ? height * 0.5 : Math.min(width * across, height * 0.5);
     const walking = open && this.scene?.play; // what you walk toward belongs in the middle, or moving feels lopsided
+    if (walking) {
+      const half = (degrees) => Math.tan((degrees * Math.PI) / 360);
+      // Upright phones have their own usual view, set by the scene
+      this.scale *= (wide ? 16 / 9 / walking.focal : half(VIEW.usual)) / half(this.wide);
+    }
     this.center = wide ? [width * (walking ? 0.5 : 0.63), height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
+  }
+
+  look(degrees) {
+    this.wide = degrees;
+    this.frame();
   }
 
   toScene(x, y) {
@@ -384,8 +398,8 @@ export class Renderer {
     gl.uniform1f(scene.at.uScale, this.scale);
     gl.uniform1f(scene.at.uTime, state.time);
     gl.uniform1f(scene.at.uScroll, state.scroll);
-    const last = this.fresh ? view : this.view ?? view;
-    this.view = view;
+    const last = this.fresh ? view : this.lastView ?? view;
+    this.lastView = view;
     gl.uniform1f(scene.at.uFollow, view ? this.scene.play?.focal ?? 0 : 0);
     if (view) {
       gl.uniform3f(scene.at.uPastEye, ...last.eye);

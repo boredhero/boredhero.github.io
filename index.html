@@ -513,6 +513,10 @@
     <button id="scene-more" class="scene-more" type="button" popovertarget="scene-sheet" aria-label="Scene settings"></button>
     <div id="scene-sheet" class="scene-sheet" popover role="group" aria-label="Scene settings">
       <label>Show FPS <input id="show-fps" type="checkbox" autocomplete="off"></label>
+      <label id="scene-view" class="scene-view" hidden>Field of view
+        <span class="view-track"><input type="range" autocomplete="off"></span>
+        <output></output>
+      </label>
       <div id="scene-sound" class="scene-sound" role="group" aria-label="Sound" hidden>
         <button id="sound-mute" type="button" aria-label="Mute sound" aria-pressed="false">
           <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 6.75h2.75L8.5 3.5v11L4.75 11.25H2z"/><path class="on" d="M11.25 6.5a3.5 3.5 0 0 1 0 5M13.5 4.25a6.75 6.75 0 0 1 0 9.5"/><path class="off" d="m11.5 6.75 4.5 4.5m0-4.5-4.5 4.5"/></svg>

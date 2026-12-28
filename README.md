@@ -255,7 +255,8 @@ While you play, the garden has sound: rain, thunder and wind that follow the wea
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,
 picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with
 Web Audio. It makes nothing and fetches nothing until play starts with the volume up, and
-fetches each recording when it is first needed. The portfolio itself stays silent.
+fetches each recording when it is first needed. Footsteps start loading when you
+begin moving on the brick path. The portfolio itself stays silent.
 
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January), `?weather=storm,0.8,0.5` (kind, strength, wind)

@@ -7,6 +7,7 @@ import { test } from "node:test";
 
 globalThis.location ??= { search: "" };
 const { air } = await import("../assets/js/ascii/garden/weather.js");
+const { LOOSE, clearPetals, scatter } = await import("../assets/js/ascii/garden/petals.js");
 const { LETTERS, now, shaders } = await import("../assets/js/ascii/garden/falling.js");
 const { GLYPHS } = await import("../assets/js/ascii/shaders.js");
 const { drawFalling } = await import("../assets/js/ascii/falling.js");
@@ -86,6 +87,31 @@ test("a leaf that has landed stays put, however the wind changes", () => {
     if (frame === 60) first = landedAt(0.55);
     if (frame > 60) assert.ok(Math.abs(landedAt(0.55 + (frame - 60) * step) - first) < 0.02, `frame ${frame}`);
   }
+});
+
+test("a second burst keeps each petal's turn and leaves the seasonal batches intact", (t) => {
+  t.after(clearPetals);
+  weather({});
+  const spring = [1, 0, 0, 0], autumn = [0, 0, 1, 0];
+  const first = { shaken: 1, seed: 0.3 }, second = { shaken: 2, seed: 0.7 };
+  const shake = plant => scatter(plant, [1, 0.5, 0.8], [[1, 1, 3, 0.06]]);
+  const release = time => now({ time }, view, high, spring, 0).find(b => b.uniforms.uKind[0] === LOOSE);
+  shake(first);
+  release(4);
+  const original = release(5).arrays.uLoose.slice();
+  clearPetals();
+  shake(first);
+  release(4);
+  shake(second);
+  release(4.6);
+  const both = release(5);
+  assert.equal(both.count, 16);
+  assert.deepEqual(both.arrays.uLoose.slice(original.length), original);
+  assert.deepEqual(kinds(spring, 0), [2, LOOSE]);
+  assert.deepEqual(kinds(autumn, 0), [1, LOOSE]);
+  // The fragment must distinguish shed petals even though they share blossom lighting.
+  assert.ok(shaders[0].includes(`if (kind == ${LOOSE})`));
+  assert.ok(shaders[0].includes("if (kind == 2)"));
 });
 
 test("nothing falling means no pass at all", () => {

@@ -440,6 +440,7 @@ export class Renderer {
     gl.uniform1i(text.at.uDyeBefore, 5);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
     gl.uniform1f(text.at.uSun, (state.sky[1] + 0.3 * (state.sky[0] + state.sky[2])) * (1 - 0.45 * (extra.uAir?.[0] ?? 0)));
+    gl.uniform1f(text.at.uNoon, state.sky[1] * (1 - (extra.uAir?.[0] ?? 0)));
     const horizon = view ? view.horizon : this.scene.horizon;
     gl.uniform1f(text.at.uHorizon, (this.center[1] + horizon * this.scale) / this.canvas.height);
     gl.uniform1i(text.at.uRich, level.rich ? 1 : 0);

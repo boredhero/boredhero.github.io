@@ -294,7 +294,7 @@ precision highp float;
 precision highp int;
 uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore, uMarks;
 uniform vec2 uCell, uSize;
-uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uDream;
+uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uNoon, uDream; // uNoon: how much of a clear midday it is
 uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape, uCover;" : ""}
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
@@ -340,7 +340,7 @@ void main() {
     float height = (uv.y - uHorizon) * 7.0;
     color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-(height * height));
   }
-  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 : 0.26); } // sunlight fills in between the characters
+  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 + 0.12 * uNoon : 0.26 + 0.14 * uNoon); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
   bool painted = uRich && dabbed(mat);
@@ -357,7 +357,7 @@ void main() {
     vec2 q = f - vec2(i) * uCell;
     float ink = texelFetch(uAtlas, ivec2(g * uCell.x + q.x, float(row + 1) * uCell.y - 1.0 - floor(q.y)), 0).r;
     vec4 own = dyeAt(i);
-    color += own.rgb * own.a * c.r * (mat == 20 ? 0.75 : mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
+    color += own.rgb * own.a * c.r * (mat == 20 ? 0.75 : mat == 3 ? 0.5 + 0.55 * uNoon : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07); // coloured cells get a soft fill
     color += ink * (mat == 2 || mat == 3 ? tint(c, uFlowLo, uFlowHi, own) : tint(c, uSolidLo, uSolidHi, own));
   }
   if (uRich) {
@@ -371,7 +371,7 @@ void main() {
       if (any(lessThan(n, ivec2(0))) || any(greaterThan(n, last))) continue;
       vec4 s = cellAt(n);
       int by = int(s.g * 32.0 + 0.5);
-      if (mat != 3 && by == 3 || mat == 5 && by == 14) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * (by == 3 ? 0.5 : 0.42 + 0.26 * uSun), air.a); } // sky, or snow behind a flake
+      if (mat != 3 && by == 3 || mat == 5 && by == 14) { vec4 air = dyeAt(n); behind += vec4(air.rgb * air.a * s.r * (by == 3 ? 0.5 + 0.55 * uNoon : 0.42 + 0.26 * uSun), air.a); } // sky, or snow behind a flake
       if (flows(by)) flowing = true;
       vec2 z = vec2(n);
       if (dabbed(by) && s.r > 0.05) { // broken colour, as the Impressionists laid it: no two dabs quite alike

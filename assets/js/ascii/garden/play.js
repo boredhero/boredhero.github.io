@@ -3,6 +3,7 @@ import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
 import { createDrawOrder } from "./order.js";
+import { pickTimes } from "./pick-times.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
 import { air } from "./weather.js";
@@ -142,11 +143,8 @@ function updateState(plant, row) {
   if (wasActive !== (table[at] > 0)) order.invalidate();
 }
 // What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
-const KEEP = `picked-${PLANTS.length}`;
-let gone = {}; // "plant.slot" to the time it was picked
-try { gone = JSON.parse(sessionStorage.getItem(KEEP)) || {}; } catch { /* private mode: start afresh */ }
+const { started, restore, remember } = pickTimes(PLANTS, REGROW);
 // Little ones start out at every stage, the top of each bunch nearly ready, and ripen while you are here
-const started = (gone.started ||= Date.now());
 for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {
   const share = (plant.seed * 7 + i * 0.618034) % 1;
   if (share < (plant.crop.ready || 0)) continue; // already ripe
@@ -156,16 +154,7 @@ for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {
 for (const plant of PLANTS) if (plant.crop.trails) plant.slots.forEach((_, i) => {
   if (i % plant.crop.trails === plant.crop.trails - 1) plant.picked[i] = seconds() - (Date.now() - started) / 1000 - REGROW * (0.52 + 0.3 * ((plant.seed * 7 + i * 0.618) % 1));
 });
-for (const [key, time] of Object.entries(gone)) {
-  if (key === "started") continue;
-  const [id, slot_] = key.split("."), since = (Date.now() - time) / 1000;
-  if (since > REGROW) delete gone[key];
-  else PLANTS[id].picked[slot_] = seconds() - since;
-}
-function remember(id, slot_) {
-  gone[`${id}.${slot_}`] = Date.now();
-  try { sessionStorage.setItem(KEEP, JSON.stringify(gone)); } catch { /* see above */ }
-}
+restore(seconds());
 PLANTS.forEach(fill);
 export const today = () => holiday(chosen);
 export function setDate(date) {

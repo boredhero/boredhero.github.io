@@ -3,6 +3,7 @@ import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { gustTrack } from "./gust.js";
 import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
+import { DISTANCE, PARTS } from "./draw/zinnia.js";
 import { createDrawOrder } from "./order.js";
 import { clearPetals, scatter } from "./petals.js";
 import { pickTimes } from "./pick-times.js";
@@ -220,7 +221,8 @@ const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
 // Reuse the distances recorded for the drawn cards, including Percy as he moves.
 const inReach = id => order.distanceSquared(id) <= REACH * REACH;
-export const cards = { inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
+const close = { family: family(15), parts: PARTS, near: id => PLANTS[id].name === "zinnia" && order.distanceSquared(id) < DISTANCE * DISTANCE };
+export const cards = { close, inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
 function shake(plant, t) {
   plant.shaken = t;

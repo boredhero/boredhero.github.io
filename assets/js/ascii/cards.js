@@ -9,6 +9,8 @@
 //   color.a: optional material data for the scene. Picking uses outWho independently.
 //   families, family(id)             one big program takes seconds to compile, so each family of cards
 //                                    has its own: the art is compiled with FAMILY defined as its number
+//   close (optional): draw selected cards of one family as multiple parts.
+//     The vertex shader gets vertices 4..7, one instance per part, same aId.
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 //   inReach(id): whether a visible card is close enough to interact with
@@ -39,7 +41,7 @@ ${scene.cards.art.vertex}
 void main() {
   vId = int(aId + 0.5);
   vec3 world;
-  place(vId, vec2(gl_VertexID & 1, gl_VertexID >> 1), world, vQ);
+  place(vId, vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1), world, vQ);
   if (uFlip > 0.5) world.y = -world.y;
   if (uShadowBounds.z > 0.0) {
     // Look along parallel sun rays. Height determines depth (six metres down to zero).
@@ -201,13 +203,22 @@ export class Cards {
     const { renderer, batches } = this, { gl } = renderer, { family, focal } = this.scene.cards;
     const { bounds, density } = camera;
     for (const batch of batches) batch.length = 0;
-    for (const id of ids) batches[family(id)].push(id);
-    let first = 0;
+    // Store detailed plants once at the front of the same ID buffer.
+    // Shadow maps always keep the camera-independent single cards.
+    const close = this.scene.cards.close, detailedFamily = bounds ? -1 : close?.family;
+    let nearby = 0;
+    for (const id of ids) {
+      const group = family(id);
+      if (group === detailedFamily && close.near(id)) this.ids[nearby++] = id;
+      else batches[group].push(id);
+    }
+    let first = nearby;
     for (const batch of batches) { this.ids.set(batch, first); first += batch.length; }
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
-    first = 0;
+    first = nearby;
     batches.forEach((batch, number) => {
-      if (!batch.length) return;
+      const detailed = nearby && number === detailedFamily;
+      if (!batch.length && !detailed) return;
       const program = this.useFamily(number), { at } = program;
       if (bounds) {
         gl.uniform4f(at.uShadowBounds, ...bounds);
@@ -228,9 +239,17 @@ export class Cards {
       gl.uniform1f(at.uNow, performance.now() / 1000);
       gl.uniform3f(at.uEye, ...camera.eye);
       renderer.setUniforms(program, uniforms);
-      gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.length);
-      first += batch.length;
+      if (batch.length) {
+        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.length);
+        first += batch.length;
+      }
+      if (detailed) {
+        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
+        gl.vertexAttribDivisor(0, close.parts);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 4, 4, nearby * close.parts);
+        gl.vertexAttribDivisor(0, 1);
+      }
     });
   }
 

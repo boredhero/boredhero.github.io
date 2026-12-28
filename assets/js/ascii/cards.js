@@ -15,6 +15,8 @@
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 //   bend (optional update result): encode motion in the fractional part of each instance ID
 //   inReach(id): whether a visible card is close enough to interact with
+//   wildlife (optional): separate non-pickable families, with their own vertex and fragment strings.
+//     update(view, camera, uniforms) fills poses (vec4s for uPoses) and count once per frame, including for reflections.
 //   contacts (optional): projects footprints from the same card table onto nearby soil
 //   shadows (optional): uses the same art to draw depth maps alongside the visible cards
 import { MATERIALS, NOISE } from "./shaders.js";
@@ -31,16 +33,16 @@ uniform vec2 uCell, uCenter, uGrid;
 uniform vec3 uEye, uTarget;
 uniform float uScale, uTime, uNow, uFocal;
 `;
-const vertex = (scene) => `${head}
+const vertex = (scene, visitor) => `${head}
 uniform float uFlip; // 1 for the reflection, upside down below the ground
 uniform vec4 uShadowBounds; // origin and size on the ground, zero for the ordinary camera
 layout(location = 0) in float aId;
 out vec2 vQ;
 flat out int vId;
 #define SHARED flat out
-${scene.cards.art.vertex}
+${visitor?.vertex ?? scene.cards.art.vertex}
 void main() {
-  vId = int(aId + 0.5);
+  vId = ${visitor ? "gl_InstanceID" : "int(aId + 0.5)"};
   vec3 world;
   place(vId, vec2(gl_VertexID & 1, (gl_VertexID >> 1) & 1), world, vQ);
   if (uFlip > 0.5) world.y = -world.y;
@@ -56,7 +58,7 @@ void main() {
   vec2 p = vec2(dot(v, r), dot(v, cross(f, r))) * uFocal;
   gl_Position = vec4((p * uScale + uCenter * deep) / (uCell * uGrid) * 2.0 - deep, deep - ${(2 * NEAR).toFixed(2)}, deep);
 }`;
-const fragment = (scene, family) => `${head}
+const fragment = (scene, family, visitor) => `${head}
 #define FAMILY ${family}
 in vec2 vQ;
 flat in int vId;
@@ -64,15 +66,19 @@ flat in int vId;
 layout(location = 0) out vec4 outInk;
 layout(location = 1) out vec4 outDye;
 layout(location = 2) out vec4 outWho;
-${scene.cards.art.fragment(family)}
+${visitor?.fragment ?? scene.cards.art.fragment(family)}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
   vec4 ink; int part;
   if (!draw(vQ, 0.5 * uCell.y / uScale / uFocal * deep, ink, outDye, part)) discard;
   outInk = vec4(ink.x * 0.5, ink.y / 32.0, ink.z, fract(ink.w));
-  outWho = vec4(float(vId & 255), float(vId >> 8), float(part), 255.0) / 255.0;
+  outWho = ${visitor ? "vec4(0)" : "vec4(float(vId & 255), float(vId >> 8), float(part), 255.0) / 255.0"};
 }`;
-export const cardShaders = (scene, family) => [fragment(scene, family), vertex(scene)];
+export function cardShaders(scene, family) {
+  const { wildlife, families } = scene.cards;
+  const visitor = wildlife?.[family - families];
+  return [fragment(scene, family, visitor), vertex(scene, visitor)];
+}
 // For the scene pass: the distance along ray rd to the card in this character, or a very large number.
 export const CARDS_IN_SCENE = `
 uniform highp sampler2D uCardInk, uCardDye, uCardDepth;
@@ -172,6 +178,7 @@ export class Cards {
     this.resize();
     const { ids, dirty, shadowRevision, bend } = update(view);
     this.bend = bend;
+    this.scene.cards.wildlife?.forEach(visitor => visitor.update(view, camera, uniforms));
     this.begin();
     if (dirty.length === data.height) {
       // A calendar change updates the whole table, including any pending picks.
@@ -219,9 +226,9 @@ export class Cards {
     if (!bounds) this.bend?.(this.ids, ids.length);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.ids, 0, ids.length);
     first = nearby;
-    batches.forEach((batch, number) => {
+    const draw = (number, count, poses) => {
       const detailed = nearby && number === detailedFamily;
-      if (!batch.length && !detailed) return;
+      if (!count && !detailed) return;
       const program = this.useFamily(number), { at } = program;
       if (bounds) {
         gl.uniform4f(at.uShadowBounds, ...bounds);
@@ -242,10 +249,11 @@ export class Cards {
       gl.uniform1f(at.uNow, performance.now() / 1000);
       gl.uniform3f(at.uEye, ...camera.eye);
       renderer.setUniforms(program, uniforms);
-      if (batch.length) {
-        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, batch.length);
-        first += batch.length;
+      if (count) {
+        if (poses) gl.uniform4fv(at.uPoses, poses);
+        else gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, first * 4);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+        first += count;
       }
       if (detailed) {
         gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
@@ -253,7 +261,10 @@ export class Cards {
         gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 4, 4, nearby * close.parts);
         gl.vertexAttribDivisor(0, 1);
       }
-    });
+    };
+    batches.forEach((batch, number) => draw(number, batch.length));
+    // Visitors share the card targets, never the plant IDs or the cached sun maps.
+    if (!bounds) this.scene.cards.wildlife?.forEach(({ count, poses }, i) => draw(batches.length + i, count, poses));
   }
 
   bind({ at }) {

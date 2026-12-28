@@ -4,6 +4,7 @@ import { WIND } from "../shaders.js";
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";
 import MEADOW from "../garden/draw/meadow.js";
+import { fenceBirds } from "../garden/birds.js";
 import COTTAGE from "../garden/cottage.js";
 import { HEAVENS, heavens, nightWeight } from "../heavens.js";
 import { BED, BEDS, FENCE, GATE, WALK } from "../garden/plan.js";
@@ -60,7 +61,7 @@ export default {
       uDream: [state.dream ?? 2], ...garden, ...sky,
     };
   },
-  cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
+  cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts, wildlife: [fenceBirds(FOCAL)] },
   falling: { shaders: falling.shaders, letters: falling.LETTERS, now: (state, view, level) => falling.now(state, view, level, seasons(), nightWeight(state.hour)) },
   shaders: LIGHT_SHADERS,
   prepareLight: (url) => prepareFoliage(url, sizes()),

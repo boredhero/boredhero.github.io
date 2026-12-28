@@ -45,10 +45,14 @@ test("the family-specific shading and foreground passes match the live crop tabl
 
 // Compile the assembled programs, including families that are out of season.
 // A missing shared helper can otherwise go unnoticed until its crop comes up.
-test("all card shader pairs link with glslang", (t) => {
+test("all card shader pairs link with glslang", async (t) => {
+  globalThis.location = { search: "" };
+  t.after(() => { delete globalThis.location; });
+  const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
+  const wildlife = garden.cards.wildlife.map((_, i) => cardShaders(garden, FAMILIES + i));
   const dir = mkdtempSync(join(tmpdir(), "garden-shaders-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const [i, [fragment, vertex]] of programs.entries()) {
+  for (const [i, [fragment, vertex]] of [...programs, ...wildlife].entries()) {
     writeFileSync(join(dir, "card.vert"), vertex);
     writeFileSync(join(dir, "card.frag"), fragment);
     const result = spawnSync("glslangValidator", ["-l", "card.vert", "card.frag"], { cwd: dir, encoding: "utf8" });

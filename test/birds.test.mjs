@@ -28,6 +28,10 @@ test("a pair crouch on approach, fly apart and land on free pickets", () => {
   assert.ok(flight.every(b => b[3] > 0 && b[3] < 1));
   assert.deepEqual(look(birds, 0.45, 7.65), flight);
   assert.ok(flight[0][1] > flight[0][0] && flight[1][1] < flight[1][0]);
+  // Halfway through the landing dip the folded wings already use a resting pose.
+  const dip = look(birds, 1.483, 4);
+  assert.deepEqual(dip.map(b => b[0]), flight.map(b => b[1]));
+  assert.ok(dip.every(b => b[0] === b[1] && b[6] > 0.55));
   const landed = look(birds, 2, 4);
   assert.deepEqual(landed.map(b => b[0]), flight.map(b => b[1]));
   assert.ok(landed.every(b => b[0] === b[1] && !b[3] && !b[6]));

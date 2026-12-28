@@ -56,7 +56,8 @@ export function fenceBirds(focal) {
         if (moving && bird.at === bird.to && x * x + z * z < 1) leave(bird, flock, time, z);
 
         const age = time - bird.start, flying = bird.at !== bird.to;
-        const t = flying ? Math.min(1, Math.max(0, (age - CROUCH) / bird.duration)) : 0;
+        // Decide touchdown at the same precision as the vertex shader.
+        const t = flying ? Math.fround(Math.min(1, Math.max(0, (age - CROUCH) / bird.duration))) : 0;
         const here = z + t * (along(bird.to) - along(bird.at));
         const deep = fx * x + fz * here;
         if (deep < -0.5 || x * x + here * here > 16 * 16) continue;
@@ -64,7 +65,9 @@ export function fenceBirds(focal) {
         const dip = !flying ? 0 : t === 0 ? Math.sin(Math.PI * age / CROUCH)
           : t === 1 ? 0.6 * Math.sin(Math.PI * (age - CROUCH - bird.duration) / LAND) : 0;
         const i = 8 * this.count++;
-        poses[i] = bird.at;
+        // At touchdown the wings fold and the shader draws at the first picket.
+        // Keep reserving the route until the landing dip has finished.
+        poses[i] = t === 1 ? bird.to : bird.at;
         poses[i + 1] = bird.to;
         poses[i + 2] = bird.side;
         poses[i + 3] = t;

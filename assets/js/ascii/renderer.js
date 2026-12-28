@@ -4,9 +4,17 @@ import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
 import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
-// How wide the garden looks while playing, in degrees across a 16:9 screen. Wider screens see more to the sides.
-// Accessibility guidelines suggest 90 for a monitor: too narrow or too wide for the screen can cause motion sickness.
-export const VIEW = { min: 60, max: 110, step: 5, usual: 90 };
+// How much of the garden is in view while playing, in degrees along the screen's longer side
+export const VIEW = { min: 60, max: 110, step: 5 };
+const halfTan = (degrees) => Math.tan((degrees * Math.PI) / 360);
+// The least uncomfortable view to start with. Accessibility guidelines suggest 90 for a monitor: far from what the eye
+// expects of a screen, narrower or wider, can cause motion sickness. Browsers don't tell how large or how far off a
+// screen is, but a very wide monitor does fill more of what you see, so it shows more. A phone on its side does not.
+export function usualView(width, height) {
+  const beyond = height < 500 ? 1 : width / height / 2.1; // the browser's own bars make any window a little wider than its screen
+  const degrees = beyond > 1 ? (Math.atan(beyond) * 360) / Math.PI : 90;
+  return Math.min(VIEW.max, Math.round(degrees / VIEW.step) * VIEW.step);
+}
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
 const STARTUP_LIMIT = 2;
@@ -22,7 +30,7 @@ const paletteOf = (scene) =>
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.wide = VIEW.usual;
+    this.degrees = 90;
     this.start();
   }
 
@@ -288,19 +296,15 @@ export class Renderer {
     const { width, height } = this.canvas, { open } = this;
     // Wide screens keep the subject right of the text; tall ones put it above.
     const wide = width / height > 1.15;
-    const across = open ? this.scene?.tall ?? 0.95 : 0.7; // smaller sees further to each side
+    const across = open ? 0.95 : 0.7;
     this.scale = wide ? height * 0.5 : Math.min(width * across, height * 0.5);
     const walking = open && this.scene?.play; // what you walk toward belongs in the middle, or moving feels lopsided
-    if (walking) {
-      const half = (degrees) => Math.tan((degrees * Math.PI) / 360);
-      // Upright phones have their own usual view, set by the scene
-      this.scale *= (wide ? 16 / 9 / walking.focal : half(VIEW.usual)) / half(this.wide);
-    }
+    if (walking) this.scale = Math.max(width, height) / 2 / walking.focal / halfTan(this.degrees);
     this.center = wide ? [width * (walking ? 0.5 : 0.63), height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
   }
 
   look(degrees) {
-    this.wide = degrees;
+    this.degrees = degrees;
     this.frame();
   }
 

@@ -35,7 +35,6 @@ export default {
   colors: { flowLo: "#3f5239", flowHi: "#a8cf87", accent: "#ffcf9e" },
   camera,
   mist: 0.13,
-  tall: 0.62, // 44.9° horizontal field of view while playing on an upright phone
   uniforms(state, view) {
     const air = weather.update({ step: state.step, date: currentDate(), hour: state.hour, calm: state.calm });
     const { lunar, ...sky } = heavens(state.hour, {

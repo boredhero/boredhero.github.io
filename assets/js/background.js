@@ -97,9 +97,10 @@ function hourNow() {
 const sound = new Sound();
 const soundMenu = new SoundMenu(soundRow, sound);
 const viewMenu = new ViewMenu(viewRow, (degrees) => {
-  renderer?.look(degrees);
+  if (!renderer || renderer.degrees === degrees) return;
+  renderer.look(degrees);
   auto.reset();
-  if (renderer && !request) paint();
+  if (!request) paint();
 });
 // How far the clock has to turn to reach the hour wanted, the short way round. The light follows smoothly.
 let hourGoal = state.hour;
@@ -587,7 +588,7 @@ addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true
 addEventListener("click", (event) => { if (event.target.closest?.('a[href^="#"]') && root.classList.contains("bare")) setBare(false); }); // includes the skip link
 clearButton?.addEventListener("click", (event) => setBare(!root.classList.contains("bare"), event));
 addEventListener("keydown", (event) => { if (event.key === "Escape" && !menuOpen() && root.classList.contains("bare")) setBare(false); });
-addEventListener("resize", () => { for (const menu of compact.matches ? panels : [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover(); if (renderer) label(); });
+addEventListener("resize", () => { for (const menu of compact.matches ? panels : [...panels, sheet]) if (menu.matches(":popover-open")) menu.hidePopover(); viewMenu.follow(); if (renderer) label(); });
 
 for (const type of ["pointerup", "pointercancel"]) {
   addEventListener(type, (event) => { if (event.pointerType !== "mouse") pointerWanted = 0; }, { passive: true });

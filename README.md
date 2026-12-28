@@ -165,6 +165,8 @@ When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds
 and the sky. The other presets keep the simpler puddles.
 In mist and rain, Ultra's string lights have soft halos, and a low sun sends beams through the
 haze. In clear weather it is only a hint.
+Gusts bend the outdoor crops in sequence, turning leaves as they pass.
+The greenhouse shelters the plants inside. Reduced motion turns gusts off.
 On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
 shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps

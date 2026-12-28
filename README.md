@@ -89,8 +89,9 @@ for offline use. A file that only a script loads has to be named in the page too
 foliage worker in `data-foliage` and the recordings in `data-sounds`.
 
 The build names each release after a hash of those files, so there is no version to raise.
-When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
-It checks each file against the release checksum and retries a mismatch once from the
+On update, the worker reuses saved assets whose bytes match the new release checksums.
+For the page and any missing, changed or unreadable assets, it can use fresh files from
+the browser's HTTP cache. It checks each download and retries a mismatch once from the
 network. If the update fails, the previous offline copy stays available.
 
 When you reopen the garden, the worker gives the network 250 ms to respond before
@@ -147,6 +148,12 @@ with each pick, and the list refreshes when you open it.
 Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
+In the garden, Ultra also samples the edges of things more finely and picks the character that
+best fits each shape, such as `_`, `L` or `7`, so outlines look less like steps.
+When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds, the cottage
+and the sky. The other presets keep the simpler puddles.
+On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
+shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps
 down one level after two consecutive one-second samples below 30 fps. Select Auto
 again to retry the highest quality. The setting shows the active preset, whether you
@@ -252,7 +259,8 @@ While you play, the garden has sound: rain, thunder and wind that follow the wea
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,
 picking and footsteps. The volume is in the scene settings. `assets/js/sound.js` mixes it with
 Web Audio. It makes nothing and fetches nothing until play starts with the volume up, and
-fetches each recording when it is first needed. The portfolio itself stays silent.
+fetches each recording when it is first needed. Footsteps start loading when you
+begin moving on the brick path. The portfolio itself stays silent.
 
 Handy while developing:
 `?scene=pittsburgh|garden|pillars|plasma`, `?hour=19`, `?month=6.5` (garden season, 0 = January), `?weather=storm,0.8,0.5` (kind, strength, wind)

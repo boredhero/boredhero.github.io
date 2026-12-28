@@ -441,7 +441,7 @@ export class Renderer {
 
     const strokes = this.strokesForFrame();
     const text = shapes ? (strokes ? this.cachedShaped : (this.shapedText ||= this.program(SHAPED_TEXT)))
-      : strokes ? this.cachedText : (this.text ||= this.program(TEXT));
+      : strokes ? (this.cachedText ||= this.program(CACHED_TEXT)) : (this.text ||= this.program(TEXT));
     // Only a transition needs the old scene. Otherwise reuse the frame we just drew.
     const before = this.mix < 1 ? this.textures.before : now;
     gl.activeTexture(gl.TEXTURE1);

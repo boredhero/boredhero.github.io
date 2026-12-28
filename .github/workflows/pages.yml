@@ -31,6 +31,8 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      # glslangValidator, so the tests can compile the shaders too
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends glslang-tools
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5

@@ -102,10 +102,11 @@ export class Cards {
     gl.bindVertexArray(renderer.vao);
   }
 
-  resize() {
-    const { renderer } = this, { gl, cols, rows } = renderer;
-    if (this.out?.cols === cols && this.out.rows === rows) return;
-    if (this.out) { this.out.textures.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(this.out.fb); }
+  resize() { this.out = this.target(this.out, this.renderer); }
+  target(old, { cols, rows }) {
+    const { renderer } = this, { gl } = renderer;
+    if (old?.cols === cols && old.rows === rows) return old;
+    this.release(old);
     const make = (format) => { const t = renderer.texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, format, cols, rows); return t; };
     const textures = [gl.RGBA8, gl.RGBA8, gl.RGBA8, gl.DEPTH_COMPONENT24].map(make);
     const fb = gl.createFramebuffer();
@@ -113,7 +114,11 @@ export class Cards {
     const color = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2];
     [...color, gl.DEPTH_ATTACHMENT].forEach((point, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, textures[i], 0));
     gl.drawBuffers(color);
-    this.out = { cols, rows, textures, fb };
+    return { cols, rows, textures, fb };
+  }
+  release(target) {
+    const { gl } = this.renderer;
+    if (target) { target.textures.forEach((t) => gl.deleteTexture(t)); gl.deleteFramebuffer(target.fb); }
   }
 
   useFamily(family) {
@@ -137,15 +142,15 @@ export class Cards {
     }
     this.end();
   }
-  begin() {
-    const { gl, cols, rows } = this.renderer;
+  begin({ fb, cols, rows } = this.out) {
+    const { gl } = this.renderer;
     // Let go of last frame's results before drawing into them again
     for (let i = 8; i < 11; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
     gl.activeTexture(gl.TEXTURE3);
     gl.bindTexture(gl.TEXTURE_2D, this.table);
     gl.bindVertexArray(this.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.buffer);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.out.fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
     gl.viewport(0, 0, cols, rows);
     gl.enable(gl.DEPTH_TEST);
     gl.clearColor(0, 0, 0, 0);
@@ -168,6 +173,7 @@ export class Cards {
     } else {
       for (const row of dirty) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, row, data.width, 1, gl.RGBA, gl.FLOAT, data.array, row * data.width * 4);
     }
+    this.drawn = ids;
     this.drawBatches(ids, view, camera, uniforms);
     this.shadows?.draw(view, uniforms, shadowRevision, (casters, sun) => this.drawBatches(casters, view, sun, uniforms));
     this.end();
@@ -175,7 +181,19 @@ export class Cards {
     this.answer();
   }
 
-  drawBatches(ids, view, camera, uniforms) {
+  // The same cards again on the finer grid, only where a character holds an edge. See shapes.js
+  refine(shapes, view, camera, uniforms) {
+    const { gl } = this.renderer, { grid } = shapes;
+    this.fine = this.target(this.fine, grid);
+    this.begin(this.fine);
+    shapes.open({ fb: this.fine.fb, width: grid.cols, height: grid.rows });
+    gl.bindVertexArray(this.vao);
+    gl.enable(gl.DEPTH_TEST);
+    this.drawBatches(this.drawn, view, camera, uniforms, grid);
+    this.end();
+  }
+
+  drawBatches(ids, view, camera, uniforms, grid = this.renderer) {
     const { renderer, batches } = this, { gl } = renderer, { family, focal } = this.scene.cards;
     const { bounds, density } = camera;
     for (const batch of batches) batch.length = 0;
@@ -194,9 +212,9 @@ export class Cards {
         gl.uniform1f(at.uFocal, 1);
       } else {
         gl.uniform4f(at.uShadowBounds, 0, 0, 0, 0);
-        gl.uniform2f(at.uCell, ...renderer.cell);
+        gl.uniform2f(at.uCell, ...grid.cell);
         gl.uniform2f(at.uCenter, ...renderer.center);
-        gl.uniform2f(at.uGrid, renderer.cols, renderer.rows);
+        gl.uniform2f(at.uGrid, grid.cols, grid.rows);
         gl.uniform1f(at.uScale, renderer.scale);
         gl.uniform1f(at.uFocal, focal);
         gl.uniform3f(at.uTarget, ...camera.target);
@@ -211,8 +229,8 @@ export class Cards {
     });
   }
 
-  bind({ at }) {
-    const { gl } = this.renderer, [ink, dye, , depth] = this.out.textures;
+  bind({ at }, out = this.out) {
+    const { gl } = this.renderer, [ink, dye, , depth] = out.textures;
     this.shadows?.bind(at, depth);
     this.contacts?.bind(at);
     [["uCardInk", ink], ["uCardDye", dye], ["uCardDepth", depth]].forEach(([name, t], i) => {

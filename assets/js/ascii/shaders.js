@@ -288,14 +288,24 @@ ${ink}
       }`;
 }
 
+// The soft light a character's own colours leave between its ink. The text pass does the same in place
+export const FILL = `
+vec3 fill(int mat, float level, vec4 own, float sun) {
+  if (mat == 0) return vec3(0);
+  bool flow = mat > 20;
+  float share = mat == 2 ? 0.0 : flow ? 0.09 : mat == 19 ? 0.3 : mat == 20 ? 0.75 : mat == 3 ? 0.5 : mat == 4 || (mat > 9 && mat < 15) || mat == 18 ? 0.42 : mat > 15 ? 0.14 : 0.07;
+  return min(own.rgb * own.a * level * (share + sun * (mat == 3 ? 0.0 : flow ? 0.06 : 0.26)), 1.0);
+}`;
+
 // Text pass: upright characters on the grid, loose strokes off it, soft glow beneath.
-const textShader = (cached) => `#version 300 es
+// shaped: some characters were chosen to fit what they draw, see shapes.js
+const textShader = (cached, shaped) => `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uNow, uBefore, uAtlas, uDye, uDyeBefore, uMarks;
 uniform vec2 uCell, uSize;
 uniform float uPx, uMix, uTime, uMist, uHorizon, uSun, uDream;
-uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape, uCover;" : ""}
+uniform bool uRich;${cached ? "\nuniform highp usampler2D uGeometry, uShape, uCover;" : ""}${shaped ? "\nuniform sampler2D uMark, uMarkBefore, uShapes;" : ""}
 uniform vec3 uBg, uSolidLo, uSolidHi, uFlowLo, uFlowHi, uAccent;
 out vec4 outColor;
 ${NOISE}
@@ -310,7 +320,13 @@ vec4 dyeAt(ivec2 i) {
   float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
   return turn < uMix * 1.02 ? texelFetch(uDye, i, 0) : texelFetch(uDyeBefore, i, 0);
 }
-vec4 soft(vec2 uv, float lod) {
+${shaped ? `vec4 markAt(ivec2 i) {
+  if (uMix >= 1.0) return texelFetch(uMark, i, 0);
+  float turn = hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06);
+  return turn < uMix * 1.02 ? texelFetch(uMark, i, 0) : texelFetch(uMarkBefore, i, 0);
+}
+${FILL}
+` : ""}vec4 soft(vec2 uv, float lod) {
   vec4 now = textureLod(uNow, uv, lod);
   return uMix >= 1.0 ? now : mix(textureLod(uBefore, uv, lod), now, uMix);
 }
@@ -340,14 +356,23 @@ void main() {
     float height = (uv.y - uHorizon) * 7.0;
     color += mix(uFlowLo, uSolidHi, 0.25) * fog * uMist * exp(-(height * height));
   }
-  { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 : 0.26); } // sunlight fills in between the characters
+  ${shaped ? `vec4 mark = markAt(i);
+  bool fits = mark.a > 0.0;
+  if (!fits) ` : ""}{ vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * uSun * (mat == 3 ? 0.0 : flows(mat) ? 0.06 : 0.26); } // sunlight fills in between the characters
   float edge = uMix >= 1.0 ? 0.0
     : 1.0 - smoothstep(0.0, 0.22, abs(hash(vec2(i) + 0.5) * 0.7 + 0.3 * noise(vec2(i) * 0.06) - uMix));
   bool painted = uRich && dabbed(mat);
   bool flowing = flows(mat);
   if (!uRich && flowing) mat = 2;
   if (!uRich && dabbed(mat)) mat = 17; // the light level has letters only
-  if (painted) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.3; } // a wash of colour under the dabs
+  ${shaped ? `if (fits) {
+    ivec2 q = ivec2(f - vec2(i) * uCell), size = ivec2(uCell);
+    int n = edge > 0.1 ? int(hash(vec2(i) + floor(uTime * 9.0)) * float(textureSize(uShapes, 0).x / size.x)) : int(mark.a * 255.0 + 0.5) - 1;
+    float ink = texelFetch(uShapes, ivec2(n * size.x + q.x, size.y - 1 - q.y), 0).r;
+    vec4 own = dyeAt(i);
+    color += mix(mark.rgb * mark.rgb, tint(c, uSolidLo, uSolidHi, own) + fill(mat, c.r, own, uSun), ink);
+  }
+  else ` : ""}if (painted) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.3; } // a wash of colour under the dabs
   else if (uRich && flowing) { vec4 own = dyeAt(i); color += own.rgb * own.a * c.r * 0.09; } // a thin underpainting: the strokes are the point
   else if (mat == 1 || mat > 2 || (mat == 2 && !uRich)) {
     int row = mat == 1 ? 0 : mat == 2 ? 4 : mat < 6 ? mat - 2 : mat == 20 ? 18 : mat - 1;
@@ -430,13 +455,15 @@ ${drawStrokes(cached)}
         color = mix(color, max(color * 0.3, mark.rgb), min(mark.a * 1.2, 1.0));
       }
     }
-    if (mat != 3 && behind.a > 0.0) color += behind.rgb / max(behind.a, 4.0) * (mat == 4 ? 0.3 : 1.0); // the sky shows through thin things
+    if (mat != 3 && behind.a > 0.0${shaped ? " && !fits" : ""}) color += behind.rgb / max(behind.a, 4.0) * (mat == 4 ? 0.3 : 1.0); // the sky shows through thin things
   }
   outColor = vec4(uBg + min(color, 1.0) * (1.0 - uBg * 0.5), 1.0);
 }`;
 
 export const TEXT = textShader(false);
 export const CACHED_TEXT = textShader(true);
+export const SHAPED_TEXT = textShader(false, true);
+export const CACHED_SHAPED_TEXT = textShader(true, true);
 
 // Large characters that ride the currents: a row each for trees, sky and grass
 export const MARKS = ["&%§@8SQ{}G∂$∞↺↻∑╭╯ßæ", "~≈∞∫°oO*↺↻()╭╮╯╰+◊∂«", "/|(){}lJfjt!∫√╱╲╯╰Y¡"];

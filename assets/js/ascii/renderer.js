@@ -2,7 +2,8 @@
 import { Cards, cardShaders } from "./cards.js";
 import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
-import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
+import { Shapes, SHAPE_SHADERS } from "./shapes.js";
+import { VERTEX, TEXT, CACHED_TEXT, SHAPED_TEXT, CACHED_SHAPED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
 
 const BASE = { bg: "#150c17", solidLo: "#51344d", solidHi: "#d8c5dc" };
 const FONT = '"IBM Plex Mono", monospace';
@@ -29,9 +30,12 @@ export class Renderer {
     this.parallel = gl.getExtension("KHR_parallel_shader_compile");
     this.built = new Map();
     this.text = undefined;
+    this.shapedText = undefined;
+    this.shapes = null; // characters that fit what they draw, see shapes.js
     this.strokeCache = null;
     this.strokePass = null;
     this.cachedText = null;
+    this.cachedShaped = null;
     this.strokesDisabled = false;
     this.programs = new Map();
     this.textures = {};
@@ -109,7 +113,8 @@ export class Renderer {
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
-    const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
+    const text = this.useStrokes(scene) ? this.extras?.shapes ? [[STROKES], [CACHED_SHAPED_TEXT]] : [[STROKES], [CACHED_TEXT]] : this.extras?.shapes ? [[SHAPED_TEXT]] : [[TEXT]];
+    if (this.extras?.shapes) text.push(...SHAPE_SHADERS.map((s) => [s]));
     const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...(scene.falling ? [scene.falling.shaders] : [])];
     const needed = ([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at;
     const fresh = sources.filter(needed);
@@ -126,7 +131,7 @@ export class Renderer {
     await this.settled();
     if (gl.isContextLost()) return;
     for (const s of fresh) {
-      if (s[0] !== STROKES && s[0] !== CACHED_TEXT) this.program(...s);
+      if (![STROKES, CACHED_TEXT, CACHED_SHAPED_TEXT].includes(s[0])) this.program(...s);
     }
     if (this.useStrokes(scene)) this.prepareStrokes();
     if (families.length) { this.cardsOf(scene).warm(families); await this.settled(); }
@@ -157,7 +162,8 @@ export class Renderer {
   prepareStrokes() {
     try {
       this.strokePass ||= this.program(STROKES);
-      this.cachedText ||= this.program(CACHED_TEXT);
+      if (this.extras?.shapes) this.cachedShaped ||= this.program(CACHED_SHAPED_TEXT);
+      else this.cachedText ||= this.program(CACHED_TEXT);
     } catch (error) {
       // A driver can reject the optional integer outputs or samplers.
       this.strokesDisabled = true;
@@ -178,12 +184,10 @@ export class Renderer {
   }
 
   // Characters are rasterised at the exact cell size, so they stay sharp.
-  buildAtlas() {
-    const gl = this.gl;
-    const [w, h] = this.cell;
+  sheet(rows, w, h) {
     const sheet = document.createElement("canvas");
-    sheet.width = w * GLYPHS[0].length;
-    sheet.height = h * GLYPHS.length;
+    sheet.width = w * rows[0].length;
+    sheet.height = h * rows.length;
     const ctx = sheet.getContext("2d");
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, sheet.width, sheet.height);
@@ -191,7 +195,7 @@ export class Renderer {
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.font = `600 ${Math.round(h * 0.94)}px ${FONT}`;
-    GLYPHS.forEach((row, y) => [...row].forEach((glyph, x) => {
+    rows.forEach((row, y) => [...row].forEach((glyph, x) => {
       ctx.save();
       ctx.beginPath();
       ctx.rect(x * w, y * h, w, h);
@@ -199,6 +203,10 @@ export class Renderer {
       ctx.fillText(glyph, (x + 0.5) * w, (y + 0.54) * h, w);
       ctx.restore();
     }));
+    return sheet;
+  }
+  buildAtlas() {
+    const gl = this.gl, sheet = this.sheet(GLYPHS, ...this.cell);
     if (this.textures.atlas) gl.deleteTexture(this.textures.atlas);
     this.textures.atlas = this.texture();
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, sheet);
@@ -220,7 +228,7 @@ export class Renderer {
     return marks;
   }
 
-  target() {
+  target(shaped) {
     const gl = this.gl;
     const t = this.texture();
     const levels = Math.floor(Math.log2(Math.max(this.cols, this.rows))) + 1;
@@ -236,8 +244,16 @@ export class Renderer {
     const away = this.texture();
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, this.cols, this.rows);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, away, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2]);
-    return { t, fb, dye, away };
+    const draws = [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1, gl.COLOR_ATTACHMENT2];
+    let mark;
+    if (shaped) {
+      mark = this.texture();
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, this.cols, this.rows);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT3, gl.TEXTURE_2D, mark, 0);
+      draws.push(gl.COLOR_ATTACHMENT3);
+    }
+    gl.drawBuffers(draws);
+    return { t, fb, dye, away, mark };
   }
 
   resize(level, open = false) {
@@ -255,7 +271,8 @@ export class Renderer {
       : [Math.max(5, Math.round(css[0] * dpr)), Math.max(9, Math.round(css[1] * dpr))];
     const width = Math.max(1, Math.round(box.width * dpr));
     const height = Math.max(1, Math.round(box.height * dpr));
-    const sizeKey = [width, height, ...this.cell, open].join();
+    const shaped = Boolean(this.extras.shapes && this.scene && (this.shapes || this.shapesBuilt()));
+    const sizeKey = [width, height, ...this.cell, open, shaped].join();
     if (sizeKey === this.sizeKey) return;
     this.sizeKey = sizeKey;
     this.fresh = true;
@@ -271,12 +288,21 @@ export class Renderer {
     this.rows = rows;
     for (const key of ["now", "before", "past"]) {
       const old = this.textures[key];
-      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteTexture(old.away); gl.deleteFramebuffer(old.fb); }
-      this.textures[key] = this.target();
+      if (old) { gl.deleteTexture(old.t); gl.deleteTexture(old.dye); gl.deleteTexture(old.away); if (old.mark) gl.deleteTexture(old.mark); gl.deleteFramebuffer(old.fb); }
+      this.textures[key] = this.target(shaped);
     }
+    this.shapes?.drop();
+    this.shapes = shaped ? new Shapes(this) : null;
     this.mix = 1;
     this.open = open;
     this.frame();
+  }
+
+  // Choosing Ultra during play starts the extra shaders. Until they are ready, characters go by brightness alone.
+  shapesBuilt() {
+    const { gl, parallel } = this;
+    const needed = [...SHAPE_SHADERS, ...(this.useStrokes(this.scene) ? [STROKES, CACHED_SHAPED_TEXT] : [SHAPED_TEXT])].map((s) => this.compile(s));
+    return needed.every((made) => made.at || !parallel || gl.getProgramParameter(made.p, parallel.COMPLETION_STATUS_KHR));
   }
 
   // Where the scene sits on the canvas, and how large.
@@ -369,14 +395,16 @@ export class Renderer {
     const scene = this.sceneProgram(this.scene);
     state = { ...state, extras: this.extras, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
-    const { now, past, atlas } = this.textures;
+    const { now, past, atlas } = this.textures, { shapes } = this;
+    shapes?.swap();
+    const base = shapes ? shapes.now : now, basePast = shapes ? shapes.past : past; // with shapes, the scene is a first look
     const view = this.scene.camera?.(state);
     const cards = this.cardsOf(this.scene);
     const extra = this.scene.uniforms?.(state, view) || {};
     state.blown = extra.uBlown?.[0] ?? 0;
     cards?.draw(state, view, extra);
     gl.useProgram(scene.p);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, now.fb);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, base.fb);
     gl.viewport(0, 0, this.cols, this.rows);
     gl.uniform2f(scene.at.uCell, ...this.cell);
     gl.uniform2f(scene.at.uCenter, ...this.center);
@@ -393,9 +421,9 @@ export class Renderer {
     // The atlas is already initialized and is never attached to the scene framebuffer.
     const keep = this.fresh || !state.step ? 0 : Math.exp(-state.step * 13) * (1 - (extra.uAir?.[3] ?? 0)); // lightning is sudden
     gl.activeTexture(gl.TEXTURE6);
-    gl.bindTexture(gl.TEXTURE_2D, keep ? past.t : atlas);
+    gl.bindTexture(gl.TEXTURE_2D, keep ? basePast.t : atlas);
     gl.activeTexture(gl.TEXTURE7);
-    gl.bindTexture(gl.TEXTURE_2D, keep ? past.dye : atlas);
+    gl.bindTexture(gl.TEXTURE_2D, keep ? basePast.dye : atlas);
     gl.uniform1i(scene.at.uPast, 6);
     gl.uniform1i(scene.at.uPastDye, 7);
     gl.uniform1f(scene.at.uKeep, keep);
@@ -405,8 +433,15 @@ export class Renderer {
     this.lights.get(this.scene.id)?.bind(scene);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
 
+    const sun = (state.sky[1] + 0.3 * (state.sky[0] + state.sky[2])) * (1 - 0.45 * (extra.uAir?.[0] ?? 0));
+    if (shapes) {
+      shapes.refine(scene, cards, state, view, extra, past, keep);
+      shapes.resolve(now, past, keep, sun);
+    }
+
     const strokes = this.strokesForFrame();
-    const text = strokes ? this.cachedText : (this.text ||= this.program(TEXT));
+    const text = shapes ? (strokes ? this.cachedShaped : (this.shapedText ||= this.program(SHAPED_TEXT)))
+      : strokes ? this.cachedText : (this.text ||= this.program(TEXT));
     // Only a transition needs the old scene. Otherwise reuse the frame we just drew.
     const before = this.mix < 1 ? this.textures.before : now;
     gl.activeTexture(gl.TEXTURE1);
@@ -430,6 +465,13 @@ export class Renderer {
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     this.useCells(text, state);
     strokes?.bind(text.at);
+    if (shapes) {
+      [["uMark", 3, now.mark], ["uMarkBefore", 6, before.mark], ["uShapes", 7, shapes.atlas]].forEach(([name, unit, t]) => {
+        gl.activeTexture(gl.TEXTURE0 + unit);
+        gl.bindTexture(gl.TEXTURE_2D, t);
+        gl.uniform1i(text.at[name], unit);
+      });
+    }
     gl.uniform1i(text.at.uBefore, 1);
     gl.uniform1f(text.at.uMix, this.mix);
     gl.uniform1i(text.at.uAtlas, 2);
@@ -439,7 +481,7 @@ export class Renderer {
     gl.uniform1i(text.at.uDye, 4);
     gl.uniform1i(text.at.uDyeBefore, 5);
     gl.uniform1f(text.at.uMist, this.scene.mist * (1 + 1.6 * state.sky[0] + 0.6 * state.sky[1]));
-    gl.uniform1f(text.at.uSun, (state.sky[1] + 0.3 * (state.sky[0] + state.sky[2])) * (1 - 0.45 * (extra.uAir?.[0] ?? 0)));
+    gl.uniform1f(text.at.uSun, sun);
     const horizon = view ? view.horizon : this.scene.horizon;
     gl.uniform1f(text.at.uHorizon, (this.center[1] + horizon * this.scale) / this.canvas.height);
     gl.uniform1i(text.at.uRich, level.rich ? 1 : 0);

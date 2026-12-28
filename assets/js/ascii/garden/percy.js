@@ -102,13 +102,13 @@ export function update({ eye, fwd, side }, step, { pointer = [0, 0], pointerOn =
   place = undefined;
   const d = (cat.x - eye[0]) * fwd[0] + (cat.z - eye[2]) * fwd[1];
   if (d > 0.3 && d < 45) place = { across: (cat.x - eye[0]) * side[0] + (cat.z - eye[2]) * side[1], depth: d };
-  feel({ away, night, pointer, pointerOn, side, fwd }, step);
+  feel({ away, night, pointer, pointerOn, side, eye }, step);
 }
 
-function feel({ away, night, pointer, pointerOn, side }, step) {
+function feel({ away, night, pointer, pointerOn, side, eye }, step) {
   const t = now(), asleep = cat.pose === SLEEP || cat.pose === SUNNING, still = !cat.route.length, cross = t < act.crossUntil, happy = !cross && t - cat.petted < 5;
   // Where he is on screen, to tell what the pointer is doing from his side
-  const at = place && [(place.across * FOCAL) / place.depth, ((cat.y + (asleep ? 0.12 : 0.48) - 1.42) * FOCAL) / place.depth + 0.14];
+  const at = place && [(place.across * FOCAL) / place.depth, ((cat.y + (asleep ? 0.12 : 0.48) - eye[1]) * FOCAL) / place.depth + 0.14];
   const to = at && [pointer[0] - at[0], pointer[1] - at[1]];
   // A pointer close by catches his eye, but not for long, and then he has better things to do
   const close = Boolean(to) && pointerOn > 0.5 && Math.hypot(...to) < 0.34;

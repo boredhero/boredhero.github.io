@@ -98,3 +98,19 @@ test("hover keeps the last mouse position and ignores stale GPU replies", () => 
   requests[2].done([{}]);
   assert.equal(shown.at(-1), false);
 });
+
+test("a stationary pointer waits for the jump to settle before checking the new view", () => {
+  const checks = [], shown = [];
+  const hover = new GardenHover((x, y, done) => checks.push(done), active => shown.push(active));
+  hover.move(30, 70);
+  hover.frame(0, 0, 0, 0, 0);
+  hover.frame(20, 0, 0, 0, 0.1);
+  checks[0](["old target"]);
+  assert.deepEqual(shown, [false]);
+  hover.frame(250, 0, 0, 0, 0.55);
+  hover.frame(410, 0, 0, 0, 0.34);
+  assert.equal(checks.length, 1);
+  hover.frame(500, 0, 0, 0, 0.34);
+  checks[1](["new target"]);
+  assert.deepEqual(shown, [false, true]);
+});

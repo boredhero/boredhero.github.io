@@ -80,16 +80,17 @@ export class GardenHover {
     this.show(false);
   }
 
-  frame(now, position, yaw, pitch) {
+  frame(now, position, yaw, pitch, height = 0) {
     const point = this.point;
     // Ignore the tiny tail of the walking and scrolling easing curves.
     if (point.position !== undefined && (Math.abs(position - point.position) > 0.0005 ||
-        Math.abs(yaw - point.yaw) > 0.0001 || Math.abs(pitch - point.pitch) > 0.0001)) {
+        Math.abs(yaw - point.yaw) > 0.0001 || height !== point.height || Math.abs(pitch - point.pitch) > 0.0001)) {
       if (!point.after) this.show(false);
       point.dirty = true;
       point.after = now + HOVER_MS;
     }
     point.position = position;
+    point.height = height;
     point.yaw = yaw;
     point.pitch = pitch;
     if (!point.dirty || now < point.after || now < this.next) return;

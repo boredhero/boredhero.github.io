@@ -50,7 +50,7 @@ const lookFrom = (eye, yaw, pitch) => {
   return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
 };
 export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, halfWidth = 2, roam }) {
-  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn, pitch);
+  if (roam) return lookFrom([roam.x, 1.42 + (roam.y ?? 0) + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn, pitch);
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
   const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
@@ -61,29 +61,60 @@ export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, 
 // ---- Free roaming, once the page's windows are hidden ----
 export function startRoam(state) {
   const { eye, target } = camera(state);
-  return { x: eye[0], z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0] };
+  return { x: eye[0], y: 0, vy: null, z: Math.max(eye[2], FENCE.from + 1), yaw: Math.atan2(target[0] - eye[0], target[2] - eye[2]), stride: 0, pace: [0, 0] };
 }
 const BODY = 0.28;
-function blocked(x, z) {
+// Half a second in the air, 55 cm above takeoff. Null velocity means
+// the player is standing on something, distinct from zero at the apex.
+const GRAVITY = 17.6, JUMP = 4.4;
+function overBed(x, z) {
+  for (let i = 0; i < BEDS.length; i++) {
+    const bed = BEDS[i];
+    if (Math.abs(x - bed[0]) < BED.width + BODY && Math.abs(z - bed[1]) < BED.length + BODY) return true;
+  }
+  return false;
+}
+function blocked(x, z, y) {
   // Stop a pace short of the fence, so it stays in view
   if (Math.abs(x) > FENCE.half - 0.7 || z < FENCE.from + 0.9 || z > FENCE.to + 0.35) return true;
   if (z > FENCE.to - 0.9 && Math.abs(x) > GATE - BODY) return true; // only the gap leads to the cottage door
-  if (BEDS.some(([bx, bz]) => Math.abs(x - bx) < BED.width + BODY && Math.abs(z - bz) < BED.length + BODY)) return true;
+  if (y < BED.height && overBed(x, z)) return true;
   const beside = z > GLASS.from - BODY && z < GLASS.to + BODY;
   if (beside && Math.abs(Math.abs(x) - GLASS.half) < BODY) return true; // side walls
   const gable = Math.min(Math.abs(z - GLASS.from), Math.abs(z - GLASS.to)) < BODY;
   return gable && Math.abs(x) < GLASS.half && Math.abs(x) > DOOR - BODY * 0.6;
 }
-// input: [right, forward, turn], each -1 to 1. Slides along whatever it bumps into.
-export function walk(roam, [right, forward, spin], step, hurry) {
+// A jump is a single press. Walking and steering work throughout the arc.
+export function walk(roam, [right, forward, spin, jump], step, hurry) {
+  if (jump && roam.vy === null) roam.vy = JUMP;
   const size = Math.max(1, Math.hypot(right, forward)), ease = 1 - Math.exp(-step * 9);
   roam.pace = [right, forward].map((v, i) => roam.pace[i] + ((v / size) * (hurry ? 4.2 : 2.3) - roam.pace[i]) * ease);
   roam.yaw += spin * step * 1.7;
   const s = Math.sin(roam.yaw), c = Math.cos(roam.yaw), [r, f] = roam.pace;
   const dx = (r * c + f * s) * step, dz = (f * c - r * s) * step;
-  if (!blocked(roam.x + dx, roam.z)) roam.x += dx;
-  if (!blocked(roam.x, roam.z + dz)) roam.z += dz;
-  roam.stride += Math.hypot(dx, dz) * 0.62;
+  // At a run, 1/120 s moves 3.5 cm, just under the 4 cm clearance
+  // between an inner bed and the greenhouse wall after body width.
+  const steps = roam.vy === null && !roam.y ? 1 : Math.max(1, Math.ceil(step * 120));
+  const dt = step / steps;
+  for (let i = 0; i < steps; i++) {
+    if (dx && !blocked(roam.x + dx / steps, roam.z, roam.y)) roam.x += dx / steps;
+    if (dz && !blocked(roam.x, roam.z + dz / steps, roam.y)) roam.z += dz / steps;
+    if (roam.vy === null) {
+      if (!roam.y || overBed(roam.x, roam.z)) continue;
+      roam.vy = 0; // walked off the edge
+    }
+    roam.y += (roam.vy - GRAVITY * dt / 2) * dt;
+    roam.vy -= GRAVITY * dt;
+    if (roam.vy < 0 && roam.y <= BED.height + 1e-9) {
+      const floor = overBed(roam.x, roam.z) ? BED.height : 0;
+      if (roam.y <= floor + 1e-9) {
+        roam.y = floor;
+        roam.vy = null;
+      }
+    }
+  }
+  // Freeze the bob and footstep sounds in mid-air.
+  if (roam.vy === null) roam.stride += Math.hypot(dx, dz) * 0.62;
 }
 
 const grown = new Map();

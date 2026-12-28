@@ -3,6 +3,7 @@ import { SPAN } from "./soil.js";
 
 export const CONTACT_LIGHTING = `
 uniform vec4 uPercyState;
+uniform vec4 uFox; // x, z, facing and contact strength. Zero off season.
 uniform float uPercySize;
 uniform highp sampler2D uContactMap;
 ${GAIT}
@@ -64,6 +65,16 @@ void shadeContacts(vec3 q, float dist, bool ground, bool carded, float rim, bool
   if (dist > 8.0) return;
   bool top = !carded && rim >= 0.0;
   float shade = ground || top ? percyContact(q) : 0.0;
+  if (ground && uFox.w > 0.0) {
+    vec2 gap = q.xz - uFox.xy;
+    if (dot(gap, gap) < 0.81) {
+      vec2 way = normalize(uFox.xy - uEye.xz + 1e-4);
+      vec2 p = vec2(dot(gap, vec2(way.y, -way.x)) * uFox.z, dot(gap, way));
+      float body = contactOval(p, vec2(-0.07, 0.0), vec2(0.44, 0.2));
+      float tail = contactOval(p, vec2(-0.46, 0.0), vec2(0.33, 0.12));
+      shade = max(shade, uFox.w * max(body, 0.75 * tail));
+    }
+  }
   if (ground) shade = max(shade, 0.82 * bedContact(q.xz));
   if (bedWall && !carded) shade = max(shade, 0.6 * (1.0 - smoothstep(0.0, 0.115, q.y)));
   if (top && c.y == SOIL) shade = max(shade, 0.50 * (1.0 - smoothstep(0.055, 0.142, rim)));

@@ -156,6 +156,9 @@ holiday decoration or pet Percy. Reach is measured along the ground.
 In daylight, look along the side fences for cardinals, bluebirds and sparrows.
 Step close to a bird and watch it crouch, take off and find another picket.
 
+In autumn, a red fox rests just beyond the greenhouse. Watch its ears
+in the wind. If you or Percy come too close, it bolts along the cross path.
+
 Select the harvest total to see what you picked. The browser keeps the
 harvest when you close the garden. On phones
 the list starts folded each time you enter the garden. The total updates

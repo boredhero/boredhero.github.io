@@ -286,7 +286,8 @@ export class Renderer {
     const wide = width / height > 1.15;
     const across = open ? this.scene?.tall ?? 0.95 : 0.7; // smaller sees further to each side
     this.scale = wide ? height * 0.5 : Math.min(width * across, height * 0.5);
-    this.center = wide ? [width * 0.63, height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
+    const walking = open && this.scene?.play; // what you walk toward belongs in the middle, or moving feels lopsided
+    this.center = wide ? [width * (walking ? 0.5 : 0.63), height * 0.5] : open ? [width * 0.5, height * 0.56] : [width * 0.38, height * 0.73]; // open: no text to make room for
   }
 
   toScene(x, y) {

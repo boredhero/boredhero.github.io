@@ -243,6 +243,7 @@ export class Renderer {
   resize(level, open = false) {
     const gl = this.gl;
     this.rich = level.rich;
+    this.extras = level.extras ?? {};
     const box = this.canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, level.maxDpr);
     const small = box.width < 700;
@@ -366,7 +367,7 @@ export class Renderer {
     }
     this.textures.marks ||= this.buildMarks();
     const scene = this.sceneProgram(this.scene);
-    state = { ...state, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
+    state = { ...state, extras: this.extras, halfWidth: Math.max(this.center[0], this.canvas.width - this.center[0]) / this.scale };
     [this.textures.now, this.textures.past] = [this.textures.past, this.textures.now];
     const { now, past, atlas } = this.textures;
     const view = this.scene.camera?.(state);

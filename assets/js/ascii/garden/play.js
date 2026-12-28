@@ -49,8 +49,9 @@ const lookFrom = (eye, yaw, pitch) => {
   const target = [eye[0] + Math.sin(yaw) * 6, eye[1] + Math.tan(pitch - 0.073) * 6, eye[2] + Math.cos(yaw) * 6];
   return { eye, target, horizon: (FOCAL * (eye[1] - target[1])) / 6 };
 };
+// While walking the eyes stay level: a view that bobs with each step makes some people queasy
 export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, halfWidth = 2, roam }) {
-  if (roam) return lookFrom([roam.x, 1.42 + 0.022 * Math.sin(roam.stride * 5), roam.z], roam.yaw + turn, pitch);
+  if (roam) return lookFrom([roam.x, 1.42, roam.z], roam.yaw + turn, pitch);
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
   const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more

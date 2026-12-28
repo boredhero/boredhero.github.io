@@ -114,14 +114,14 @@ bool cottage(vec3 rd, float cell, inout float best) {
   if (t > 0.0 && t < best + 2.0) { // the gable
     vec3 q = eye + rd * t;
     float ridge = 4.7 - abs(q.x) * 0.56, in_ = (ridge - q.y) * 0.873, pad = cell * t, lace = 0.24 + 0.075 * abs(sin(q.x * 11.5));
-    if (abs(q.x) < 3.8 && (q.y > 2.6 && in_ > 0.0 || in_ > 0.0 && in_ < lace)) {
+    if (abs(q.x) < 3.8 && (q.y > 2.6 && in_ > 0.0 || in_ > -uPack * (0.11 + 0.09 * noise(vec2(q.x * 1.8, 7.0))) && in_ < lace)) {
       best = min(best, t); hit = true;
       vec2 a = vec2(q.x, q.y - 3.52);
       bool trim = in_ < lace, attic = abs(a.x) < 0.42 && a.y > -0.44 && length(vec2(a.x, max(a.y, 0.0))) < 0.42;
       if (trim) { // carved boards, with a row of little holes
         float hole = length(vec2((fract(q.x * 11.5 / 3.14159) - 0.5) * 0.273, in_ - 0.21));
         c = vec4((hole < 0.036 && pad < 0.03 ? 0.26 : in_ < 0.1 ? 0.92 : 0.76) * lit, WOOD, 0.0, 0.0); paint(TRIM, 0.95);
-        if (uSeason.w > 0.5 && in_ < 0.1) { c = vec4(0.94 * lit, SNOW, 0.0, 0.0); paint(vec3(0.95, 0.96, 1.0), 0.95); }
+        if (uSeason.w > 0.5 && in_ < 0.1 || in_ < uPack * (0.12 + 0.07 * noise(vec2(q.x * 4.2, 5.0)))) { c = vec4(0.94 * lit, SNOW, 0.0, 0.0); paint(vec3(0.95, 0.96, 1.0), 0.95); }
       } else if (attic) {
         if (abs(a.x) < 0.33 && a.y > -0.36 && length(vec2(a.x, max(a.y, 0.0))) < 0.33) panes(a, vec2(0.33, 0.36), vec2(2.0, 2.0), pad, day, c);
         else { c = vec4(0.82 * lit, WOOD, 0.0, 0.0); paint(TRIM, 0.9); }
@@ -141,7 +141,7 @@ bool cottage(vec3 rd, float cell, inout float best) {
     if (t < 0.05 || t > best || q.x * s < 0.0 || q.x * s > 3.8 || q.z < 52.3 || q.z > 55.9) continue;
     best = t; hit = true;
     shingles(vec2(q.z, -q.x * s * 1.146), cellSpan(rd, t, normalize(vec3(s * 0.56, 1.0, 0.0))).zx, lit * 0.8, 0.0, c);
-    float snow = uSeason.w * smoothstep(0.24, 0.4, noise(q.xz * vec2(1.4, 1.1) + 7.0)), moss = (1.0 - uSeason.w) * smoothstep(0.62, 0.76, noise(q.xz * 2.1));
+    float snow = max(uSeason.w, uPack) * smoothstep(0.24 - uPack * 0.25, 0.4 - uPack * 0.25, noise(q.xz * vec2(1.4, 1.1) + 7.0)), moss = (1.0 - uSeason.w) * smoothstep(0.62, 0.76, noise(q.xz * 2.1));
     dye.rgb = mix(dye.rgb * vec3(0.86, 0.74, 0.82), vec3(0.56, 0.74, 0.46), 0.6 * moss);
     if (snow > 0.5) { c = vec4((0.7 + 0.2 * noise(q.xz * 2.0)) * lit, SNOW, 0.0, 0.0); paint(vec3(0.9, 0.92, 1.0), 0.9); }
   }

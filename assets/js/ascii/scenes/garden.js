@@ -45,6 +45,7 @@ export default {
     const night = nightWeight(state.hour);
     return {
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
+      uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
       uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },

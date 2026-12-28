@@ -4,6 +4,7 @@ import { SUN_STRENGTH } from "./sun.js";
 export const AIR = `
 uniform vec4 uAir; // cloud cover, how wet the ground is, fog, lightning
 uniform vec4 uGale; // rain, wind, which way the bolt is, and which shape it has
+uniform vec3 uExtras; // on Ultra: reflections, light in the air, swaying shadows. See EXTRAS in quality.js
 uniform vec2 uCarried; // how far the wind has carried the clouds
 vec3 dayNight(vec3 day, vec3 night, vec3 between) { return uSky.y * day + uSky.w * night + (uSky.x + uSky.z) * between; }`;
 

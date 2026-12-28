@@ -3,8 +3,13 @@ export const LEVELS = [
   { name: "light", fps: 30, maxDpr: 1, rich: false, cell: [8, 13], smallCell: [7, 11] },
   { name: "medium", fps: 60, maxDpr: 1.5, rich: true, cell: [5.4, 9.4], smallCell: [5, 8.7] },
   { name: "high", fps: 60, maxDpr: 2, rich: true, cell: [3.34, 6], smallCell: [3.3, 6] },
-  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5] },
+  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5], extras: {} },
 ];
+// What Ultra can add: characters that fit the shapes they draw, true reflections in puddles, light hanging
+// in mist, and shadows that move with the plants. ?ultra=shapes,mirror,glow,sway switches them on for testing
+export const EXTRAS = ["shapes", "mirror", "glow", "sway"];
+const asked = new URLSearchParams(globalThis.location?.search).get("ultra")?.split(",").filter((name) => EXTRAS.includes(name));
+if (asked) LEVELS.at(-1).extras = Object.fromEntries(asked.map((name) => [name, true]));
 const MIN_FPS = 30;
 const WALKING_FPS = 120;
 

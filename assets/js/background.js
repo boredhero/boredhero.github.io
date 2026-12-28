@@ -46,6 +46,7 @@ const showFps = document.querySelector("#show-fps");
 const fpsRow = showFps.closest("label");
 const speedLabel = document.querySelector("#scene-speed");
 const compact = matchMedia("(max-width: 600px), (pointer: coarse) and (max-height: 500px)");
+const roomy = matchMedia("(min-width: 800px)"); // the bar has space for the quality and its speed
 const ultraDisplay = matchMedia("(min-resolution: 2dppx), (pointer: fine) and (min-resolution: 1.5dppx)");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 // ?scene=garden&hour=19 pins the scene and clock.
@@ -530,7 +531,10 @@ function arrange() {
   closeMenus();
   const fill = (...rows) => sheet.replaceChildren(...rows.filter(Boolean)); // some pages have fewer
   const row = document.createElement("label");
-  row.append("Quality", qualityLabel, qualitySelect);
+  const onBar = roomy.matches && !compact.matches;
+  row.className = onBar ? "scene-speeds" : "";
+  controls.querySelector(":scope > .scene-speeds")?.remove();
+  row.append(...(onBar ? [] : ["Quality"]), qualityLabel, qualitySelect);
   timeButton.hidden = compact.matches;
   for (const part of [calendarMenu, clock, weatherBox]) part.removeAttribute("style");
   if (compact.matches) {
@@ -551,12 +555,12 @@ function arrange() {
     whenMenu.replaceChildren(calendarMenu, clock, weatherBox);
     nameButton.replaceChildren(nameLabel);
     controls.prepend(app ? nameLabel : nameButton); // the app has nothing to switch to
-    moreButton.before(timeButton);
-    fill(clearButton, row, soundRow, installRow, supportRow);
+    moreButton.before(timeButton, ...(onBar ? [row] : []));
+    fill(clearButton, onBar ? undefined : row, soundRow, installRow, supportRow);
   }
 }
 arrange();
-compact.addEventListener("change", () => { arrange(); label(); resetSpeed(); });
+for (const size of [compact, roomy]) size.addEventListener("change", () => { arrange(); label(); resetSpeed(); });
 // A tap that only closes the sheet must not also pick something.
 let closing = false;
 addEventListener("pointerdown", () => { closing = menuOpen(); }, { capture: true, passive: true });

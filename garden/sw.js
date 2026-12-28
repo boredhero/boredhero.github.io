@@ -10,11 +10,31 @@ const PATIENCE = 250; // milliseconds to wait for a slow connection before using
 // release at the same URL, retry from the network with the same checksum.
 const download = (url, integrity) => fetch(url, { integrity }).catch(() => fetch(url, { cache: "reload", integrity }));
 
+// Activation normally leaves one garden cache. Only consider garden releases
+// and prefer the newest if an earlier cleanup was interrupted.
+async function previousGarden() {
+  const name = (await caches.keys()).reverse().find((key) => key.startsWith(PREFIX) && key !== CACHE);
+  if (name) return caches.open(name);
+}
+
+// The saved URL alone doesn't establish that the bytes match this release.
+// Hash a clone so the response and its headers remain intact for cache.put.
+async function reuse(previous, url, integrity) {
+  const response = await previous.match(url);
+  if (response?.status !== 200) return;
+  const hash = await crypto.subtle.digest("SHA-256", await response.clone().arrayBuffer());
+  if (`sha256-${btoa(String.fromCharCode(...new Uint8Array(hash)))}` === integrity) return response;
+}
+
 // If this fails, the old worker carries on and the browser tries again at the next visit.
 async function save() {
+  const previous = await previousGarden().catch(() => undefined);
   const responses = await Promise.all(Object.entries(FILES).map(async ([path, integrity]) => {
     const url = new URL(path, self.location).href;
-    const response = await download(url, integrity);
+    // The page embeds the release ID and always changes. If an asset is
+    // absent, outdated or unreadable, use the usual checked download.
+    const local = previous && url !== PAGE && await reuse(previous, url, integrity).catch(() => undefined);
+    const response = local || await download(url, integrity);
     if (!response.ok) throw new Error(`${response.status} for ${path}`);
     return [url, response];
   }));

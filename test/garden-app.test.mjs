@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, webcrypto } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
@@ -30,7 +30,7 @@ function startWorker(code, network) {
   };
   const self = { location: new URL(`${ORIGIN}/garden/sw.js`), skipWaiting: async () => {}, addEventListener: (type, run) => { handlers[type] = run; } };
   const fetch = async (request, options = {}) => { asked.push([request.url ?? request, options]); return network(request.url ?? request, options); };
-  vm.runInNewContext(code, { self, caches, fetch, URL, setTimeout });
+  vm.runInNewContext(code, { self, caches, fetch, URL, setTimeout, crypto: webcrypto, btoa });
   const send = async (type, event = {}) => {
     let result;
     handlers[type]({ ...event, waitUntil: (work) => { result = work; }, respondWith: (work) => { result = work; } });
@@ -130,6 +130,46 @@ test("install can reuse fresh HTTP entries and retries only the checksum mismatc
     assert.ok(requests.every(([, options]) => options.integrity === checksum), path);
   }
   assert.equal(worker.stores.get(`percys-garden-${app.release}`).size, Object.keys(app.files).length);
+});
+
+test("an upgrade reuses only saved assets that pass the new release checksum", async () => {
+  const page = `${ORIGIN}/garden/`, url = (path) => new URL(path, page).href;
+  const app = await make({}, path => path === "manifest.webmanifest" ? "new manifest" : path);
+  const worker = startWorker(app.worker, reply);
+  const old = new Map(Object.keys(app.files).map(path => [url(path), new Response(path)]));
+  worker.stores.set("percys-garden-previous", old);
+  const [sound, missing, corrupt, unreadable] = Object.keys(app.files).filter(path => path.endsWith(".mp3")).map(url);
+  worker.stores.set("other-app", new Map([[missing, old.get(missing)]]));
+  old.delete(missing);
+  old.set(corrupt, new Response("wrong recording"));
+  old.set(unreadable, { status: 200, clone() { throw new Error("unreadable"); } });
+
+  await worker.send("install");
+  const updated = worker.stores.get(`percys-garden-${app.release}`);
+  assert.equal(updated.size, Object.keys(app.files).length);
+  assert.deepEqual(worker.asked.map(([address]) => address).sort(), [page, url("manifest.webmanifest"), missing, corrupt, unreadable].sort());
+  for (const [path, integrity] of Object.entries(app.files)) {
+    const request = worker.asked.find(([address]) => address === url(path));
+    if (request) assert.equal(request[1].integrity, integrity);
+    else assert.equal(await updated.get(url(path)).clone().text(), path);
+  }
+  assert.equal(old.get(sound).bodyUsed, false);
+  assert.ok(worker.stores.has("percys-garden-previous"));
+  await worker.send("activate");
+  assert.deepEqual([...worker.stores.keys()], ["other-app", `percys-garden-${app.release}`]);
+});
+
+test("an unsuccessful upgrade leaves the previous offline release readable", async () => {
+  const app = await make(), page = `${ORIGIN}/garden/`;
+  const previous = new Map(Object.keys(app.files).map(path => [new URL(path, page).href, new Response(path)]));
+  const worker = startWorker(app.worker, (url) => {
+    if (url === page) throw new Error("new page not available");
+    return reply(url);
+  });
+  worker.stores.set("percys-garden-previous", previous);
+  await assert.rejects(worker.send("install"), /new page not available/);
+  assert.deepEqual([...worker.stores.keys()], ["percys-garden-previous"]);
+  for (const response of previous.values()) assert.equal(response.bodyUsed, false);
 });
 
 test("a fast update wins and an offline or failed request falls back immediately", async (t) => {

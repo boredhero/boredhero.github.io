@@ -1,71 +1,55 @@
-// One sessionStorage write per pick. Spread neighbouring plants and berries
-// over a fixed number of groups, so reload never needs a lookup per fruit.
+// When everything was picked, kept in localStorage so closing the garden doesn't regrow it. One write per pick:
+// neighbouring plants and berries are spread over a fixed number of groups, so reload never needs a lookup per fruit.
 const GROUPS = 32;
 const group = (id, slot) => (id + slot) % GROUPS;
+const open = (name) => { try { return globalThis[name]; } catch { return undefined; } }; // storage may be blocked
 
 export function pickTimes(plants, regrow) {
-  const key = `picked-${plants.length}`;
-  let storage;
-  try { storage = sessionStorage; } catch { /* storage may be blocked */ }
-  function read(name) {
-    try { return JSON.parse(storage.getItem(name)); } catch { return null; }
+  const key = `picked-${plants.length}`, name = (index) => `${key}:${index}`;
+  const storage = open("localStorage"), visit = open("sessionStorage");
+  function read(from, item) {
+    try { return JSON.parse(from.getItem(item)); } catch { return null; }
   }
   const validTime = (time, now = Date.now()) => Number.isSafeInteger(time) && time > 0 && time <= now;
-  // Keep the original save intact, even if a later write fails. New groups
-  // override its timestamps and each carries the tab's original start time.
-  const old = storage && read(key);
-  let started = validTime(old?.started) ? old.started : undefined;
-  const groups = Array.from({ length: GROUPS }, (_, i) => {
-    const data = storage && read(`${key}:${i}`);
-    if (!Array.isArray(data) || !validTime(data[0])) return [];
-    started ??= data[0];
-    return data;
-  });
-  started ??= Date.now();
 
-  // Each group is [started, id, slot, time, id, slot, time, ...].
+  // Little ones ripen from here on. Only this visit remembers it, so the next one finds them at every stage again.
+  let started = read(visit, "garden-started");
+  if (!validTime(started)) {
+    started = Date.now();
+    try { visit.setItem("garden-started", String(started)); } catch { /* keep playing in memory */ }
+  }
+
+  // Each group is [id, slot, time, id, slot, time, ...]. Leaves out what has grown back or makes no sense.
+  function load(index) {
+    const saved = read(storage, name(index)), data = [], now = Date.now();
+    if (!Array.isArray(saved)) return data;
+    for (let i = 0; i + 2 < saved.length; i += 3) {
+      const [id, slot, time] = saved.slice(i, i + 3);
+      if (!Number.isInteger(id) || !Number.isInteger(slot) || slot < 0 || group(id, slot) !== index) continue;
+      const plant = plants[id];
+      if (!plant || !validTime(time, now) || now - time > regrow * 1000) continue;
+      const slots = plant.crop.whole || plant.crop.holiday ? 1 : plant.slots.length + (plant.crop.small || 0);
+      if (slot < slots) data.push(id, slot, time);
+    }
+    return data;
+  }
+
   function restore(seconds) {
     const now = Date.now();
-    const apply = (id, slot, time, index) => {
-      if (!Number.isInteger(id) || !Number.isInteger(slot) || slot < 0) return false;
-      const plant = plants[id];
-      if (!plant || (index !== undefined && group(id, slot) !== index)) return false;
-      const slots = plant.crop.whole || plant.crop.holiday ? 1 : plant.slots.length + (plant.crop.small || 0);
-      if (slot >= slots || !validTime(time, now) || now - time > regrow * 1000) return false;
-      if (index !== undefined && old) {
-        const previous = old[`${id}.${slot}`];
-        if (validTime(previous, now) && previous > time) return false;
-      }
-      plant.picked[slot] = seconds - (now - time) / 1000;
-      return true;
-    };
-    if (old && typeof old === "object") for (const [name, time] of Object.entries(old)) {
-      const parts = /^(\d+)\.(\d+)$/.exec(name);
-      if (parts) apply(Number(parts[1]), Number(parts[2]), time);
+    for (let index = 0; index < GROUPS; index++) {
+      const data = load(index);
+      for (let i = 0; i < data.length; i += 3) plants[data[i]].picked[data[i + 1]] = seconds - (now - data[i + 2]) / 1000;
     }
-    groups.forEach((data, index) => {
-      let next = 1;
-      for (let i = 1; i + 2 < data.length; i += 3) {
-        const id = data[i], slot = data[i + 1], time = data[i + 2];
-        if (!apply(id, slot, time, index)) continue;
-        data[next++] = id;
-        data[next++] = slot;
-        data[next++] = time;
-      }
-      data.length = next;
-      data[0] = started;
-    });
   }
 
   function remember(id, slot) {
-    if (!storage) return;
-    const index = group(id, slot), data = groups[index];
-    let i = 1;
+    const index = group(id, slot), data = load(index); // another tab may have picked something since
+    let i = 0;
     while (i < data.length && (data[i] !== id || data[i + 1] !== slot)) i += 3;
     data[i] = id;
     data[i + 1] = slot;
     data[i + 2] = Date.now();
-    try { storage.setItem(`${key}:${index}`, JSON.stringify(data)); } catch { /* keep playing in memory */ }
+    try { storage.setItem(name(index), JSON.stringify(data)); } catch { /* keep playing in memory */ }
   }
   return { started, restore, remember };
 }

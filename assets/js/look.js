@@ -40,8 +40,8 @@ export class LookDrag {
     if (event.pointerId !== this.pointerId) return;
     const up = event.type === "pointerup";
     const tap = up && this.nearStart(event) && event.timeStamp - this.tap.timeStamp < 500;
-    // Stop with the finger in play mode. Keep mouse and portfolio flicks.
-    if (!up || (roaming && event.pointerType === "touch") || event.timeStamp - this.at > 80) this.speed = 0;
+    // In play the view stops when you let go: one that turns by itself makes some people queasy. Reading keeps its flicks.
+    if (!up || roaming || event.timeStamp - this.at > 80) this.speed = 0;
     this.pointerId = this.tap = null;
     return { tap };
   }

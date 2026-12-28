@@ -89,8 +89,9 @@ for offline use. A file that only a script loads has to be named in the page too
 foliage worker in `data-foliage` and the recordings in `data-sounds`.
 
 The build names each release after a hash of those files, so there is no version to raise.
-When saving a release, the worker can reuse fresh files from the browser's HTTP cache.
-It checks each file against the release checksum and retries a mismatch once from the
+On update, the worker reuses saved assets whose bytes match the new release checksums.
+For the page and any missing, changed or unreadable assets, it can use fresh files from
+the browser's HTTP cache. It checks each download and retries a mismatch once from the
 network. If the update fails, the previous offline copy stays available.
 
 When you reopen the garden, the worker gives the network 250 ms to respond before
@@ -147,6 +148,8 @@ with each pick, and the list refreshes when you open it.
 Ultra uses a finer character grid at the same 2× resolution cap as High. It is available
 at 1.5× pixel density with a fine pointer (such as a mouse) and at 2× on any device.
 At 150% desktop scaling, Ultra fits each character into 4 × 8 pixels instead of 5 × 9.
+When the ground is wet, Ultra's puddles also reflect the plants, Percy, the beds, the cottage
+and the sky. The other presets keep the simpler puddles.
 On Ultra, plant shadows also sway with the wind and get softer the farther they fall. The stored
 shadows are not redrawn for this; only the place they are looked up moves.
 Auto starts each scene at Ultra where available and High elsewhere. It steps

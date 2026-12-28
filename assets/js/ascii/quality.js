@@ -3,10 +3,11 @@ export const LEVELS = [
   { name: "light", fps: 30, maxDpr: 1, rich: false, cell: [8, 13], smallCell: [7, 11] },
   { name: "medium", fps: 60, maxDpr: 1.5, rich: true, cell: [5.4, 9.4], smallCell: [5, 8.7] },
   { name: "high", fps: 60, maxDpr: 2, rich: true, cell: [3.34, 6], smallCell: [3.3, 6] },
-  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5], extras: { sway: true } },
+  { name: "ultra", fps: 60, maxDpr: 2, rich: true, cell: [3, 5.5], smallCell: [3, 5.5], extras: { mirror: true, sway: true } },
 ];
-// What Ultra adds: shadows that move with the plants. ?ultra=sway asks for it by name, and ?ultra= switches it off, for testing
-export const EXTRAS = ["sway"];
+// What only Ultra adds: true reflections in puddles, and shadows that move with the plants. For testing,
+// ?ultra=mirror,sway picks which to switch on, and ?ultra= switches them all off
+export const EXTRAS = ["mirror", "sway"];
 const asked = new URLSearchParams(globalThis.location?.search).get("ultra")?.split(",").filter((name) => EXTRAS.includes(name));
 if (asked) LEVELS.at(-1).extras = Object.fromEntries(asked.map((name) => [name, true]));
 const MIN_FPS = 30;

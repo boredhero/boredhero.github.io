@@ -248,6 +248,10 @@ location. When the moon is new or below the horizon, dim skylight and
 the garden lamps keep the path visible. The greenhouse keeps its warm
 lighting throughout the night.
 
+Look closely at the greenhouse walls around dawn or in damp weather.
+Drops collect on the glass, join as they run down and leave clear trails
+that slowly fog over.
+
 Short contact shadows anchor stems and low fruit to the soil and darken
 the seams along the raised beds. Each row has the same columns, so shadows
 can find the nearest row and column independently. When the camera is

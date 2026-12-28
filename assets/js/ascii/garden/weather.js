@@ -65,7 +65,7 @@ export function describe({ kind, strength, wind }) {
 // What the air is doing right now, for everything that draws. It eases towards the weather wanted.
 export const air = {
   cover: 0, rain: 0, snow: 0, fog: 0, storm: 0, wind: 0.2, // 0 to 1
-  wet: 0, // the ground, which dries slowly
+  wet: 0, afterRain: 0, // water on the ground, and how much remains after a shower
   breeze: [-0.4, 0.1], drift: [0, 0], // metres a second, gusts included, and how far it has carried things
   blown: 0, // seconds by which swaying things run ahead, since a wind hurries them
   flash: 0, bolt: [0, 0], // lightning: its light, then which way it is and which shape it has
@@ -93,11 +93,36 @@ function lightning(step, calm) {
   if (air.flash < 0.01) air.flash = 0;
 }
 // step: seconds since the last frame, 0 for a still picture. calm: someone asked for less motion, so nothing flashes
-export function update({ step = 0, date, hour, calm = false }) {
-  const to = goal(weatherAt(date, hour)), still = !(step > 0), ease = still ? 1 : 1 - Math.exp(-step * (hurried > 0 ? 2.2 : 0.5));
-  for (const key in to) air[key] += (to[key] - air[key]) * ease;
-  const soaked = Math.min(1, air.rain * 3), rate = hurried > 0 ? 1.6 : soaked > air.wet ? 0.3 : 0.03;
-  air.wet += (soaked - air.wet) * (still ? 1 : 1 - Math.exp(-step * rate));
+let lastTime, lastWeather;
+export function update({ step = 0, date, hour, calm = false, time, day = 0, reset = false }) {
+  const weather = weatherAt(date, hour);
+  const paused = time !== undefined && time === lastTime;
+  lastTime = time;
+  // Roaming sends movement steps even while the animation clock is stopped.
+  // Freeze a clearing, but let new weather choices and calendar dates through.
+  if (paused && !reset && air.wet > 0.02 && weather.kind === lastWeather?.kind &&
+      weather.strength === lastWeather.strength && weather.wind === lastWeather.wind) {
+    if (calm) air.flash = 0;
+    return air;
+  }
+  lastWeather = weather;
+  const to = goal(weather), still = !(step > 0) || paused, ease = still ? 1 : 1 - Math.exp(-step * (hurried > 0 ? 2.2 : 0.5));
+  // When the shower ends, leave the collected water in place. Clouds
+  // part more slowly than the rain stops. Never inherit another day's water.
+  const clearing = !reset && !still && !to.rain && !to.snow && air.wet > 0.02;
+  const open = clearing && to.cover < air.cover ? 1 - Math.exp(-step * 0.38) : ease;
+  for (const key in to) air[key] += (to[key] - air[key]) * (key === "cover" ? open : ease);
+  if (clearing) {
+    // Retain the film in shade. Sun and wind dry it sooner.
+    const drying = 0.029 + 0.048 * day * (1 - air.cover) + 0.018 * air.wind;
+    air.wet = Math.max(0, air.wet - step * drying);
+    if (air.wet < 0.02) air.wet = 0;
+    air.afterRain = air.wet * Math.max(0, 1 - air.rain * 6);
+  } else {
+    const soaked = to.rain ? Math.min(1, air.rain * 3) : 0, rate = hurried > 0 ? 1.6 : soaked > air.wet ? 0.3 : 0.03;
+    air.wet += (soaked - air.wet) * (still ? 1 : 1 - Math.exp(-step * rate));
+    air.afterRain = 0;
+  }
   hurried -= step;
   clock += step;
   const gust = 0.5 + 0.5 * Math.sin(clock * 0.43) * Math.sin(clock * 0.19 + 2), speed = 0.25 + 13 * air.wind ** 2 * (0.65 + 0.7 * gust);

@@ -47,8 +47,9 @@ export default {
   uniforms(state, view) {
     const date = currentDate();
     // Enter the new date at its own weather. Changes within a day still ease.
-    const step = pack.select(date, state.date) ? 0 : state.step;
-    const air = weather.update({ step, date, hour: state.hour, calm: state.calm });
+    const reset = pack.select(date, state.date);
+    const air = weather.update({ step: reset ? 0 : state.step, date, hour: state.hour, calm: state.calm,
+      time: state.time, day: state.sky[1], reset });
     pack.update(state, air);
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
@@ -800,6 +801,12 @@ vec4 scene(vec2 p) {
     float lamps = relight(q, rd, exp(-max(best - 7.0, 0.0) * 0.034), sky, carded, ground, moonlight, c);
     float sun = uDirectSun.w > 0.0 ? shadeSun(q, ground, carded, fence, c) : 0.0;
     shadeMaterial(q, rd, r, up, carded, ground, fence, boardNormal, fruitY, lamps, sun + moonlight * 0.42, c);
+    if (uAfterRain > 0.0 && carded && best < 4.8 && !indoors(q) && (c.y == VEIN || c.y == LEAFY || c.y == DAB)) {
+      float film = uAfterRain * (1.0 - smoothstep(2.0, 4.8, best));
+      float ridge = smoothstep(0.28, 0.78, c.x);
+      dye.rgb = mix(dye.rgb, vec3(0.39, 0.78, 0.83), film * (0.14 + ridge * 0.22));
+      c.x *= 1.0 - 0.14 * film;
+    }
     if (moonlit) shadeMoon(moonlight, carded, lamps, c);
     if (!fence) shadeContacts(q, best, ground, carded, bedRim, bedWall, c);
     if (fence) { // pale wood catches the moon, so the garden keeps its edge

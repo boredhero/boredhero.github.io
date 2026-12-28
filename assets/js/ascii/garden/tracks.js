@@ -38,7 +38,11 @@ class Trail {
     if (Math.abs(x) < GLASS.half && z > GLASS.from && z < GLASS.to) return;
     // The swept centre of the winter walk needs fresh snow. Leave the
     // irregular borders and patchy cover to the shader's exact surface test.
-    if (pack.depth < 0.08 && Math.abs(x) < 0.70 && y < 0.04) return;
+    if (pack.depth < 0.08 && y < 0.04) {
+      const edge = 0.98 + 0.05 * Math.sin(z * 2.3);
+      const reach = this.cat ? 0.14 : 0.13 * Math.abs(fz) + 0.22 * Math.abs(fx) + 0.026;
+      if (Math.abs(x) + reach < edge) return;
+    }
     if (this.marks.length === LIMIT) this.marks.shift();
     this.marks.push({ x, z, y, fx, fz, depth: pack.depth, fill: 0, foot: this.cat ? 0 : side });
   }
@@ -71,7 +75,7 @@ export class Tracks {
     }
     // Continued snowfall fills even a fully covered path. Rain erases the
     // impressions faster, while a quiet flurry leaves them legible for longer.
-    const fill = step * (1 / 60 + air.snow / 7 + air.rain / 4);
+    const fill = (pack.step ?? step) * (1 / 60 + air.snow / 7 + air.rain / 4);
     for (const trail of this.trails) {
       for (const mark of trail.marks) {
         mark.fill += fill;

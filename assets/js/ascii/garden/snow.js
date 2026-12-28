@@ -19,36 +19,52 @@ export class Snowpack {
   depth = 0;
   elapsed = 0;
 
-  update(date, { step = 0, date: selected }, { snow, rain }) {
+  select(date, selected) {
     const day = date.getFullYear() * 10000 + 100 * (date.getMonth() + 1) + date.getDate();
-    const keep = !pinned && !selected;
-    if (this.day !== day || this.keep !== keep) {
-      this.day = day;
-      this.keep = keep;
+    const keep = !selected;
+    if (this.day === day && this.keep === keep) return false;
+    const changed = this.day !== undefined;
+    // Hold today's exact depth across previews, even between checkpoints
+    // or with storage disabled. A different real day gets a fresh start.
+    if (this.keep) this.today = { day: this.day, depth: this.depth };
+    this.day = day;
+    this.keep = keep;
+    if (!keep) this.depth = 0;
+    else if (this.today?.day === day) this.depth = this.today.depth;
+    else {
       this.elapsed = 0;
-      this.saved = this.depth = keep ? restore(day) : 0;
+      this.saved = this.depth = pinned ? 0 : restore(day);
     }
-    if (step <= 0) return this.depth;
+    return changed;
+  }
+
+  update({ step = 0, time }, { snow, rain }) {
+    // Even paused, a roaming camera sends nonzero movement steps.
+    this.step = time !== undefined && time === this.time ? 0 : step;
+    this.time = time;
+    if (this.step <= 0) return this.depth;
 
     // A heavy fall covers the walk in twelve seconds. Fair weather thaws it
     // over two minutes, while rain washes it away much sooner.
     const thaw = (1 - Math.min(1, snow / 0.08)) / 120 + rain / 15;
     const change = snow / 12 - thaw;
-    this.depth = Math.min(1, Math.max(0, this.depth + step * change));
-    if (!keep) return this.depth;
-    this.elapsed += step;
+    this.depth = Math.min(1, Math.max(0, this.depth + this.step * change));
+    if (!this.keep || pinned) return this.depth;
+    this.elapsed += this.step;
     const changed = Math.abs(this.depth - this.saved) >= 0.025 || this.depth === 0 && this.saved > 0;
     if (this.elapsed >= 5 && changed || this.elapsed >= 300 && this.depth > 0) {
       this.elapsed = 0;
       this.saved = this.depth;
       try {
-        if (this.depth > 0) localStorage.setItem(KEY, JSON.stringify({ day, depth: this.depth, time: Date.now() }));
+        if (this.depth > 0) localStorage.setItem(KEY, JSON.stringify({ day: this.day, depth: this.depth, time: Date.now() }));
         else localStorage.removeItem(KEY);
       } catch { /* keep playing in memory */ }
     }
     return this.depth;
   }
 }
+
+export const pack = new Snowpack();
 
 export const POWDER = `
 // Broken powder at the advancing edge of a drift. Use world coordinates so

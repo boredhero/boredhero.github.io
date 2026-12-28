@@ -16,13 +16,11 @@ import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { AIR, AIRLIGHT, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
-import { Tracks, TRACKS } from "../garden/tracks.js";
-import { Snowpack, POWDER } from "../garden/snow.js";
+import { TRACKS } from "../garden/tracks.js";
+import { pack, POWDER } from "../garden/snow.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
-
-const pack = new Snowpack(), trails = new Tracks();
 
 // Every row has the same columns. Both shadow distances increase with either
 // axis gap, so the nearest column and row give the nearest bed for both.
@@ -41,19 +39,20 @@ export default {
   mist: 0.13,
   uniforms(state, view) {
     const date = currentDate();
-    const air = weather.update({ step: state.step, date, hour: state.hour, calm: state.calm });
+    // Enter the new date at its own weather. Changes within a day still ease.
+    const step = pack.select(date, state.date) ? 0 : state.step;
+    const air = weather.update({ step, date, hour: state.hour, calm: state.calm });
+    pack.update(state, air);
     const { lunar, ...sky } = heavens(state.hour, {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
     const night = nightWeight(state.hour);
-    const play = uniforms(state, view);
-    pack.update(date, state, air);
     return {
-      uPack: [pack.depth], ...trails.update(state, view, play, pack, air),
+      uPack: [pack.depth],
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
-      uDream: [state.dream ?? 2], ...play, ...sky,
+      uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
     };
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },

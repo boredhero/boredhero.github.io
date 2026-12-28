@@ -87,3 +87,25 @@ test("both trails share a bounded upload and distant prints cost no array upload
   assert.notEqual(uPrints[7], 0);
   assert.equal(frame({ eye: [0, 1.42, 14] }).uPrints, undefined);
 });
+
+test("the swept winter walk needs no upload even along the player's rightmost boot", () => {
+  const { frame, roam } = garden({ winter: true, depth: 0 });
+  roam.x = 0.58;
+  frame();
+  for (let i = 0; i < 28; i++) {
+    roam.z += 0.16;
+    assert.equal(frame().uPrints, undefined);
+  }
+});
+
+test("roaming while paused leaves marks without advancing the weather clock", () => {
+  const { frame, roam, pack } = garden();
+  pack.step = 0;
+  for (let i = 0; i < 6; i++) {
+    roam.z += 0.24;
+    frame({ snow: 1 });
+  }
+  const { uPrintCount, uPrints } = frame({ snow: 1 });
+  assert.equal(uPrintCount[0], 2);
+  assert.equal(uPrints[14], 0);
+});

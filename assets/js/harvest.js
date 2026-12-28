@@ -1,4 +1,4 @@
-// The garden's scoreboard: what has been picked since this tab was opened.
+// The garden's scoreboard: everything picked so far, kept from one visit to the next.
 import { CROPS as GROWN } from "./ascii/garden/crops.js";
 import { DECOR, JOY } from "./ascii/garden/holidays.js";
 
@@ -8,8 +8,12 @@ const board = document.querySelector("#harvest");
 const list = board.querySelector("ul");
 const total = board.querySelector("#harvest-total");
 const toggle = board.querySelector("#harvest-toggle");
+function load() {
+  const saved = JSON.parse(localStorage.getItem(KEY) ?? sessionStorage.getItem(KEY)); // it used to last only as long as the tab
+  return Object.fromEntries(Object.entries(saved ?? {}).filter(([, n]) => Number.isSafeInteger(n) && n > 0));
+}
 let counts = {};
-try { counts = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch { /* private mode: count without saving */ }
+try { counts = load(); } catch { /* private mode: count without saving */ }
 
 // Phones start folded on each visit to the garden, independent of the desktop preference.
 let mobile = false, desktopFolded = false;
@@ -57,8 +61,11 @@ function updateList() {
 
 export function add({ picked: id, crop, color, count }, x, y) {
   dirty = true;
+  try { // another tab may have picked something since. If saving fails, our own count is the larger one
+    for (const [crop, n] of Object.entries(load())) counts[crop] = Math.max(n, counts[crop] || 0);
+  } catch { /* see above */ }
   counts[id] = (counts[id] || 0) + count;
-  try { sessionStorage.setItem(KEY, JSON.stringify(counts)); } catch { /* see above */ }
+  try { localStorage.setItem(KEY, JSON.stringify(counts)); } catch { /* see above */ }
   note(`+${count} ${count === 1 ? crop.one : crop.many}`, color, x, y);
 }
 

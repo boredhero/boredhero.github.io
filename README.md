@@ -147,7 +147,8 @@ Hold two adjacent directions to walk diagonally.
 Walk within 2.5 metres to pick produce, shake a plant, interact with a
 holiday decoration or pet Percy. Reach is measured along the ground.
 
-Select the harvest total to see what you picked in this tab. On phones
+Select the harvest total to see what you picked. The browser keeps the
+harvest when you close the garden. On phones
 the list starts folded each time you enter the garden. The total updates
 with each pick, and the list refreshes when you open it.
 
@@ -206,9 +207,11 @@ stores geometry, colors and fruit positions once. Month changes update
 growth and shaking in one texel per row. Harvesting also updates the
 individual pick time the shader uses to regrow that fruit.
 
-The tab saves pick times in 32 groups in `sessionStorage`. A pick rewrites
-only its group. On reload, the garden reads older single-record saves
-first, then applies the newer groups. The harvest totals stay separate.
+Pick times are saved in 32 groups in `localStorage`, so closing the garden
+doesn't regrow anything early. A pick rewrites only its group, after reading
+what another tab may have saved there. The harvest totals are stored
+separately. When the berries started ripening is kept per tab, so each visit
+begins with some at every stage.
 
 All ten card families use the same vertex shader for placement. Each
 fragment shader includes the drawing for one family and its shared helpers.

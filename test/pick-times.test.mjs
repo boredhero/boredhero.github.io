@@ -3,21 +3,23 @@ import test from "node:test";
 import { pickTimes } from "../assets/js/ascii/garden/pick-times.js";
 
 const now = 1_800_000_000_000;
-function tab(t) {
-  const values = new Map(), writes = [];
-  const storage = {
-    getItem: name => values.get(name) ?? null,
-    setItem(name, value) { writes.push(name); values.set(name, value); },
+function browser(t) {
+  const writes = [];
+  const make = () => {
+    const values = new Map();
+    return { values, getItem: (name) => values.get(name) ?? null, setItem(name, value) { writes.push(name); values.set(name, value); } };
   };
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage");
-  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: storage });
-  t.after(() => {
-    if (previous) Object.defineProperty(globalThis, "sessionStorage", previous);
-    else delete globalThis.sessionStorage;
-  });
+  const give = (name, descriptor) => Object.defineProperty(globalThis, name, { configurable: true, ...descriptor });
+  for (const name of ["localStorage", "sessionStorage"]) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name);
+    t.after(() => { if (previous) Object.defineProperty(globalThis, name, previous); else delete globalThis[name]; });
+  }
+  const storage = make();
+  give("localStorage", { value: storage });
+  give("sessionStorage", { value: make() });
   let time = now;
   t.mock.method(Date, "now", () => time);
-  const reload = () => {
+  const load = () => {
     const plants = [
       { crop: { small: 120 }, slots: [], picked: [] },
       { crop: { whole: true }, slots: [1, 2], picked: [] },
@@ -25,16 +27,16 @@ function tab(t) {
     ];
     const history = pickTimes(plants, 1800);
     history.restore(100);
-    return { ...history, picked: plants.map(p => p.picked) };
+    return { ...history, picked: plants.map((p) => p.picked) };
   };
-  return { values, storage, writes, reload, advance: ms => { time += ms; } };
+  const visit = () => { give("sessionStorage", { value: make() }); return load(); }; // a new tab, or the app opened again
+  return { storage, values: storage.values, writes, give, load, visit, advance: (ms) => { time += ms; } };
 }
 
-test("one write per pick, with independent slot times and the same tab start across reloads", t => {
-  const { values, writes, reload, advance } = tab(t);
-  const first = reload();
-  assert.equal(values.size, 0);
-  advance(1000);
+test("one write per pick, and what was picked survives closing the garden", (t) => {
+  const { values, writes, visit, advance } = browser(t);
+  const first = visit();
+  writes.length = 0;
   for (let i = 0; i < 120; i++) first.remember(0, i);
   first.remember(1, 0);
   first.remember(2, 0);
@@ -44,52 +46,46 @@ test("one write per pick, with independent slot times and the same tab start acr
   advance(2000);
   first.remember(0, 119);
   assert.equal([...values].filter(([k, v]) => v !== before.get(k)).length, 1);
-  const { picked, started } = reload();
-  assert.equal(started, now);
-  assert.deepEqual(picked[0], [...Array(119).fill(98), 100]);
-  assert.deepEqual(picked[1], [98]);
-  assert.deepEqual(picked[2], [98]);
-  assert.equal(writes.length, 123);
+  assert.deepEqual(visit().picked, [[...Array(119).fill(98), 100], [98], [98]]);
+  advance(1800 * 1000);
+  assert.deepEqual(visit().picked[1], []); // grown back
 });
 
-test("newer picks overlay the original save without erasing it, even on quota failure", t => {
-  const { values, storage, reload, advance } = tab(t);
-  const original = JSON.stringify({ started: now - 500000, "0.1": now - 100000, "1.0": now - 3000 });
-  values.set("picked-3", original);
-  const saved = reload();
-  assert.equal(saved.picked[0][1], 0);
-  saved.remember(0, 1);
-  storage.setItem = () => { throw new Error("full"); };
-  saved.remember(1, 0);
-  advance(1000);
-  const next = reload();
-  assert.equal(next.started, now - 500000);
-  assert.equal(next.picked[0][1], 99);
-  assert.equal(next.picked[1][0], 96);
-  assert.equal(values.get("picked-3"), original);
+test("little ones keep ripening across reloads and start over at the next visit", (t) => {
+  const { load, visit, advance } = browser(t);
+  assert.equal(visit().started, now);
+  advance(5000);
+  assert.equal(load().started, now);
+  assert.equal(visit().started, now + 5000);
 });
 
-test("malformed, expired and misplaced records cannot hide another valid pick", t => {
-  const { values, reload, advance } = tab(t);
-  values.set("picked-3", JSON.stringify({ "999.2": now, "1.2": now, "0.25": now + 3600000, "2.0": "bad" }));
+test("two open tabs keep each other's picks", (t) => {
+  const { visit } = browser(t);
+  const one = visit(), two = visit();
+  one.remember(0, 1);
+  two.remember(1, 0); // the same group
+  assert.deepEqual(visit().picked, [[, 100], [100], []]);
+});
+
+test("malformed, expired and misplaced records cannot hide another valid pick", (t) => {
+  const { values, load, advance } = browser(t);
   values.set("picked-3:0", "{");
-  values.set("picked-3:1", JSON.stringify([now, 1, 0, now, 0, 2, now, 0, 129, now, 0, 0]));
-  values.set("picked-3:2", JSON.stringify([now, 2, 0, now - 1800000, 0, 2, now - 1800001]));
-  const first = reload();
-  assert.deepEqual(first.picked, [[], [100], [-1700]]);
+  values.set("picked-3:1", JSON.stringify([1, 0, now, 0, 2, now, 0, 129, now, 0, 1, now + 3600000, 999, 1, now, 0]));
+  values.set("picked-3:2", JSON.stringify([2, 0, now - 1800000, 0, 2, now - 1800001]));
+  values.set("picked-3:3", '{"0.3":1}');
+  assert.deepEqual(load().picked, [[], [100], [-1700]]);
   advance(1);
-  assert.deepEqual(reload().picked, [[], [99.999], []]);
-  Object.defineProperty(globalThis, "sessionStorage", { get() { throw new Error("blocked"); } });
-  const fresh = reload();
-  assert.equal(fresh.started, now + 1);
+  assert.deepEqual(load().picked, [[], [99.999], []]);
+});
+
+test("the garden still plays when storage is full or blocked", (t) => {
+  const { storage, give, visit, load } = browser(t);
+  const full = visit();
+  storage.setItem = () => { throw new Error("full"); };
+  full.remember(1, 0);
+  for (const name of ["localStorage", "sessionStorage"]) { delete globalThis[name]; give(name, { get() { throw new Error("blocked"); } }); }
+  const fresh = load();
+  assert.equal(fresh.started, now);
   fresh.remember(1, 0);
   assert.deepEqual(fresh.picked, [[], [], []]);
-});
-
-test("a stale group cannot roll back a newer pick from a legacy tab", t => {
-  const { values, reload } = tab(t);
-  values.set("picked-3", JSON.stringify({ started: now - 9000, "0.0": now }));
-  values.set("picked-3:0", JSON.stringify([now - 9000, 0, 0, now - 2000]));
-  values.set("picked-3:1", JSON.stringify({ "1.0": now }));
-  assert.deepEqual(reload().picked, [[100], [], []]);
 });

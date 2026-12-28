@@ -142,7 +142,7 @@ function updateState(plant, row) {
   table[at + 3] = stage.ripe;
   if (wasActive !== (table[at] > 0)) order.invalidate();
 }
-// What has been picked is remembered for as long as the tab is open, so reloading does not regrow it
+// What has been picked is remembered, so neither reloading nor closing the garden regrows it
 const { started, restore, remember } = pickTimes(PLANTS, REGROW);
 // Little ones start out at every stage, the top of each bunch nearly ready, and ripen while you are here
 for (const plant of PLANTS) for (let i = 0; i < (plant.crop.small || 0); i++) {

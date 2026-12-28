@@ -11,11 +11,11 @@ test("plant rows retain geometry and individual harvest times through season cha
   t.mock.method(Date, "now", () => date);
   t.mock.method(performance, "now", () => now * 1000);
   globalThis.location = { search: "?month=6.45" };
-  Object.defineProperty(globalThis, "sessionStorage", { configurable: true, value: {
-    getItem: () => JSON.stringify({ started: date, [id + ".0"]: date - 30000 }),
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: (name) => name.endsWith(`:${id % 32}`) ? JSON.stringify([id, 0, date - 30000]) : null,
     setItem() {},
   } });
-  t.after(() => { delete globalThis.location; delete globalThis.sessionStorage; });
+  t.after(() => { delete globalThis.location; delete globalThis.localStorage; });
   const { cards, setDate, press } = await import("../assets/js/ascii/garden/play.js");
   const { array, width, height } = cards.data;
   const view = { scroll: 0, time: 0, pointer: [0, 0], turn: 0, pitch: 0 };

@@ -4,7 +4,7 @@ import { CROPS } from "../assets/js/ascii/garden/crops.js";
 
 test("harvest rows reflect deferred picks on opening and survive unchanged layout updates", async (t) => {
   let folded, expanded, click, builds = 0;
-  const rows = [], notes = [], stored = new Map([["harvest", '{"beet":1}']]);
+  const rows = [], notes = [], stored = new Map([["harvest", '{"beet":1,"carrot":"many"}']]);
   const total = {};
   const toggle = {
     addEventListener(_, fn) { click = fn; },
@@ -33,7 +33,8 @@ test("harvest rows reflect deferred picks on opening and survive unchanged layou
       }),
     },
     innerWidth: 390,
-    sessionStorage: { getItem: (k) => stored.get(k), setItem: (k, v) => stored.set(k, v) },
+    localStorage: { getItem: (k) => stored.get(k) ?? null, setItem: (k, v) => stored.set(k, v) },
+    sessionStorage: { getItem: () => null, setItem() {} },
   };
   for (const [key, value] of Object.entries(globals)) {
     const prior = Object.getOwnPropertyDescriptor(globalThis, key);
@@ -77,4 +78,9 @@ test("harvest rows reflect deferred picks on opening and survive unchanged layou
   assert.equal(expanded, true);
   assert.deepEqual(rows[0].text, ["beets", 3]);
   assert.equal(builds, 3);
+
+  stored.set("harvest", '{"beet":3,"carrot":2,"pea":4}'); // picked in another tab
+  pick("carrot");
+  assert.deepEqual(JSON.parse(stored.get("harvest")), { beet: 3, carrot: 3, pea: 4 });
+  assert.equal(showBoard(true, false), 10);
 });

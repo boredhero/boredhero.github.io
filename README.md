@@ -240,6 +240,10 @@ Viewed from above, Percy and selected low crops tilt toward
 the viewer to keep their proportions. Crops tilt by up to 20° around their
 roots. Tall plants and climbing vines stay upright.
 
+Nearby zinnias have separate stems, leaves and blooms. Each flower grows at
+its own picking position. Beyond arm’s reach they fade back to a single
+card per plant, which also casts the shadow at every distance.
+
 Sunlight moves across the garden with the visitor's clock. Plants cast
 soft shadows from a depth map that refreshes as the sun moves, the season
 changes or produce is picked. Percy has a small moving shadow map of his

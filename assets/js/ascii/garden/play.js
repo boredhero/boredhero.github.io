@@ -1,4 +1,6 @@
 // Garden state: what is growing, what is ripe, and what a click does.
+import { bloomAt } from "./bloom.js";
+import { createBrush } from "./brush.js";
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { gustTrack } from "./gust.js";
@@ -29,6 +31,7 @@ const seconds = () => performance.now() / 1000;
 const table = new Float32Array(PLANTS.length * COLUMNS * 4);
 const dirty = new Set();
 const order = createDrawOrder(PLANTS, (id) => table[id * COLUMNS * 4 + STATE] > 0);
+const brush = createBrush(GROWN, order, id => GROWN[id].crop.tall * table[id * COLUMNS * 4 + STATE]);
 let shadowRevision = 0; // growth and harvest change silhouettes, a passing rustle doesn't
 
 // ?month=6.5 pins the season for testing (0 = January).
@@ -213,9 +216,10 @@ function update(state) {
   const tilt = Math.abs(state.pitch || 0); // looking up or down widens what fits in view
   const half = (state.halfWidth || 2.4) / FOCAL / Math.max(0.35, Math.cos(tilt) - 0.45 * Math.sin(tilt));
   const ids = order.visible(eye, target, half, percy.visible() ? percy.distance(eye) : undefined);
+  brush.update(state, ids);
   const changed = [...dirty];
   dirty.clear();
-  return { ids, dirty: changed, shadowRevision };
+  return { ids, dirty: changed, shadowRevision, bend: brush.bend };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
 const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
@@ -224,12 +228,22 @@ const inReach = id => order.distanceSquared(id) <= REACH * REACH;
 const close = { family: family(15), parts: PARTS, near: id => PLANTS[id].name === "zinnia" && order.distanceSquared(id) < DISTANCE * DISTANCE };
 export const cards = { close, inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
+let flowerView;
 function shake(plant, t) {
+  if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") {
+    plant.shaken = t;
+    return;
+  }
+  // Sample the head as last drawn, before restarting its shake.
+  const stage = growth(plant), blooms = [];
+  plant.slots.forEach((slot, i) => {
+    const ripe = ripeness(plant, i, stage);
+    if (ripe < 0.5) return;
+    const radius = slot[3] * plant.scale * (0.35 + 0.65 * Math.min(1, 1.4 * ripe));
+    blooms.push([...bloomAt(plant, slot, plant.scale * stage.size, flowerView), radius]);
+  });
   plant.shaken = t;
-  if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") return;
-  const stage = growth(plant);
-  const blooms = plant.slots.filter((_, i) => ripeness(plant, i, stage) >= 0.5);
-  scatter(plant, plant.scale * stage.size, color(plant.color), blooms);
+  scatter(plant, color(plant.color), blooms);
 }
 
 // Plants stir as he pushes past
@@ -249,11 +263,13 @@ const gust = gustTrack();
 export function uniforms(state, { eye, target }) {
   const flat = Math.hypot(target[0] - eye[0], target[2] - eye[2]);
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
-  const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness);
+  const uGust = gust(state, air);
+  flowerView = { eye, gust: uGust, wind: air.wind, time: (state.time ?? 0) + (air.wind ? air.blown : 0), now: seconds(), lean: brush.lean };
+  const { flights, butterflies } = pollinators(state, eye, fwd, air, growth, ripeness, flowerView);
   state.flights = flights;
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { butterflies, pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
-  return { uGust: gust(state, air), uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
+  return { uGust, uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
 }
 
 // Plants that are pulled up whole can be taken by any part, leaves included

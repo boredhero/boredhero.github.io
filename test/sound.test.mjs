@@ -159,7 +159,7 @@ test("songs come one at a time, and a pick and each step are heard", async (t) =
   g.sound.pluck();
   assert.equal(g.playing("pluck").length, 1);
   const walk = async (metres) => { for (let i = 0; i < metres * 5; i++) { g.state.roam.stride += 0.2 * 0.62; await g.run(0.1); } };
-  await walk(2); // fetches them
+  await walk(2);
   const before = g.playing("steps").length;
   await walk(5);
   const steps = g.playing("steps").length;
@@ -167,6 +167,71 @@ test("songs come one at a time, and a pick and each step are heard", async (t) =
   g.state.roam.x = 3;
   await walk(5);
   assert.equal(g.playing("steps").length, steps);
+});
+
+test("brick movement loads footsteps before the first footfall without playing early", async (t) => {
+  const g = garden(t);
+  g.sound.play(true);
+  await g.run(1);
+  assert.ok(!g.asked.includes("steps"));
+  g.state.roam.stride = 0.01;
+  await g.run(0.1);
+  assert.equal(g.asked.filter((name) => name === "steps").length, 1);
+  assert.equal(g.playing("steps").length, 0);
+  g.state.roam.stride = Math.PI / 5;
+  await g.run(1);
+  assert.equal(g.playing("steps").length, 1);
+  g.state.roam.stride = 0; // a new walk
+  await g.run(0.1);
+  assert.equal(g.playing("steps").length, 1);
+  assert.equal(g.asked.filter((name) => name === "steps").length, 1);
+});
+
+test("silent and off-path movement never loads footsteps or queues a late step", async (t) => {
+  const g = garden(t);
+  const at = async (stride) => { g.state.roam.stride = stride; await g.run(0.1); };
+  g.sound.play(true);
+  g.state.roam.x = 2;
+  await at(1);
+  g.state.roam.x = 0;
+  g.state.roam.z = 24;
+  await at(2);
+  g.state.roam.z = 8;
+  g.sound.set({ muted: true });
+  await at(3);
+  g.sound.set({ muted: false });
+  g.sound.play(true, true);
+  await at(4);
+  g.sound.play(false);
+  await at(5);
+  g.sound.play(true);
+  await at(5);
+  assert.ok(!g.asked.includes("steps"));
+  await at(5.01);
+  assert.ok(g.asked.includes("steps"));
+  assert.equal(g.playing("steps").length, 0);
+  await at(5.1);
+  assert.equal(g.playing("steps").length, 1);
+});
+
+test("a late footstep recording waits for the next footfall", async (t) => {
+  const g = garden(t);
+  g.sound.play(true);
+  await g.run(1);
+  let finish;
+  t.mock.method(g.context, "decodeAudioData", (data) => new Promise(resolve => { finish = () => resolve({ data }); }));
+  g.state.roam.stride = 0.01;
+  await g.run(0.1);
+  g.state.roam.stride = 0.7;
+  await g.run(0.1);
+  assert.equal(g.playing("steps").length, 0);
+  finish();
+  await g.run(0.2);
+  assert.equal(g.playing("steps").length, 0);
+  g.state.roam.stride = 1.3;
+  await g.run(0.1);
+  assert.equal(g.playing("steps").length, 1);
+  assert.equal(g.asked.filter((name) => name === "steps").length, 1);
 });
 
 test("it fades out on pause, on leaving and when hidden, then rests until it is wanted again", async (t) => {

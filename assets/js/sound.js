@@ -70,7 +70,7 @@ export class Sound {
     this.eased = new Map(); // the value each setting is on its way to
     this.due = this.season = this.nextBird = this.nextCall = this.nextStrike = 0;
     this.lit = false;
-    this.foot = undefined;
+    this.stride = 0;
     try {
       const kept = JSON.parse(localStorage.getItem(KEEP));
       if (kept?.volume > 0 && kept.volume <= 1) this.volume = kept.volume;
@@ -259,7 +259,10 @@ export class Sound {
 
   // Called for every frame drawn while playing. Most of them return at once.
   update(now, state, play) {
-    if (!this.running || !state.roam) return;
+    if (!this.running || !state.roam) {
+      this.stride = state.roam?.stride ?? 0; // no catch-up footstep when sound resumes
+      return;
+    }
     this.walk(state.roam);
     if (now < this.due) return;
     this.due = now + EVERY;
@@ -304,11 +307,13 @@ export class Sound {
     }
   }
   walk(roam) {
-    const foot = Math.floor(roam.stride / FOOTFALL);
-    if (foot === this.foot) return;
-    const first = this.foot === undefined;
-    this.foot = foot;
-    if (first || !onBricks(roam)) return;
+    const previous = this.stride;
+    this.stride = roam.stride;
+    if (this.stride <= previous) return;
+    // Give the recording time to arrive before the first foot lands.
+    if (this.buffers.steps === undefined && onBricks(roam)) this.get("steps");
+    const foot = Math.floor(this.stride / FOOTFALL);
+    if (foot === Math.floor(previous / FOOTFALL) || !onBricks(roam)) return;
     this.shot("steps", { level: this.between(0.07, 0.1), upTo: this.between(2200, 3200), rate: this.between(0.85, 1), side: foot % 2 ? 0.12 : -0.12 });
   }
 

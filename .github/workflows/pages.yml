@@ -31,8 +31,21 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      # glslangValidator, so the tests can compile the shaders too
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends glslang-tools
+      # glslangValidator, so the tests can compile the shaders too. Without it they skip those checks,
+      # so this step must fail if the download does. To update, change the version and its checksum,
+      # listed at https://github.com/KhronosGroup/glslang/releases
+      - name: Get glslangValidator
+        env:
+          VERSION: 16.7.0
+          SHA256: d0b5b4e5c49555481787cbe609dc1852e5b3c2c077d2ff2c1c1286f2d8697b9c
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o glslang.tar.gz "https://github.com/KhronosGroup/glslang/releases/download/$VERSION/glslang-$VERSION-linux-x86_64-release.tar.gz"
+          echo "$SHA256  glslang.tar.gz" | sha256sum --check --strict
+          mkdir glslang
+          tar -xzf glslang.tar.gz -C glslang bin
+          glslang/bin/glslangValidator --version
+          echo "$RUNNER_TEMP/glslang/bin" >> "$GITHUB_PATH"
       - run: npm test
       - run: npm run build
       - uses: actions/upload-pages-artifact@v5

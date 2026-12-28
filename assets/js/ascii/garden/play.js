@@ -1,6 +1,7 @@
 // Garden state: what is growing, what is ripe, and what a click does.
 import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
+import { gustTrack } from "./gust.js";
 import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
 import { createDrawOrder } from "./order.js";
 import { pickTimes } from "./pick-times.js";
@@ -232,6 +233,7 @@ function rustle() {
 }
 
 const trails = new Tracks();
+const gust = gustTrack();
 
 // Percy moves before anything is drawn, so every pass agrees on where he is.
 export function uniforms(state, { eye, target }) {
@@ -239,7 +241,7 @@ export function uniforms(state, { eye, target }) {
   const fwd = [(target[0] - eye[0]) / flat, (target[2] - eye[2]) / flat];
   percy.update({ eye, fwd, side: [fwd[1], -fwd[0]] }, state.step || 0, { pointer: state.pointer, pointerOn: state.pointerOn, night: state.sky[3], day: state.sky[1] * (1 - air.cover), rain: air.rain });
   rustle();
-  const play = { uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
+  const play = { uGust: gust(state, air), uSeason: seasons(), uHoliday: [holiday(chosen)], ...percy.uniforms() };
   return { ...play, ...trails.update(state, { eye }, play, pack, air) };
 }
 

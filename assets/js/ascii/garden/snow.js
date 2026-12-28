@@ -53,14 +53,17 @@ export class Snowpack {
 export const POWDER = `
 // Broken powder at the advancing edge of a drift. Use world coordinates so
 // the snow stays attached to the bricks as the camera moves.
-void powder(vec2 at, float pad, float depth, inout vec4 c) {
+float powder(vec2 at, float pad, float depth, inout vec4 c) {
   float grain = noise(at * 8.0);
   float blot = 0.72 * noise(at * vec2(2.2, 1.7) + 3.0) + 0.28 * grain;
   float cover = smoothstep(0.76, 1.03, depth + 0.77 * blot);
-  if (cover <= 0.0) return;
+  if (cover <= 0.0) return 2.0;
   vec4 old = dye, fresh = snowfield(at, pad);
   fresh.x += 0.08 * grain - 0.05 * depth;
   dye = mix(old, dye, cover);
   c.x = mix(c.x, fresh.x, cover);
-  if (cover > 0.5) c.yzw = fresh.yzw;
+  if (cover <= 0.5) return 2.0;
+  c.yzw = fresh.yzw;
+  // Minimum pack for this cell to have held an impression at the time.
+  return (0.895 - 0.77 * blot) * uPack / depth;
 }`;

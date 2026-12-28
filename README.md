@@ -276,7 +276,8 @@ The controls include a date (garden only) and a time of day. The date sets the s
 
 Fresh snow settles on the walk, beds, leaves, fence and cottage roof. Rain washes it
 away faster. Today's garden remembers recent snow on this device when storage is
-available. Calendar previews have their own temporary cover.
+available. Calendar previews have their own temporary cover. Walk through snow and
+look back for boot prints. Percy leaves a smaller trail of paws. Both fill in as snow falls.
 
 While you play, the garden has sound: rain, thunder and wind that follow the weather, rain
 drumming on the greenhouse when you are in it, birds by day, cicadas on hot summer days and crickets on summer nights,

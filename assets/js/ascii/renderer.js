@@ -329,7 +329,10 @@ export class Renderer {
   }
 
   setUniforms({ at }, values) {
-    for (const [name, value] of Object.entries(values)) if (at[name]) this.gl[`uniform${value.length}f`](at[name], ...value);
+    for (const [name, value] of Object.entries(values)) if (at[name]) {
+      if (value.length > 4) this.gl.uniform4fv(at[name], value); // arrays of vec4
+      else this.gl[`uniform${value.length}f`](at[name], ...value);
+    }
   }
   cardsOf(scene) {
     if (!scene.cards) return undefined;

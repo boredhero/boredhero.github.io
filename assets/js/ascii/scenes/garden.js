@@ -16,12 +16,13 @@ import * as falling from "../garden/falling.js";
 import { CONTACT_LIGHTING } from "../garden/contact.js";
 import { MATERIAL_LIGHTING } from "../garden/materials.js";
 import { AIR, AIRLIGHT, REFLECTIONS, STORM, airUniforms, stormLight } from "../garden/storm.js";
+import { Tracks, TRACKS } from "../garden/tracks.js";
 import { Snowpack, POWDER } from "../garden/snow.js";
 import * as weather from "../garden/weather.js";
 import { SUNBEAMS } from "../garden/percy.js";
 import { FOCAL, camera, cards, choose, date as currentDate, press, seasons, setDate, sizes, startRoam, today, uniforms, walk } from "../garden/play.js";
 
-const pack = new Snowpack();
+const pack = new Snowpack(), trails = new Tracks();
 
 // Every row has the same columns. Both shadow distances increase with either
 // axis gap, so the nearest column and row give the nearest bed for both.
@@ -46,11 +47,13 @@ export default {
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
     const night = nightWeight(state.hour);
+    const play = uniforms(state, view);
+    pack.update(date, state, air);
     return {
-      uPack: [pack.update(date, state, air)],
+      uPack: [pack.depth], ...trails.update(state, view, play, pack, air),
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),
-      uDream: [state.dream ?? 2], ...uniforms(state, view), ...sky,
+      uDream: [state.dream ?? 2], ...play, ...sky,
     };
   },
   cards: { ...cards, art: art(cards), shadows: SunShadows, contacts: SoilContacts },
@@ -421,15 +424,7 @@ vec4 snowfield(vec2 at, float pad) {
   return vec4(0.4 + 0.42 * drift, SNOW, 0.0, 0.0);
 }
 ${POWDER}
-// Where Percy has been: a line of paw prints
-bool pawprint(vec2 at, float pad) {
-  float run = at.y / 0.3, n = floor(run), side = mod(n, 2.0) * 2.0 - 1.0;
-  vec2 d = vec2(abs(at.x) - 3.82 - 0.16 * sin(at.y * 0.7) - side * 0.06, (fract(run) - 0.5) * 0.3);
-  if (pad > 0.05 || abs(d.x) > 0.1) return false;
-  if (length(d / vec2(0.038, 0.034)) < 1.0) return true;
-  vec2 toe = vec2(abs(abs(d.x) - 0.024) - 0.012, d.y - 0.055 + 0.5 * abs(d.x)); // four toes
-  return length(toe) < max(0.013, pad * 0.45);
-}
+${TRACKS}
 // Earthworms, out in the spring soil. Each stretches and bunches up as it goes
 bool worm(vec2 at, float pad, float many, inout vec4 c) {
   vec2 g = floor(at / 0.8);
@@ -523,6 +518,7 @@ vec4 scene(vec2 p) {
   vec3 n;
   bool own = false, carded = false;
   float powderDepth = 0.0;
+  bool paving = false;
   float bedRim = -1.0; // distance from the inner edge on top, negative elsewhere
   bool bedWall = false;
   vec3 boardNormal = vec3(0, 1, 0);
@@ -702,6 +698,7 @@ vec4 scene(vec2 p) {
       vec3 q = eye + rd * t;
       float snow = indoors(q) ? 0.0 : uSeason.w, edge = 0.98 + 0.05 * sin(q.z * 2.3);
       if (abs(q.x) < edge || indoors(q)) { // brick path
+        paving = true;
         vec2 k = q.xz * vec2(3.6, 7.0);
         float pad = cell * t * 7.0 / max(-rd.y, 0.1);
         vec2 span = cellSpan(rd, t, vec3(0, 1, 0)).xz * vec2(3.6, 7.0);
@@ -735,10 +732,7 @@ vec4 scene(vec2 p) {
             c = vec4(0.4 + 0.3 * l / leaf_ + 0.24 * mark, LEAFY, 0.0, a / 3.14159); paint(mix(vec3(0.38, 0.66, 0.42), vec3(0.76, 0.92, 0.7), 0.6 * mark) * mix(vec3(1.0), vec3(1.2, 0.9, 0.7), uSeason.z), 0.95);
           }
         }
-        if (snow > 0.5) {
-          if (pawprint(q.xz, pad)) { c = vec4(0.34, SNOW, 0.0, 0.0); paint(vec3(0.42, 0.46, 0.8), 0.95); }
-          else c = snowfield(q.xz, pad);
-        }
+        if (snow > 0.5) c = snowfield(q.xz, pad);
         powderDepth = snow > 0.5 || indoors(q) ? 0.0 : uPack * (1.0 + 0.14 * tall);
         vec2 g = floor(q.xz * 6.0), d = fract(q.xz * 6.0) - 0.5 - (vec2(hash(g + 1.0), hash(g + 6.0)) - 0.5) * 0.6;
         float border = smoothstep(1.5, 1.05, abs(q.x)), s = hash(g + 2.0), one = cell * t * 6.0;
@@ -769,8 +763,12 @@ vec4 scene(vec2 p) {
   }
   if (best < 1e3 && !own) {
     vec3 q = eye + rd * best;
-    if (powderDepth > 0.0 && (ground || !fence && !carded && bedRim >= 0.0)) {
-      powder(q.xz, cell * best / max(-rd.y, 0.1), powderDepth, c);
+    if ((powderDepth > 0.0 || uPrintCount > 0.0) && (ground || !fence && !carded && bedRim >= 0.0)) {
+      float pad = cell * best / max(-rd.y, 0.1);
+      // Winter snow lies on beds and grass. Mortar alone cannot hold a print.
+      bool settled = c.y == SNOW && !paving;
+      float needed = powderDepth > 0.0 ? powder(q.xz, pad, powderDepth, c) : 2.0;
+      if (uPrintCount > 0.0 && c.y == SNOW && !indoors(q)) tracks(q, pad, settled ? 0.0 : needed, c);
     }
     bool moonlit = uNight > 0.0 && !indoors(q) && c.y != LIGHT && c.y != EYE && c.y != SPARK;
     float moonlight = 0.0;

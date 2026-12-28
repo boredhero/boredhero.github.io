@@ -54,8 +54,8 @@ export function camera({ scroll, time, pointer, pointerOn, turn = 0, pitch = 0, 
   if (roam) return lookFrom([roam.x, 1.42 + (roam.y ?? 0), roam.z], roam.yaw + turn, pitch);
   const z = WALK.from + (WALK.to - WALK.from) * scroll;
   const eye = [0.22 * Math.sin(z * 0.33), 1.42 + 0.01 * Math.sin(z * 3.2), z];
-  const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds more
-  const yaw = (narrow ? 0.5 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
+  const narrow = halfWidth < 1.4; // phones see less to each side, so face the beds a little more. Turning further than this while scrolling is dizzying
+  const yaw = (narrow ? 0.17 : 0.13) * Math.sin(z * (narrow ? 0.67 : 0.27) + 0.9) + 0.012 * Math.sin(time * 0.11) + pointer[0] * 0.03 * pointerOn + turn;
   return lookFrom(eye, yaw, pitch);
 }
 

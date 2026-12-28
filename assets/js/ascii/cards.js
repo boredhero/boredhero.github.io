@@ -215,12 +215,16 @@ export class Cards {
     // Store detailed plants once at the front of the same ID buffer.
     // Shadow maps always keep the camera-independent single cards.
     const close = this.scene.cards.close, detailedFamily = bounds ? -1 : close?.family;
-    let nearby = 0;
+    const groups = this.groups ??= close?.parts.map(() => []) ?? [];
+    for (const group of groups) group.length = 0;
     for (const id of ids) {
       const group = family(id);
-      if (group === detailedFamily && close.near(id)) this.ids[nearby++] = id;
+      const detail = group === detailedFamily ? close.group(id) : -1;
+      if (detail >= 0) groups[detail].push(id);
       else batches[group].push(id);
     }
+    let nearby = 0;
+    for (const group of groups) { this.ids.set(group, nearby); nearby += group.length; }
     let first = nearby;
     for (const batch of batches) { this.ids.set(batch, first); first += batch.length; }
     if (!bounds) this.bend?.(this.ids, ids.length);
@@ -256,9 +260,14 @@ export class Cards {
         first += count;
       }
       if (detailed) {
-        gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, 0);
-        gl.vertexAttribDivisor(0, close.parts);
-        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 4, 4, nearby * close.parts);
+        let offset = 0;
+        for (let i = 0; i < groups.length; i++) {
+          if (!groups[i].length) continue;
+          gl.vertexAttribPointer(0, 1, gl.FLOAT, false, 0, offset * 4);
+          gl.vertexAttribDivisor(0, close.parts[i]);
+          gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 4, 4, groups[i].length * close.parts[i]);
+          offset += groups[i].length;
+        }
         gl.vertexAttribDivisor(0, 1);
       }
     };

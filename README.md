@@ -253,15 +253,17 @@ family, assembling shader source only for new families. It uploads the
 updated plant table in one call. Individual picks still update only the
 affected rows.
 
-Viewed from above, Percy and selected low crops tilt toward
-the viewer to keep their proportions. Crops tilt by up to 20° around their
-roots. Tall plants and climbing vines stay upright when viewed from above.
+Viewed from above, Percy and low crops turn toward the viewer. Carrots,
+onions and bush beans start to tilt at about 35° above the soil. Each
+crop has its own limit, up to 20° for the shortest plants.
+Tall plants and climbing vines stay upright.
 Walk through a bed and nearby stems part around you, then spring back.
 Their roots stay put and their fruit moves with them.
 
-Nearby zinnias have separate stems, leaves and blooms. Each flower grows at
-its own picking position. Beyond arm’s reach they fade back to a single
-card per plant, which also casts the shadow at every distance.
+Nearby zinnias have separate stems, leaves and blooms. Marigolds keep
+their leafy base together, with a stalk for each pickable flower. Insects
+land and petals fall at the same positions. Beyond arm’s reach both plants
+return to a single card, which also casts their shadows at every distance.
 
 Sunlight moves across the garden with the visitor's clock. Plants cast
 soft shadows from a depth map that refreshes as the sun moves, the season

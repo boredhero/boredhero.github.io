@@ -172,6 +172,7 @@ vec2 fieldAt; // set by fieldPlant, read by fieldFruit
 float fieldPad, fieldHigh, fieldRow, fieldAngle; // the plant just drawn, and the way a petal's strokes lie (0 for none)
 // A number for each flower on a plant, so no two are the same.
 float fieldSeed(vec2 k) {
+  if (vShoot.x >= 0.0) return fract(fieldRow * 0.731 + vShoot.x * 0.618);
   float best = 1e3, slot = 0.0;
   for (int i = 0; i < 5; i++) {
     vec2 d = fieldAt - vFruit[i].xy - k * max(vFruit[i].z, fieldPad * 1.1);
@@ -324,7 +325,7 @@ bool fieldPlant(vec2 q, int kind, float h, float row, float pad, vec3 rgb, float
       }
     }
   } else if (kind == 43) { // marigold: a low bush of leaves cut into narrow toothed leaflets
-    for (int i = 0; i < 8; i++) { // stalks swell into a green cup under each flower; the last three carry buds
+    for (int i = vShoot.x == -2.0 ? 5 : 0; i < 8; i++) { // stalks swell into a green cup under each flower; the last three carry buds
       float f = float(i), e = row * 7.0 / 37.0 + f * 2.4 - turn;
       vec2 top = i < 5 ? vec2(cos(e) * (0.15 + 0.04 * mod(f, 3.0)), 0.27 + 0.045 * mod(f * 2.0, 5.0)) : vec2(cos(e) * 0.15, 0.2 + 0.04 * (f - 4.0)); // matches at() in crops.js
       if (abs(q.x) > 0.26) break;

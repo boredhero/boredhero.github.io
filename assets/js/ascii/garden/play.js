@@ -3,6 +3,7 @@ import { outdoors } from "./crops.js";
 import { FAMILIES, PERCY, PICK_AT, PICKS, SLOTS, family } from "./draw/cards.js";
 import { JOY, decorations, holiday, yearSeenIn } from "./holidays.js";
 import { createDrawOrder } from "./order.js";
+import { clearPetals, scatter } from "./petals.js";
 import { pickTimes } from "./pick-times.js";
 import * as percy from "./percy.js";
 import { BED, BEDS, DOOR, FENCE, GATE, GLASS, PLANTS as GROWN, WALK } from "./plan.js";
@@ -192,6 +193,7 @@ PLANTS.forEach(fill);
 export const today = () => holiday(chosen);
 export function setDate(date) {
   chosen = date;
+  clearPetals();
   grownFor = -1; // every day grows a little differently
   shadowRevision++;
   PLANTS.forEach((plant, row) => {
@@ -218,12 +220,20 @@ const present = () => [...new Set(families.filter((_, id) => id === CAT || table
 const inReach = id => order.distanceSquared(id) <= REACH * REACH;
 export const cards = { inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
 
+function shake(plant, t) {
+  plant.shaken = t;
+  if (plant.name !== "zinnia" && plant.name !== "marigold" && plant.name !== "sunflower") return;
+  const stage = growth(plant);
+  const blooms = plant.slots.filter((_, i) => ripeness(plant, i, stage) >= 0.5);
+  scatter(plant, plant.scale * stage.size, color(plant.color), blooms);
+}
+
 // Plants stir as he pushes past
 function rustle() {
   const at = percy.rustling(), t = seconds();
   if (at) GROWN.forEach((plant, id) => {
     if (Math.abs(plant.x - at[0]) > 0.5 || Math.abs(plant.z - at[1]) > 0.5 || t - plant.shaken < 1.4) return;
-    plant.shaken = t;
+    shake(plant, t);
     updateState(plant, id);
     dirty.add(id);
   });
@@ -275,7 +285,7 @@ export function press(found) {
   const plant = PLANTS[hit.id], pick = ripe(hit), wished = plant.name === "cake";
   const joy = plant.crop.holiday && !plant.crop.whole && seconds() - (plant.picked[0] ?? -1e9) > REGROW; // then not again for a while
   const counted = plant.name === "bunny" ? bother(plant, hit.id) : undefined;
-  plant.shaken = seconds();
+  shake(plant, seconds());
   if (pick || joy) {
     const which = joy ? 0 : slot(hit);
     plant.picked[which] = seconds();

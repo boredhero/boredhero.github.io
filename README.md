@@ -71,6 +71,11 @@ for the timestamp, condensation and small menu text.
 The source preview uses the originals directly. The photo list, widths and layout
 hints live in `build/photos.mjs`.
 
+The build resizes photos in parallel and keeps a local copy of each size in
+`.cache/photos/`. It verifies the cached bytes and rebuilds a size when its source,
+resize code or encoder changes. You can delete this directory to force a fresh
+resize. Only `dist/` is published.
+
 GitHub Actions checks the build on pull requests to `master`. A push to `master` or a
 manual run of **Publish site** builds and publishes `dist/` to GitHub Pages.
 Dependabot checks the npm build dependencies and GitHub Actions for updates monthly.

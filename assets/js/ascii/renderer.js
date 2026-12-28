@@ -80,7 +80,7 @@ export class Renderer {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
       throw new Error([gl.getProgramInfoLog(p), ...shaders.map((s) => gl.getShaderInfoLog(s))].join("\n"));
     }
-    made.at = {};
+    made.at = Object.create(null);
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const name = gl.getActiveUniform(p, i).name.replace("[0]", "");
       made.at[name] = gl.getUniformLocation(p, name);

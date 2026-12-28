@@ -3,12 +3,18 @@ import test from "node:test";
 import { Renderer } from "../assets/js/ascii/renderer.js";
 
 function fixture(...names) {
-  const calls = [], at = Object.fromEntries(names.map(name => [name, { name }]));
-  const gl = {};
+  const calls = [];
+  const gl = {
+    LINK_STATUS: 1, ACTIVE_UNIFORMS: 2,
+    getProgramParameter(p, which) { return which === this.LINK_STATUS || names.length; },
+    getActiveUniform(p, i) { return { name: names[i] }; },
+    getUniformLocation(p, name) { return { name }; },
+  };
+  const program = Renderer.prototype.program.call({ gl, compile: () => ({ p: {} }) });
   for (const method of ["uniform1f", "uniform2f", "uniform3f", "uniform4f", "uniform4fv"]) {
     gl[method] = (location, ...values) => calls.push([method, location.name, ...values]);
   }
-  const send = values => Renderer.prototype.setUniforms.call({ gl }, { at }, values);
+  const send = values => Renderer.prototype.setUniforms.call({ gl }, program, values);
   return { calls, send };
 }
 
@@ -27,7 +33,7 @@ test("a shared frame sends only the program's own active scalar and vector value
 });
 
 test("optional prints can appear, change length and disappear without stale uploads", () => {
-  const { calls, send } = fixture("uPrintCount", "uPrints");
+  const { calls, send } = fixture("uPrintCount", "uPrints[0]");
   const prints = new Float32Array(16);
   const one = prints.subarray(0, 8);
   send({ uPrintCount: [0] });

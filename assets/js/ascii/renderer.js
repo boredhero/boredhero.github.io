@@ -121,6 +121,7 @@ export class Renderer {
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene) {
     const gl = this.gl, families = scene.cards?.present() || [];
+    scene.cards?.wildlife?.forEach((_, i) => families.push(scene.cards.families + i)); // or the first one to appear holds up a frame
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
     const sources = [...text, [sceneShader(scene.body)], ...(scene.shaders || []).map((s) => [s]), ...(scene.falling ? [scene.falling.shaders] : [])];
     const needed = ([fragment, vertex = VERTEX]) => !this.built.get(vertex + fragment)?.at;

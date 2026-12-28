@@ -39,6 +39,20 @@ test("calendar changes assemble only new card families and a graphics reset rebu
   assert.notEqual(renderer.cardProgram(scene, 0), first);
 });
 
+test("birds and other visitors are ready before they first appear", async () => {
+  const linked = [], warmed = [];
+  const renderer = Object.assign(Object.create(Renderer.prototype), {
+    gl: { isContextLost: () => false }, built: new Map(), settled: async () => {}, program() {},
+    compilePrograms: async (sources) => { linked.push(...sources.map((s) => s[2]).filter(Boolean)); },
+    cardsOf: () => ({ warm: (families) => warmed.push(...families) }),
+  });
+  const visitor = { vertex: "place", fragment: "draw" };
+  const cards = { art: { vertex: "place", fragment: () => "draw" }, present: () => [0], families: 3, wildlife: [visitor, visitor] };
+  await renderer.ready({ id: "garden", body: "", cards });
+  assert.deepEqual(linked, ["card:garden:0", "card:garden:3", "card:garden:4"]);
+  assert.deepEqual(warmed, [0, 3, 4]);
+});
+
 test("calendar changes upload the entire table once, while picks update just the dirty rows", () => {
   const width = 2, height = 4;
   const array = Float32Array.from({ length: width * height * 4 }, (_, i) => i);

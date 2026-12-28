@@ -42,7 +42,8 @@ export default {
       date: state.date,
       span: Math.min(0.5, state.halfWidth * 0.42), low: -0.03, high: state.halfWidth > 1.4 ? 0.305 : 0.29, size: 0.09,
     });
-    const night = nightWeight(state.hour), garden = uniforms(state, view);
+    const night = nightWeight(state.hour);
+    const garden = uniforms(state, view);
     return {
       ...airUniforms(air, view), ...stormLight(air, directSun(state.hour), moonBeam(lunar, night)), uNight: [night],
       uExtras: ["mirror", "glow", "sway"].map((name) => Number(Boolean(state.extras?.[name]))),

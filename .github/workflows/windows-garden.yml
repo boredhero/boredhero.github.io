@@ -14,12 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: tomato, cases: "1" }
-          - { variant: outer, cases: "1" }
-          - { variant: inner, cases: "1" }
-          - { variant: one, cases: "1" }
-          - { variant: dynamic, cases: "1" }
-          - { variant: local, cases: "1" }
+          - { variant: nested, cases: "1" }
+          - { variant: oneExit, cases: "1" }
+          - { variant: finalExit, cases: "1" }
+          - { variant: midExit, cases: "1" }
+          - { variant: noJoint, cases: "1" }
+          - { variant: noLines, cases: "1" }
     steps:
       - uses: actions/checkout@v7
         with:

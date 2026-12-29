@@ -117,6 +117,18 @@ for(const key of list.split(",")) {
       if(variant==="dynamic")frag=frag.replace("if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)","if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<(cherry?3:0);i++)").replace("if(!cherry || shown<0.2","if(shown<0.2");
       if(variant==="local")frag=frag.replace(/\ntrussJoin\(q,a\+[^;]+;/,"\\nInk localInk=ink;$&").replace(/(trussJoin\(q,a\+[^;]+),ink\);/,"$1,localInk);ink=localInk;").replace("\\nInk localInk","\nInk localInk");
       if(["outer","tomato","inner","one","dynamic","local"].includes(variant)&&frag===original)throw Error("no match");
+      if(["nested","oneExit","finalExit","midExit"].includes(variant)){
+        const a=frag.indexOf("bool frLine("),b=frag.indexOf("}",a);
+        let body=frag.slice(a,b);
+        if(variant==="oneExit"||variant==="nested")body=body.replace("if("+bounds+")return false;","if(!("+bounds+")){").replace("if(s<0.0 || s>1.0)return false;","if(s>=0.0 && s<=1.0){").replace("if(off>1.0)return false;", "if(off<=1.0){").replace("return true;","return true;}}}return false;");
+        if(variant==="oneExit")body=body.replace("{","{bool hit=false;").replace("return true;}}}return false;","hit=true;}}}return hit;");
+        if(variant==="finalExit")body=body.replace("if(off>1.0)return false;","if(off<=1.0){").replace("return true;","}return off<=1.0;");
+        if(variant==="midExit")body=body.replace("if(s<0.0 || s>1.0)return false;","").replace("if(off>1.0)return false;","if(s<0.0 || s>1.0 || off>1.0)return false;");
+        frag=frag.slice(0,a)+body+frag.slice(b);
+      }
+      if(variant==="noJoint")frag=frag.replace(/if\(dot\(e,e\)<1.0 && near>=ink.front\)\{ink.c=vec4\(0.7\+0.14[^}]+\}/,"");
+      if(variant==="noLines")frag=frag.replace(before,"");
+      if(["nested","oneExit","finalExit","midExit","noJoint","noLines"].includes(variant)&&frag===original)throw Error("no match");
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

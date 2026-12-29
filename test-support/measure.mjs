@@ -43,6 +43,19 @@ for(const key of list.split(",")) {
       if(variant==="break"||variant==="edgeBreak") frag=frag.replace("if(in_<1.0)return;","if(in_<1.0)break;");
       if(variant==="hoist") frag=frag.replace("if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)", "if(cherry && dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)").replace("if(!cherry || shown<0.2","if(shown<0.2");
       if(["break","edgeBreak","hoist"].includes(variant)&&original===frag)throw Error("missing match");
+      const line=p=>"frLine(q,"+p+",lift,0.0,thick,pad,0.84,rgb,near,ink)";
+      const before="bool on="+line("from")+";\nif("+line("to")+")on=true;\nif(on)ink.c.y=SKIN;";
+      const after={
+        short:"if("+line("to")+"||"+line("from")+")ink.c.y=SKIN;",
+        direct:"if("+line("from")+")ink.c.y=SKIN; if("+line("to")+")ink.c.y=SKIN;",
+        loop:"for(int k=0;k<2;++k)if("+line("k==0?from:to")+")ink.c.y=SKIN;",
+        guard:"if(near<ink.front)return;"+before,
+        joint:"if(dot(e,e)>=1.0){"+before+"}"
+      }[variant];
+      if(after) {
+        frag=frag.replace(before,after);
+        if(frag===original)throw Error("missing truss");
+      }
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

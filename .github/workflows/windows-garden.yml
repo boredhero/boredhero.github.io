@@ -13,8 +13,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        variant: [base, strict, bound]
-        cases: ["-1", "3,4,1"]
+        include:
+          - { variant: base, cases: "-1" }
+          - { variant: noMirror, cases: "-1" }
+          - { variant: noSky, cases: "-1" }
+          - { variant: noHouse, cases: "-1" }
+          - { variant: noNoise, cases: "-1,3" }
+          - { variant: noFruit, cases: "3,4" }
+          - { variant: noPlant, cases: "3,4" }
+          - { variant: slot, cases: "3" }
     steps:
       - uses: actions/checkout@v7
         with:

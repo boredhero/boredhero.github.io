@@ -17,25 +17,44 @@ const browser=await chromium.launch({channel:"chrome",chromiumSandbox:true,ignor
 function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
 for(const key of list.split(",")) {
   const page=await browser.newPage();
-  page.on('console',m=>log(key+" "+m.text().slice(0,450)));
+  const when=Date.now();
+  page.on('console',m=>log(key+' '+(Date.now()-when)+' '+m.text().slice(0,450)));
   try {
     await page.evaluate(text);
     await page.exposeFunction('save', source=>writeFileSync(out+'/'+key+'.hlsl',source));
     await page.evaluate(async ({key,variant})=>{
       let [frag,vert]=pairs[Number(key)+1];
-      const gl=document.createElement("canvas").getContext("webgl2",{antialias:false});
+      const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2",{antialias:false});
+      const ext=gl.getExtension("KHR_parallel_shader_compile");
+      const wait=()=>new Promise(resolve=>setTimeout(resolve,10));
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       console.log(variant, gl.getParameter(info.UNMASKED_RENDERER_WEBGL),frag.length);
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
+      function stub(name,body) {
+        const pos=frag.search(new RegExp("\\b"+name+"\\s*\\([^;{}]+\\)\\s*\\{"));
+        if(pos<0) throw Error("missing "+name);
+        let start=frag.indexOf("{",pos),end=start+1,n=1;
+        while(n&&end<frag.length) {if(frag[end]==="{") n++; else if(frag[end]==="}") n--; end++;}
+        frag=frag.slice(0,start+1)+body+frag.slice(end-1);
+      }
+      if(variant==="noMirror") stub("reflected","return vec4(0);");
+      if(variant==="noSky") stub("beyond","return vec4(0);");
+      if(variant==="noHouse") stub("cottage","return false;");
+      if(variant==="noNoise") stub("noise","return 0.5;");
+      if(variant==="noFruit") stub("produce","return false;");
+      if(variant==="noPlant") stub("plant","return Ink(vec4(0),vec3(0),0.);");
+      if(variant==="slot") stub("marketSlot","return 0;");
+      if(variant==="lod") frag=frag.replace(/\btexture\((uLampOnly|uLight),\s*uv\)/g,'textureLod($1,uv,0.0)');
       const prog=gl.createProgram(), shaders=[];
       for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
         const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(prog,shader);shaders.push(shader);
       }
-      const debug=gl.getExtension("WEBGL_debug_shaders");
-      if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
+
       const start=performance.now();
       gl.linkProgram(prog);
+      gl.flush();
+      while(ext&&!gl.isContextLost()&&!gl.getProgramParameter(prog,ext.COMPLETION_STATUS_KHR)) await wait();
       const ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
       const link=performance.now()-start;
       console.log('link',Math.round(link),ok);
@@ -64,6 +83,8 @@ for(const key of list.split(",")) {
       gl.uniform2f(gl.getUniformLocation(prog,"uCell"),1,1);
       const t=performance.now();
       if(key==="-1")gl.drawArrays(gl.TRIANGLES,0,3);else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);
+      const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
+      while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED) await wait();
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
       console.log("draw",Math.round(performance.now()-t),"error",gl.getError(),"lost",gl.isContextLost());
     },{key,variant});

@@ -1,0 +1,37 @@
+name: Windows garden startup
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  startup:
+    name: Garden in ${{ matrix.browser }}
+    runs-on: windows-2025
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, msedge]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Check the built site
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
+      - name: Save startup diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: garden-${{ matrix.browser }}
+          path: garden-results/
+          retention-days: 7
+          if-no-files-found: warn

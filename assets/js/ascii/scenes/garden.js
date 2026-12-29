@@ -1,3 +1,4 @@
+import { gardenLoops } from "../garden/loops.js";
 // A kitchen garden at night. Scrolling walks the path between the beds and through
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
 import { WIND } from "../shaders.js";
@@ -79,7 +80,7 @@ export default {
     return new Light(renderer, growth, holiday, prepared);
   },
   play: { choose, press, focal: FOCAL, widest: 1.3, highest: 0.85, walk: WALK.to - WALK.from, startRoam, move: walk, setDate, seasons, weather },
-  body: /* glsl */ `
+  body: gardenLoops(/* glsl */ `
 const float FOCAL = ${FOCAL.toFixed(3)};
 const int BEDS = ${BEDS.length};
 const vec2 BED[BEDS] = vec2[BEDS](${points(BEDS)});
@@ -852,5 +853,5 @@ vec4 scene(vec2 p) {
   if (uCondensation.x > 0.01 && paneAt.z < min(best, 3.5)) wetGlass(c);
   away = best;
   return c;
-}`,
+}`),
 };

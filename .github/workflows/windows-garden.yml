@@ -15,6 +15,7 @@ jobs:
       matrix:
         include:
           - { variant: base, cases: "-1" }
+          - { variant: base, cases: "3,1" }
           - { variant: noMirror, cases: "-1" }
           - { variant: noSky, cases: "-1" }
           - { variant: noHouse, cases: "-1" }

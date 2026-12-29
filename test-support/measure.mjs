@@ -15,6 +15,16 @@ const {outputFiles:[{text}]} = await build({
   `,resolveDir:process.cwd()},plugins:[trimDrawings],write:false,format:"iife",bundle:true,minify:true});
 const browser=await chromium.launch({channel:"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
 function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
+// The hosted browser resets its first WebGL context during startup.
+const warm=await browser.newPage();
+await warm.evaluate(async()=>{
+ const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2");
+ gl.clear(gl.COLOR_BUFFER_BIT);
+ gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+ await new Promise(r=>setTimeout(r,2200));
+ return gl.isContextLost();
+}).then(lost=>log("initial context lost "+lost));
+await warm.close();
 for(const key of list.split(",")) {
   const page=await browser.newPage();
   const when=Date.now();
@@ -51,6 +61,9 @@ for(const key of list.split(",")) {
         const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(prog,shader);shaders.push(shader);
       }
 
+      const debug=gl.getExtension("WEBGL_debug_shaders");
+      if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
+      console.log("source translated");
       const start=performance.now();
       gl.linkProgram(prog);
       gl.flush();
@@ -87,8 +100,10 @@ for(const key of list.split(",")) {
       while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED) await wait();
       gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
       console.log("draw",Math.round(performance.now()-t),"error",gl.getError(),"lost",gl.isContextLost());
+      await new Promise(r=>setTimeout(r,500));
+      if(gl.isContextLost())throw Error("lost after draw");
     },{key,variant});
-  }catch(e){log(key+" "+e.message.slice(0,400))}
+  }catch(e){log(key+" "+e.message.slice(0,400));process.exitCode=1}
   await page.close();
 }
 await browser.close();

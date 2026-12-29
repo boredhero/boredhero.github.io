@@ -64,6 +64,7 @@ for(const key of list.split(",")) {
       const debug=gl.getExtension("WEBGL_debug_shaders");
       if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
       console.log("source translated");
+      if(variant==="native")return;
       const start=performance.now();
       gl.linkProgram(prog);
       gl.flush();

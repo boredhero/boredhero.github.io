@@ -13,16 +13,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { variant: base, cases: "-1" }
-          - { variant: base, cases: "3,1" }
-          - { variant: noMirror, cases: "-1" }
-          - { variant: noSky, cases: "-1" }
-          - { variant: noHouse, cases: "-1" }
-          - { variant: noNoise, cases: "-1,3" }
-          - { variant: noFruit, cases: "3,4" }
-          - { variant: noPlant, cases: "3,4" }
-          - { variant: slot, cases: "3" }
+        cases: ["1", "3", "4", "-1"]
+        variant: [native]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,6 +25,11 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: node test-support/measure.mjs ${{ matrix.variant }} "${{ matrix.cases }}"
+      - shell: pwsh
+        run: |
+          $fxc = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe' | Sort-Object FullName -Descending | Select-Object -First 1
+          Write-Host $fxc.FullName
+          node test-support/fxc.mjs "${{ matrix.cases }}" $fxc.FullName
       - uses: actions/upload-artifact@v7
         if: always()
         with:

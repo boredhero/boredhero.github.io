@@ -30,7 +30,7 @@ export function trimTemplates(source) {
   return source.replace(shader, (literal, body, offset) => {
     // A marker quoted in text or a comment is not a declaration.
     const prefix = source.slice(source.lastIndexOf("\n", offset) + 1, offset);
-    if (!/^(?: +body: |(?:export )?const \w+ = (?:[\w(){}, ]+ => )?)$/.test(prefix)) return literal;
+    if (!/^(?: +body: (?:gardenLoops\()?|(?:export )?const \w+ = (?:[\w(){}, ]+ => )?)$/.test(prefix)) return literal;
     // Leave both ends intact: these can join another snippet mid-line.
     const first = body.indexOf("\n") + 1, last = body.lastIndexOf("\n");
     if (first >= last || body.includes("/*")) return literal;

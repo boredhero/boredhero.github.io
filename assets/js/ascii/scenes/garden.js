@@ -1,6 +1,6 @@
-import { gardenLoops } from "../garden/loops.js";
 // A kitchen garden at night. Scrolling walks the path between the beds and through
 // a lit greenhouse. The plants, their produce and the seasons come from ../garden/.
+import { gardenLoops } from "../garden/loops.js";
 import { WIND } from "../shaders.js";
 import { CARDS_IN_SCENE } from "../cards.js";
 import art from "../garden/draw/cards.js";

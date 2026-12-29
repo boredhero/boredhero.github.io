@@ -84,6 +84,24 @@ for(const key of list.split(",")) {
       if(variant==="limit")frag=frag.replace("if(in_<1.0)return;","if(in_<1.0)j=7;");
       if(variant==="flatten")frag=frag.replace("for(int j=0;j<7;j++){\nfloat f=float(j),side","for(int j=0;j<7;j++){\nfloat f=float(j),side").replace("if(ripe <0.02)continue;", "if(ripe>=0.02){").replace("if(in_<1.0)return;", "if(in_<1.0)break;}");
       if(["index","limit","flatten"].includes(variant)&&frag===original) throw Error("missing target");
+      if(variant==="pick"||variant==="dot")frag=frag.replace(/float picked\s*=\s*(texelFetch[^;]+?)\[i\s*%\s*4\];/,"vec4 times=$1; int bit_=i&3; float picked="+(variant==="pick"?"bit_==0?times.x:bit_==1?times.y:bit_==2?times.z:times.w;":"dot(times,vec4(equal(ivec4(bit_),ivec4(0,1,2,3))));"));
+      if(variant==="height")frag=frag.replace("if(ripe <0.02)continue;","if(ripe <0.02 || abs(d.y-at.y)>max(r*2.5,pad*3.0))continue;");
+      if(variant==="noAngle")frag=frag.replace("atan(way.y,way.x+1e-5)/3.14159+1.0","0.5");
+      if(variant==="noStalk") stub("trussStalks","");
+      if(variant==="straight"){
+        frag=frag.replace("void trussJoin(",`float segment(vec2 q,vec2 a,vec2 b,float thick,float pad){
+           vec2 way=b-a;
+           float s=dot(q-a,way)/max(dot(way,way),1e-5);
+           vec2 side=normalize(vec2(-way.y,way.x)+vec2(1e-5,0.0));
+           float off=abs(dot(q-(a+way*s),side))/max(thick,pad*0.75);
+           return s<0.0||s>1.0||q.y<min(a.y,b.y)-pad||q.y>max(a.y,b.y)+pad+thick?2.0:off;
+        }
+        void trussJoin(`).replace(before,`if(near<ink.front)return;
+          float x=segment(q,from,lift,thick,pad),y=segment(q,to,lift,thick,pad);
+          float off=y<=1.0?y:x;vec2 way=lift-(y<=1.0?to:from);
+          if(off<=1.0){ink.c=vec4(0.84*(1.0-0.6*smoothstep(0.3,1.0,off)),SKIN,0.0,atan(way.y,way.x+1e-5)/3.14159+1.0);ink.rgb=rgb;ink.front=near;}`);
+      }
+      if(["straight","pick","dot","noAngle","height"].includes(variant)&&frag===original)throw Error("no match");
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

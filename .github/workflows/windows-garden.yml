@@ -14,12 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: nested, cases: "1" }
-          - { variant: oneExit, cases: "1" }
-          - { variant: finalExit, cases: "1" }
-          - { variant: midExit, cases: "1" }
-          - { variant: noJoint, cases: "1" }
-          - { variant: noLines, cases: "1" }
+          - { variant: chrome, cases: "1" }
+          - { variant: edge, cases: "1" }
+          - { variant: temp, cases: "1" }
+          - { variant: offset, cases: "1" }
     steps:
       - uses: actions/checkout@v7
         with:

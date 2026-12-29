@@ -1,7 +1,8 @@
 import { Renderer } from "./ascii/renderer.js";
 import { GLYPHS, MARKS, START_TIME } from "./ascii/shaders.js";
 import { AutoQuality, FramePacer, LEVELS } from "./ascii/quality.js";
-import scenes from "./ascii/scenes/index.js";
+import originals from "./ascii/scenes/index.js";
+import { compactGarden, useCompactGarden } from "./ascii/garden/compact.js";
 import { add, note, showBoard } from "./harvest.js";
 import { Calendar } from "./calendar.js";
 import { app, arrive, canInstall, installMenu, installRow, watchOffers } from "./install.js";
@@ -12,6 +13,8 @@ import { SoundMenu } from "./sound-menu.js";
 import { ViewMenu } from "./view-menu.js";
 import { WeatherMenu } from "./weather-menu.js";
 
+const scenes = originals.slice();
+const gardenIndex = scenes.findIndex(scene => scene.id === "garden");
 const SWITCH_SECONDS = 1.1;
 const root = document.documentElement;
 const canvas = document.querySelector("#ascii");
@@ -61,7 +64,7 @@ const state = {
 let auto;
 let renderer;
 let current = app ? -1 : scenes.findIndex((s) => s.id === params.get("scene"));
-if (current < 0) current = scenes.findIndex((s) => s.id === "garden");
+if (current < 0) current = gardenIndex;
 let playing = !reducedMotion.matches;
 let silenced = false; // by the pause button. Asking for less motion is not asking for silence
 let pointerGoal = [0, 0];
@@ -346,6 +349,8 @@ async function begin() {
   const made = renderer || new Renderer(canvas);
   made.look(viewMenu.degrees);
   if (renderer) { renderer = undefined; made.start(); } // the graphics card was reset: nothing may draw until it is ready again
+  const garden = originals[gardenIndex];
+  scenes[gardenIndex] = useCompactGarden(made.gl, params.get("garden")) ? compactGarden(garden) : garden;
   // Let the GPU compile while the two font subsets load.
   const fonts = Promise.race([
     document.fonts.load('600 16px "IBM Plex Mono"', GLYPHS.join("") + MARKS.join("")),

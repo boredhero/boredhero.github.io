@@ -1,7 +1,6 @@
 // Every plant in the garden, and Percy, as cards. See ../../cards.js for how they are used.
 import { MARIGOLD_PARTS, ruffles, stalks } from "./marigold.js";
 import { DISTANCE, PARTS, petals, stems } from "./zinnia.js";
-import { gardenLoops } from "../loops.js";
 import { GLASS } from "../plan.js";
 import { GUST } from "../gust.js";
 import decor, { holiday, hats } from "./decor.js";
@@ -391,7 +390,7 @@ export default function art(cards) {
     fragment(family) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return gardenLoops(common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw);
+      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw;
     },
   };
 }

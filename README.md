@@ -86,6 +86,27 @@ Leave these URLs unversioned in the source. The build calculates `?v=` from
 the final file bytes. A worker-only change updates its URL on the module
 script without invalidating the background bundle.
 
+## Windows garden startup
+
+Run **Windows garden startup** manually in GitHub Actions and select the branch
+to test. This workflow builds the selected revision and serves it on the runner.
+It has no publishing step. **Publish site** is separate and deploys when run manually.
+
+Chrome and Edge each click the portfolio meadow, load the simpler plasma scene
+for comparison and open the standalone garden. Each page has 90 seconds to
+reach its first frame. A stuck page fails the check even if the other pages work.
+
+Download the `garden-chrome` and `garden-msedge` artifacts within seven days.
+Each includes screenshots and timed logs of browser messages, the renderer,
+shader links and GPU waits. Start with the last line before a long pause.
+If the browser cannot create a WebGL 2 context, the check retries with
+Direct3D WARP, then SwiftShader. Check the renderer line for what actually ran.
+A software pass leaves physical GPU and driver issues open.
+
+To repeat the check locally after `npm run build`, run
+`node test-support/garden-startup.mjs chrome` or use `msedge` with Edge installed.
+Results go in `garden-results/`.
+
 ## Percy's Garden, the app
 
 `/garden/` is the garden on its own, for installing on a phone. It has its own manifest,

@@ -14,12 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: pick, cases: "1" }
-          - { variant: dot, cases: "1" }
-          - { variant: height, cases: "1" }
-          - { variant: straight, cases: "1" }
-          - { variant: noAngle, cases: "1" }
-          - { variant: noStalk, cases: "1" }
+          - { variant: tomato, cases: "1" }
+          - { variant: outer, cases: "1" }
+          - { variant: inner, cases: "1" }
+          - { variant: one, cases: "1" }
+          - { variant: dynamic, cases: "1" }
+          - { variant: local, cases: "1" }
     steps:
       - uses: actions/checkout@v7
         with:

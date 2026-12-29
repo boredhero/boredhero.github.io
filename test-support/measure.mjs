@@ -62,14 +62,15 @@ for(const key of list.split(",")) {
       if(variant==="split")frag=frag.replace(bounds,bounds.replaceAll(" || ",")return false;if("));
       if(variant==="ripe")frag=frag.replace("if(ripe <0.02)continue;","if(ripe>=0.02){").replace("if(in_<1.0)return;","if(in_<1.0)return;}");
       if(variant==="single")frag=frag.replace(before,"if("+line("from")+")ink.c.y=SKIN;");
-      if(variant==="peel"){
+      if(variant==="peel"||variant==="outer"){
         const marker="if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++){";
         const p=frag.indexOf(marker);
         const b=frag.indexOf("frTruss(q,a,",p);
         if(p<0||b<0) throw Error("missing truss group");
         const e=frag.indexOf("}",b);
         const body=frag.slice(p+marker.length,e);
-        frag=frag.slice(0,p)+"if(dry<0.3 && uSeason.x<0.3){for(int i=0;i<2;i++){"+body+"}{const int i=2;"+body.replace(/if\((!cherry.*)\)continue;/,"if(!($1)){")+"}}"+frag.slice(e);
+        if(variant==="outer") frag=frag.slice(0,p)+"if(dry<0.3 && uSeason.x<0.3){"+[0,1,2].map(i=>"{const int i="+i+";"+body.replace(/if\((!cherry.*)\)continue;/,"if(!($1)){")+"}}").join("")+frag.slice(e);
+        else frag=frag.slice(0,p)+"if(dry<0.3 && uSeason.x<0.3){for(int i=0;i<2;i++){"+body+"}{const int i=2;"+body.replace(/if\((!cherry.*)\)continue;/,"if(!($1)){")+"}}"+frag.slice(e);
       }
       if(["range","bounds","split","ripe","peel","single"].includes(variant)&&frag===original) throw Error("missing target");
       if(variant==="index") frag=frag.replace("for(int j=0;j<7;j++){\nfloat f=float(j),side", "for(int j=first;j<first+7;j++){\nfloat f=float(j-first),side").replace("ripeness(first+j)","ripeness(j)").replace("frPart=first+j+1;","frPart=j+1;");
@@ -102,6 +103,20 @@ for(const key of list.split(",")) {
           if(off<=1.0){ink.c=vec4(0.84*(1.0-0.6*smoothstep(0.3,1.0,off)),SKIN,0.0,atan(way.y,way.x+1e-5)/3.14159+1.0);ink.rgb=rgb;ink.front=near;}`);
       }
       if(["straight","pick","dot","noAngle","height"].includes(variant)&&frag===original)throw Error("no match");
+      if(variant==="tomato") {
+        const start=frag.indexOf("}else if(kind==20){");
+        frag=frag.slice(0,start)+frag.slice(frag.indexOf("}else return false;",start));
+      }
+      if(variant==="inner"||variant==="one"){
+        const marker="for(int j=0;j<7;j++){";
+        const p=frag.indexOf(marker,frag.indexOf("void frTruss("));
+        const e=frag.indexOf("}",frag.indexOf("if(in_<1.0)return;",p));
+        const body=frag.slice(p+marker.length,e);
+        frag=frag.slice(0,p)+Array.from({length:variant==="one"?1:7},(_,i)=>"{const int j="+i+";"+body.replace("if(ripe <0.02)continue;","if(ripe>=0.02){")+"}}").join("")+frag.slice(e+1);
+      }
+      if(variant==="dynamic")frag=frag.replace("if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)","if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<(cherry?3:0);i++)").replace("if(!cherry || shown<0.2","if(shown<0.2");
+      if(variant==="local")frag=frag.replace(/\ntrussJoin\(q,a\+[^;]+;/,"\\nInk localInk=ink;$&").replace(/(trussJoin\(q,a\+[^;]+),ink\);/,"$1,localInk);ink=localInk;").replace("\\nInk localInk","\nInk localInk");
+      if(["outer","tomato","inner","one","dynamic","local"].includes(variant)&&frag===original)throw Error("no match");
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

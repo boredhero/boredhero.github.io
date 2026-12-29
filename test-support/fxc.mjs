@@ -17,28 +17,23 @@ for(const [,spec,name,len] of src.matchAll(/^static ((?:nointerpolation)? \w+) (
 if(names.length!==3)throw Error('missing outputs '+key+names);
 const out='struct PS_OUTPUT {'+names.map((_,i)=>'float4 c'+i+': SV_Target'+i+';').join('')+'};\nPS_OUTPUT generateOutput(){PS_OUTPUT o;'+names.map((n,i)=>'o.c'+i+'='+n+';').join('')+'return o;}';
 const hlsl=src.replace('@@ PIXEL OUTPUT @@',out).replace('@@ PIXEL MAIN PARAMETERS @@',inputs).replace('@@ MAIN PROLOGUE @@',assign);
-const kind=hlsl.match(/bool f_fruitingPlant\w*\(in float2 \w+, in int (\w+)/)[1];
-const branch = n => 'if (('+kind+' == '+n+'))';
-const flavors = [1,20,24,23,22,21,10];
-const tests = {
-  target: [
-    ["ink",hlsl.replace("o.c1=out_outDye;","o.c1=0;").replace("o.c2=out_outWho;","o.c2=0;")],
-    ["noID",hlsl.replace("o.c2=out_outWho;","o.c2=0;")],
-    ["noDye",hlsl.replace("o.c1=out_outDye;","o.c1=0;")],
-  ],
-  first: flavors.slice(0,4).map(n=>["omit"+n,hlsl.replace(branch(n),'if (false)')]),
-  last: flavors.slice(4).map(n=>["omit"+n,hlsl.replace(branch(n),'if (false)')]),
-  control: [
-    ["independent",flavors.slice(1).reduce((s,n)=>s.replace("else\n{\n"+branch(n),"{\n"+branch(n)),hlsl)],
-    ["floatID",hlsl.replace(/static int (\w+) = \{0\};/g,'static float $1 = {0};')],
-    ["forceLoop",hlsl.replaceAll('for(int','[loop] for(int')],
-    ["branch",hlsl.replaceAll('if (('+kind+' ==','[branch] if (('+kind+' ==')],
-  ]
+const start=hlsl.indexOf('bool f_fruitingPlant');
+const section=hlsl.slice(start);
+function change(name,re,sub){
+ const src=hlsl.slice(0,start)+section.replace(re,sub);
+ if(src===hlsl) throw Error(name);
+ return [name,src];
+}
+const tests={
+ leaves:[change("omitLeaf",/^f_frTomatoLeaf.*$/m,""),change("omitStem",/^f_trussStem.*$/m,"")],
+ truss:[change("omitTruss",/^f_frTruss.*$/m,""),change("removeTrussLoop",/\(\w+ < 3\); \(\w+\+\+\)\)/,"false; )")],
+ inner:[["break",hlsl.replace(/(f_trussJoin[^\n]*;\nif \(\(\w+ < 1.0\)\)\n\{\n)return;/,"$1break;")],["noJoin",hlsl.replace(/^f_trussJoin.*;\n(?=if \(\(\w+ < 1.0\)\))/m,"")]],
+ loop:[change("manual",/\{ for\(int ([a-z0-9]+) = \{0\}; \(\1 < 3\); \(\1\+\+\)\)/,"{ [unroll] for(int $1=0;$1<3;$1++)"),change("forced",/\{ for\(int ([a-z0-9]+) = \{0\}; \(\1 < 3\); \(\1\+\+\)\)/,"{ [loop] for(int $1=0;$1<3;$1++)")],
 };
 for(const [name,src] of tests[group]){
  writeFileSync(path+name+'.fx',src);
  const start=Date.now();
- const result=spawnSync(fxc,['/nologo','/T','ps_5_0','/E','main','/O2','/D','ANGLE_ENABLE_LOOP_FLATTEN=1','/Fc',path+name+'.asm','/Fo',path+'.cso',path+name+'.fx'],{encoding:'utf8',timeout:100000});
+ const result=spawnSync(fxc,['/nologo','/T','ps_5_0','/E','main','/O2','/D','ANGLE_ENABLE_LOOP_FLATTEN=1','/Fc',path+name+'.asm','/Fo',path+'.cso',path+name+'.fx'],{encoding:'utf8',timeout:165000});
  const message=[key,name,Date.now()-start,result.status,result.stdout,result.stderr,result.error].join(" ");
  console.log(message);appendFileSync('garden-results/times.txt',message+'\n');
 }

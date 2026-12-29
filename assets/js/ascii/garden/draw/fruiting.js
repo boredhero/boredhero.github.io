@@ -99,12 +99,27 @@ void trussStem(vec2 q, vec2 from, vec2 knee, float low, float thick, float near,
   }
   if (on) ink.c.y = SKIN;
 }
+// frLine with zero bend, returning just the distance in stroke widths. Values above one miss.
+// Two frLine calls writing Ink inside frTruss trigger an FXC internal error on D3D11.
+float trussOffset(vec2 q, vec2 a, vec2 b, float thick, float pad) {
+  vec2 way = b - a;
+  float s = dot(q - a, way) / max(dot(way, way), 1e-5);
+  vec2 side = normalize(vec2(-way.y, way.x) + vec2(1e-5, 0.0));
+  float off = abs(dot(q - (a + way * s), side)) / max(thick, pad * 0.75);
+  return s < 0.0 || s > 1.0 || q.y < min(a.y, b.y) - pad || q.y > max(a.y, b.y) + pad + thick ? 2.0 : off;
+}
 // The short stalk of one tomato, bent at a swollen knuckle, from its truss to the top of the fruit.
 void trussJoin(vec2 q, vec2 from, vec2 to, float thick, float near, float pad, vec3 rgb, inout Ink ink) {
   vec2 lift = mix(from, to, 0.55) + vec2(0.0, thick * 1.6), e = (q - lift) / max(thick * 1.5, pad * 0.9);
-  bool on = frLine(q, from, lift, 0.0, thick, pad, 0.84, rgb, near, ink);
-  if (frLine(q, to, lift, 0.0, thick, pad, 0.84, rgb, near, ink)) on = true;
-  if (on) ink.c.y = SKIN;
+  if (near < ink.front) return;
+  // The fruit end was painted last, so it wins where the strokes overlap.
+  float fromOff = trussOffset(q, from, lift, thick, pad), toOff = trussOffset(q, to, lift, thick, pad);
+  float off = toOff <= 1.0 ? toOff : fromOff;
+  vec2 way = lift - (toOff <= 1.0 ? to : from);
+  if (off <= 1.0) {
+    ink.c = vec4(0.84 * (1.0 - 0.6 * smoothstep(0.3, 1.0, off)), SKIN, 0.0, atan(way.y, way.x + 1e-5) / 3.14159 + 1.0);
+    ink.rgb = rgb; ink.front = near;
+  }
   if (dot(e, e) < 1.0 && near >= ink.front) { ink.c = vec4(0.7 + 0.14 * e.y, SKIN, 0.0, 0.5); ink.rgb = rgb; ink.front = near; }
 }
 vec3 trussTone(vec3 rgb) { return mix(rgb, vec3(0.62, 0.8, 0.36), 0.6); }

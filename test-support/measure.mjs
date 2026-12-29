@@ -1,0 +1,73 @@
+// Development benchmark only. Time shader links and three-target first draws separately.
+import { chromium } from "playwright-core";
+import { build } from "esbuild";
+import { trimDrawings } from "../build/drawings.mjs";
+import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
+const [variant, list] = process.argv.slice(2);
+const out = "garden-results";
+mkdirSync(out, {recursive:true});
+const {outputFiles:[{text}]} = await build({
+  stdin:{ contents:`
+    import garden from './assets/js/ascii/scenes/garden.js';
+    import {cardShaders} from './assets/js/ascii/cards.js';
+    import {sceneShader,VERTEX} from './assets/js/ascii/shaders.js';
+    globalThis.pairs = [ [sceneShader(garden.body),VERTEX], ...Array.from({length:10},(_,i)=>cardShaders(garden,i)) ];
+  `,resolveDir:process.cwd()},plugins:[trimDrawings],write:false,format:"iife",bundle:true,minify:true});
+const browser=await chromium.launch({channel:"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
+function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
+for(const key of list.split(",")) {
+  const page=await browser.newPage();
+  page.on('console',m=>log(key+" "+m.text().slice(0,450)));
+  try {
+    await page.evaluate(text);
+    await page.exposeFunction('save', source=>writeFileSync(out+'/'+key+'.hlsl',source));
+    await page.evaluate(async ({key,variant})=>{
+      let [frag,vert]=pairs[Number(key)+1];
+      const gl=document.createElement("canvas").getContext("webgl2",{antialias:false});
+      const info=gl.getExtension('WEBGL_debug_renderer_info');
+      console.log(variant, gl.getParameter(info.UNMASKED_RENDERER_WEBGL),frag.length);
+      if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
+      if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
+      const prog=gl.createProgram(), shaders=[];
+      for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
+        const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(prog,shader);shaders.push(shader);
+      }
+      const debug=gl.getExtension("WEBGL_debug_shaders");
+      if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
+      const start=performance.now();
+      gl.linkProgram(prog);
+      const ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
+      const link=performance.now()-start;
+      console.log('link',Math.round(link),ok);
+      if(!ok) throw Error([gl.getProgramInfoLog(prog),...shaders.map(s=>gl.getShaderInfoLog(s))].join(" "));
+      gl.useProgram(prog);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,gl.createFramebuffer());
+      const buffers=[];
+      for(let i=0;i<3;i++){
+        const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);
+        gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,2,2);
+        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.RENDERBUFFER,r);buffers.push(gl.COLOR_ATTACHMENT0+i);
+      }
+      gl.drawBuffers(buffers);
+      let slot=0;
+      for(let i=0;i<gl.getProgramParameter(prog,gl.ACTIVE_UNIFORMS);i++) {
+        const {name,type}=gl.getActiveUniform(prog,i);
+        const target=type===gl.SAMPLER_2D?gl.TEXTURE_2D:type===gl.SAMPLER_3D?gl.TEXTURE_3D:0;
+        if(!target) continue;
+        gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(target,gl.createTexture());
+        if(target===gl.TEXTURE_2D) gl.texStorage2D(target,1,gl.RGBA8,1,1);
+        else gl.texStorage3D(target,1,gl.RGBA8,1,1,1);
+        gl.uniform1i(gl.getUniformLocation(prog,name),slot++);
+      }
+      gl.viewport(0,0,1,1);
+      gl.uniform1f(gl.getUniformLocation(prog,"uScale"),1);
+      gl.uniform2f(gl.getUniformLocation(prog,"uCell"),1,1);
+      const t=performance.now();
+      if(key==="-1")gl.drawArrays(gl.TRIANGLES,0,3);else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      console.log("draw",Math.round(performance.now()-t),"error",gl.getError(),"lost",gl.isContextLost());
+    },{key,variant});
+  }catch(e){log(key+" "+e.message.slice(0,400))}
+  await page.close();
+}
+await browser.close();

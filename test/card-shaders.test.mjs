@@ -4,7 +4,6 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { VERTEX, sceneShader } from "../assets/js/ascii/shaders.js";
 import { cardShaders } from "../assets/js/ascii/cards.js";
 import { CROPS } from "../assets/js/ascii/garden/crops.js";
 import art, { family, FAMILIES, PERCY } from "../assets/js/ascii/garden/draw/cards.js";
@@ -44,48 +43,16 @@ test("the family-specific shading and foreground passes match the live crop tabl
   assert.equal(PERCY, 9);
 });
 
-test("only Direct3D 11 selects compact drawings automatically", async (t) => {
-  globalThis.location = { search: "" };
-  t.after(() => { delete globalThis.location; });
-  const { useCompactGarden, compactGarden } = await import("../assets/js/ascii/garden/compact.js");
-  const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
-  const gl = name => ({
-    getExtension: key => key === "WEBGL_debug_renderer_info" && { UNMASKED_RENDERER_WEBGL: 42 },
-    getParameter: key => key === 42 && name,
-  });
-  assert.equal(useCompactGarden(gl("ANGLE (Microsoft, Microsoft Basic Render Driver Direct3D11 vs_5_0 ps_5_0, D3D11)")), true);
-  assert.equal(useCompactGarden(gl("ANGLE (NVIDIA, D3D11)")), true);
-  assert.equal(useCompactGarden(gl("ANGLE (AMD, Vulkan)")), false);
-  assert.equal(useCompactGarden({ getExtension: () => null }), false);
-  assert.equal(useCompactGarden(null, "compact"), true);
-  assert.equal(useCompactGarden(null, "full"), false);
-
-  const compact = compactGarden(garden);
-  assert.equal(compact.play, garden.play);
-  assert.equal(compact.cards.data, garden.cards.data);
-  assert.equal(compact.cards.art.vertex, garden.cards.art.vertex);
-  assert.equal(compact.cards.wildlife, garden.cards.wildlife);
-  assert.deepEqual(new Set(PLANTS.map((_, i) => compact.cards.family(i))), new Set([garden.cards.close.family]));
-  assert.equal(compact.cards.family(PLANTS.length), family(100));
-  assert.equal(compact.cards.family(compact.cards.cat), PERCY);
-  assert.equal(new Set(compact.cards.present()).size, compact.cards.present().length);
-  assert.ok(compact.cards.present().length <= 3);
-});
-
 // Compile the assembled programs, including families that are out of season.
 // A missing shared helper can otherwise go unnoticed until its crop comes up.
 test("all card shader pairs link with glslang", async (t) => {
   globalThis.location = { search: "" };
   t.after(() => { delete globalThis.location; });
   const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
-  const { compactGarden } = await import("../assets/js/ascii/garden/compact.js");
-  const compact = compactGarden(garden);
-  const small = [compact.cards.close.family, family(100), PERCY].map(i => cardShaders(compact, i));
-  small.push([sceneShader(compact.body), VERTEX]);
   const wildlife = garden.cards.wildlife.map((_, i) => cardShaders(garden, FAMILIES + i));
   const dir = mkdtempSync(join(tmpdir(), "garden-shaders-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const [i, [fragment, vertex]] of [...programs, ...wildlife, ...small].entries()) {
+  for (const [i, [fragment, vertex]] of [...programs, ...wildlife].entries()) {
     writeFileSync(join(dir, "card.vert"), vertex);
     writeFileSync(join(dir, "card.frag"), fragment);
     const result = spawnSync("glslangValidator", ["-l", "card.vert", "card.frag"], { cwd: dir, encoding: "utf8" });

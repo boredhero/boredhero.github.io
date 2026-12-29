@@ -56,6 +56,22 @@ for(const key of list.split(",")) {
         frag=frag.replace(before,after);
         if(frag===original)throw Error("missing truss");
       }
+      const bounds="front<ink.front || q.y<min(a.y,b.y)-pad || q.y>max(a.y,b.y)+max(bend,0.0)*1.2+pad+wide";
+      if(variant==="range")frag=frag.replace("if(s<0.0 || s>1.0)return false;","if(s!=clamp(s,0.0,1.0))return false;");
+      if(variant==="bounds")frag=frag.replace(bounds,"any(lessThan(vec3(front,q.y,max(a.y,b.y)+max(bend,0.0)*1.2+pad+wide),vec3(ink.front,min(a.y,b.y)-pad,q.y)))");
+      if(variant==="split")frag=frag.replace(bounds,bounds.replaceAll(" || ",")return false;if("));
+      if(variant==="ripe")frag=frag.replace("if(ripe<0.02)continue;","if(ripe>=0.02){").replace("if(in_<1.0)return;","if(in_<1.0)return;}");
+      if(variant==="single")frag=frag.replace(before,"if("+line("from")+")ink.c.y=SKIN;");
+      if(variant==="peel"){
+        const marker="if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++){";
+        const p=frag.indexOf(marker);
+        const b=frag.indexOf("frTruss(q,a,",p);
+        if(p<0||b<0) throw Error("missing truss group");
+        const e=frag.indexOf("}",b);
+        const body=frag.slice(p+marker.length,e);
+        frag=frag.slice(0,p)+"if(dry<0.3 && uSeason.x<0.3){for(int i=0;i<2;i++){"+body+"}{const int i=2;"+body.replace(/if\((!cherry.*)\)continue;/,"if(!($1)){")+"}}"+frag.slice(e);
+      }
+      if(["range","bounds","split","ripe","peel","single"].includes(variant)&&frag===original) throw Error("missing target");
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

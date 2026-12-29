@@ -13,7 +13,7 @@ const {outputFiles:[{text}]} = await build({
     import {sceneShader,VERTEX} from './assets/js/ascii/shaders.js';
     globalThis.pairs = [ [sceneShader(garden.body),VERTEX], ...Array.from({length:10},(_,i)=>cardShaders(garden,i)) ];
   `,resolveDir:process.cwd()},plugins:[trimDrawings],write:false,format:"iife",bundle:true,minify:true});
-const browser=await chromium.launch({channel:"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
+const browser=await chromium.launch({channel:variant.startsWith("edge")?"msedge":"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
 function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
 // The hosted browser resets its first WebGL context during startup.
 const warm=await browser.newPage();
@@ -39,6 +39,10 @@ for(const key of list.split(",")) {
       const wait=()=>new Promise(resolve=>setTimeout(resolve,10));
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       console.log(variant, gl.getParameter(info.UNMASKED_RENDERER_WEBGL),frag.length);
+      const original=frag;
+      if(variant==="break"||variant==="edgeBreak") frag=frag.replace("if(in_<1.0)return;","if(in_<1.0)break;");
+      if(variant==="hoist") frag=frag.replace("if(dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)", "if(cherry && dry<0.3 && uSeason.x<0.3)for(int i=0;i<3;i++)").replace("if(!cherry || shown<0.2","if(shown<0.2");
+      if(["break","edgeBreak","hoist"].includes(variant)&&original===frag)throw Error("missing match");
       if(variant==="strict") frag=frag.replace(/void main\(\)\s*\{/, '$& if(isnan(gl_FragCoord.x))discard;');
       if(variant==="bound") frag=frag.replace(/#version 300 es/, '$&\nuniform highp int uZero;').replace(/(for\s*\(\s*int\s+\w+\s*=\s*-?\d+\s*;\s*\w+\s*<\s*)(\d+|BEDS|BEAMS)\b/g, '$1uZero+$2');
       function stub(name,body) {

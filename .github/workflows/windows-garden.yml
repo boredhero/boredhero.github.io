@@ -13,9 +13,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cases: ["1"]
-        group: [leaves,truss,inner,loop]
-        variant: [native]
+        include:
+          - { variant: break, cases: "1" }
+          - { variant: edgeBreak, cases: "1" }
+          - { variant: hoist, cases: "1" }
+          - { variant: base, cases: "0,5,7" }
+          - { variant: base, cases: "2,6" }
+          - { variant: base, cases: "8,9" }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,14 +30,9 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: node test-support/measure.mjs ${{ matrix.variant }} "${{ matrix.cases }}"
-      - shell: pwsh
-        run: |
-          $fxc = Get-ChildItem -Path 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\fxc.exe' | Sort-Object FullName -Descending | Select-Object -First 1
-          Write-Host $fxc.FullName
-          node test-support/fxc.mjs "${{ matrix.cases }}" $fxc.FullName ${{ matrix.group }}
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: timings-${{ matrix.group }}
+          name: timings-${{ matrix.variant }}-${{ matrix.cases }}
           path: garden-results/
           retention-days: 3

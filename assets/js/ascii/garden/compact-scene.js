@@ -161,6 +161,22 @@ vec4 scene(vec2 p) {
     dye.rgb = lit ? vec3(1,0.77,0.3) : roof || door ? vec3(0.57,0.32,0.37) : vec3(0.89,0.76,0.53);
   }
 
+  // Hang the bulbs from the same curve as lampAt, supported every four bulbs.
+  for (int i = 0; i < 2; i++) {
+    t = ((i == 0 ? -1.05 : 1.05) - uEye.x) / ray.x;
+    if (t < 0.3 || t > min(best,22.0)) continue;
+    vec3 q = uEye + t * ray;
+    if (growLamp(q.z) || q.z < LAMPS_FROM || q.z > LAMPS_TO) continue;
+    float width = max(0.019, pad * t * 0.55 / max(abs(ray.x), 0.05));
+    bool post = abs(mod(q.z + 2.3,4.6) - 2.3) < width && q.y < 2.36 && q.y > 0.0;
+    float wire = lampAt(q.z,1.0).y + 0.06;
+    if (!post && abs(q.y - wire) > pad * t) continue;
+    best = t;
+    floorHit = false;
+    c = vec4(post ? 0.62 : 0.5, post ? WOOD : SOLID, 0.1, 0);
+    dye.rgb = vec3(0.86,0.68,0.58);
+  }
+
   if (best > 1000.0) c = horizon(ray);
   else if (c.y != EYE && c.y != LIGHT && c.y != SPARK) {
     vec3 q = uEye + best * ray;
@@ -182,9 +198,10 @@ vec4 scene(vec2 p) {
     if (t < 0.1 || t > best) continue;
     float d = length(v-ray*t) / max(0.058,pad*t);
     if (d >= 3.6) continue;
-    glow = bulbColor(z,side);
-    halo = max(halo,exp(-d)*uNight);
-    if (d < 1.0) { best = t; c = vec4(1,LIGHT,0.2,0); dye.rgb = glow; }
+    vec3 bulb = bulbColor(z,side);
+    float shine = exp(-0.55 * d * d) * uNight;
+    if (shine > halo) { halo = shine; glow = bulb; }
+    if (d < 1.0) { best = t; c = vec4(1.0-0.35*d,LIGHT,0.3,0); dye.rgb = mix(vec3(1,0.97,0.86),bulb,d); }
   }
   c.x += 0.5 * halo;
   dye.rgb = mix(dye.rgb,glow,halo);

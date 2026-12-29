@@ -1,7 +1,7 @@
 import { COMPACT_SCENE } from "./compact-scene.js";
-import { COMPACT_PLANTS } from "./draw/compact-plants.js";
+import { compactPlants } from "./draw/compact-plants.js";
 import { COMPACT_DECOR, COMPACT_PERCY } from "./draw/compact-characters.js";
-import { PERCY } from "./draw/cards.js";
+import { family, PERCY } from "./draw/cards.js";
 
 // ANGLE's D3D11 backend can spend minutes compiling the full drawings and
 // fail on the first draw even after a successful link. Choose before linking.
@@ -16,7 +16,9 @@ export function compactGarden(garden) {
   // Reuse the close flower family's slot for all crops. Keep the existing
   // decoration, cat and wildlife indices, including when the date changes.
   const plants = cards.close.family;
-  const group = family => family < 8 ? plants : family;
+  const decor = family(100);
+  const group = index => index === PERCY || index === decor ? index : plants;
+  const crops = compactPlants(cards.regrow);
   return {
     ...garden,
     body: COMPACT_SCENE,
@@ -27,7 +29,7 @@ export function compactGarden(garden) {
       present: () => [...new Set(cards.present().map(group))],
       art: {
         vertex: cards.art.vertex,
-        fragment: family => family === PERCY ? COMPACT_PERCY : family === plants ? COMPACT_PLANTS : COMPACT_DECOR,
+        fragment: index => index === PERCY ? COMPACT_PERCY : index === decor ? COMPACT_DECOR : crops,
       },
     },
   };

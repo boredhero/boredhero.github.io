@@ -1,10 +1,13 @@
 // A single drawing for all eight plant families. Keep the original placement,
 // wind, fruit slots and pick IDs, with a small amount of work per character.
-export const COMPACT_PLANTS = /* glsl */ `
+import { PICK_AT, SLOTS } from "./cards.js";
+import { HEADS } from "./marigold.js";
+
+export const compactPlants = regrow => /* glsl */ `
 uniform vec4 uSeason;
 uniform float uPack;
 SHARED vec3 vShoot;
-SHARED vec4 vFruit[10], vHow;
+SHARED vec4 vFruit[${SLOTS}], vHow;
 SHARED float vFace, vGust;
 
 // Clusters of little fruit have individual pick times but no vertex slots.
@@ -19,8 +22,8 @@ vec4 berry(vec2 q, vec2 size, int shape, float seed, inout int slot) {
   if (any(lessThan(pos, vec2(0))) || any(greaterThanEqual(pos, vec2(columns, rows)))) return vec4(0);
   vec2 cell = floor(pos);
   slot += int(cell.y) * columns + int(cell.x);
-  float picked = texelFetch(uCards, ivec2(15 + slot / 4, vId), 0)[slot % 4];
-  float ripe = texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / 1800.0, 0.0, 1.0);
+  float picked = texelFetch(uCards, ivec2(${PICK_AT} + slot / 4, vId), 0)[slot % 4];
+  float ripe = texelFetch(uCards, ivec2(4, vId), 0).w * clamp((uNow - picked) / ${regrow.toFixed(1)}, 0.0, 1.0);
   vec2 center = (cell + 0.5 + 0.36 * (vec2(hash(cell + seed), hash(cell - seed)) - 0.5) - origin) * spacing;
   float radius = min(0.034, min(spacing.x, spacing.y) * 0.36) * min(1.0, 0.28 + 1.8 * ripe);
   return vec4(center, ripe > 0.02 ? radius : 0.0, ripe);
@@ -46,7 +49,7 @@ bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part) {
     // Nearby zinnias and marigolds are drawn stem by stem.
     int section = int(vShoot.x) % 9;
     up = vShoot.z;
-    bool head = bush ? vShoot.x < 5.0 : section == 8;
+    bool head = bush ? vShoot.x < ${HEADS.toFixed(1)} : section == 8;
     count = head ? 1 : 0;
     if (head) q *= bush ? vFruit[0].x : vFruit[0].z * 1.22;
     else if (bush || section < 4) {
@@ -92,7 +95,7 @@ bool draw(vec2 q, float pad, out vec4 ink, out vec4 color, out int part) {
         ink = vec4(0.56, STROKE, 0, -sign(f.x) * t * 0.34);
     }
     bool root = shape == 4 || shape == 6 || shape == 54 || shape == 53 || shape == 55 || shape == 62;
-    if (root && f.w < 0.97 && uNow - texelFetch(uCards, ivec2(15, vId), 0).x >= 0.7) continue;
+    if (root && f.w < 0.97 && uNow - texelFetch(uCards, ivec2(${PICK_AT}, vId), 0).x >= 0.7) continue;
     vec2 k = (piece ? q : q - f.xy) / max(f.z, 1.1 * pad);
     k.y *= vFace;
     if (abs(k.x) > 2.0 || abs(k.y) > 3.0) continue;

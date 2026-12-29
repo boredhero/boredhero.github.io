@@ -88,12 +88,24 @@ script without invalidating the background bundle.
 
 ## Windows garden startup
 
+On Direct3D 11, the full garden can stall during shader compilation or lose
+the WebGL context on the first draw. The garden uses smaller shaders when
+WebGL reports this backend. Crops share one drawing program. Percy, the sky,
+the greenhouse and holiday decorations have simpler artwork. Dynamic plant
+shadows and puddle reflections are omitted. Movement, picking and saved
+harvests use the same code and data in both versions.
+
+Use `?garden=compact` or `?garden=full` on either the portfolio or `/garden/`
+to compare them. Browsers that hide the renderer keep the full artwork by
+default. Use the compact link if loading stalls there.
+
 Run **Windows garden startup** manually in GitHub Actions and select the branch
 to test. This workflow builds the selected revision and serves it on the runner.
 It has no publishing step. **Publish site** is separate and deploys when run manually.
 
-Chrome and Edge each click the portfolio meadow, load the simpler plasma scene
-for comparison and open the standalone garden. Each page has 90 seconds to
+Chrome and Edge each click the portfolio meadow, then scroll quickly and
+re-enter the garden six times. Each entry must draw at least three more frames.
+They also load the plasma scene for comparison and open the standalone garden. Each page has 90 seconds to
 reach its first frame. A stuck page fails the check even if the other pages work.
 
 Download the `garden-chrome` and `garden-msedge` artifacts within seven days.

@@ -14,12 +14,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: range, cases: "1" }
-          - { variant: bounds, cases: "1" }
-          - { variant: split, cases: "1" }
+          - { variant: index, cases: "1" }
+          - { variant: last, cases: "1" }
+          - { variant: early, cases: "1" }
           - { variant: ripe, cases: "1" }
-          - { variant: peel, cases: "1" }
-          - { variant: single, cases: "1" }
+          - { variant: flatten, cases: "1" }
+          - { variant: limit, cases: "1" }
     steps:
       - uses: actions/checkout@v7
         with:

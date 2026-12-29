@@ -14,10 +14,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: chrome, cases: "1" }
-          - { variant: edge, cases: "1" }
-          - { variant: temp, cases: "1" }
-          - { variant: offset, cases: "1" }
+          - { variant: chrome, cases: "3" }
+          - { variant: edge, cases: "3" }
+          - { variant: offset, cases: "3" }
     steps:
       - uses: actions/checkout@v7
         with:

@@ -99,7 +99,8 @@ void trussStem(vec2 q, vec2 from, vec2 knee, float low, float thick, float near,
   }
   if (on) ink.c.y = SKIN;
 }
-// Straight section of a stalk. Values above one miss the stroke.
+// frLine with zero bend, returning just the distance in stroke widths. Values above one miss.
+// Two frLine calls writing Ink inside frTruss trigger an FXC internal error on D3D11.
 float trussOffset(vec2 q, vec2 a, vec2 b, float thick, float pad) {
   vec2 way = b - a;
   float s = dot(q - a, way) / max(dot(way, way), 1e-5);
@@ -111,9 +112,10 @@ float trussOffset(vec2 q, vec2 a, vec2 b, float thick, float pad) {
 void trussJoin(vec2 q, vec2 from, vec2 to, float thick, float near, float pad, vec3 rgb, inout Ink ink) {
   vec2 lift = mix(from, to, 0.55) + vec2(0.0, thick * 1.6), e = (q - lift) / max(thick * 1.5, pad * 0.9);
   if (near < ink.front) return;
-  float x = trussOffset(q, from, lift, thick, pad), y = trussOffset(q, to, lift, thick, pad);
-  float off = y <= 1.0 ? y : x;
-  vec2 way = lift - (y <= 1.0 ? to : from);
+  // The fruit end was painted last, so it wins where the strokes overlap.
+  float fromOff = trussOffset(q, from, lift, thick, pad), toOff = trussOffset(q, to, lift, thick, pad);
+  float off = toOff <= 1.0 ? toOff : fromOff;
+  vec2 way = lift - (toOff <= 1.0 ? to : from);
   if (off <= 1.0) {
     ink.c = vec4(0.84 * (1.0 - 0.6 * smoothstep(0.3, 1.0, off)), SKIN, 0.0, atan(way.y, way.x + 1e-5) / 3.14159 + 1.0);
     ink.rgb = rgb; ink.front = near;

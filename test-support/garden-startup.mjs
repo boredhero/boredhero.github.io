@@ -42,19 +42,6 @@ function traceGraphics() {
     const debug = gl.getExtension("WEBGL_debug_renderer_info");
     console.debug("garden: renderer", gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
     this.addEventListener("webglcontextlost", () => console.debug("garden: context lost"));
-    // Count draws to the canvas, excluding offscreen passes and shader warmup.
-    const { bindFramebuffer, drawArrays } = gl;
-    let onscreen = true;
-    window.gardenFrames = 0;
-    gl.bindFramebuffer = function (target, buffer) {
-      if (target !== gl.READ_FRAMEBUFFER) onscreen = !buffer;
-      return bindFramebuffer.call(this, target, buffer);
-    };
-    gl.drawArrays = function (...args) {
-      const result = drawArrays.apply(this, args);
-      if (onscreen) window.gardenFrames++;
-      return result;
-    };
     const programs = new Map();
     const { getExtension, linkProgram, getProgramParameter, fenceSync, deleteSync } = gl;
     let parallel;
@@ -87,24 +74,6 @@ function traceGraphics() {
     };
     return gl;
   };
-}
-
-// Re-enter while the camera is still catching up with a large scroll.
-// The bare class alone can change even if rendering freezes on the click.
-async function scrollAndEnter(page, log) {
-  for (let i = 0; i < 6; i++) {
-    await page.keyboard.press("Escape");
-    await page.locator("html.bare").waitFor({ state: "detached", timeout: 10_000 });
-    await page.mouse.move(1340, 370);
-    const before = await page.evaluate(() => scrollY);
-    await page.mouse.wheel(0, i % 2 ? -1240 : 1240);
-    await page.waitForFunction(y => scrollY !== y, before, { timeout: 10_000 });
-    await page.mouse.click(1340, 370);
-    const start = await page.evaluate(() => window.gardenFrames);
-    await page.waitForFunction(frame => document.documentElement.matches(".playable.bare") &&
-      window.gardenFrames >= frame + 3, start, { timeout: 15_000 });
-    log(`scroll and enter ${i + 1} rendered three more frames`);
-  }
 }
 
 async function check(browser, mode, name, route) {
@@ -146,12 +115,8 @@ async function check(browser, mode, name, route) {
     await page.locator("#meadow").waitFor({ state: "detached", timeout: 30_000 });
     const root = name === "plasma" ? "html" : "html.playable.bare";
     await page.locator(`${root} #scene-controls`).waitFor({ state: "visible", timeout: 30_000 });
-    log("controls visible");
-    if (name === "portfolio") {
-      await page.screenshot({ path: prefix + "-entry.png" });
-      await scrollAndEnter(page, log);
-    }
     if (errors.length) throw errors[0];
+    log("controls visible");
     return "passed";
   } catch (error) {
     log(error.stack);

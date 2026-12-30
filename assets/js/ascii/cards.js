@@ -60,14 +60,14 @@ void main() {
 }`;
 // ANGLE on D3D11 compiles the first output alone at link time. Picking can skip most shading.
 const fragment = (scene, family, visitor) => `${head}
-#define FAMILY ${family}
+#define FAMILY ${scene.cards.artwork?.(family) ?? family}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
 layout(location = 0) out vec4 outWho;
 layout(location = 1) out vec4 outDye;
 layout(location = 2) out vec4 outInk;
-${visitor?.fragment ?? scene.cards.art.fragment(family)}
+${visitor?.fragment ?? scene.cards.art.fragment(scene.cards.artwork?.(family) ?? family, scene.cards.shape?.(family))}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
   vec4 ink; int part;

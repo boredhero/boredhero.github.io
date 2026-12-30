@@ -228,7 +228,7 @@ function update(state) {
   return { ids, dirty: changed, shadowRevision, bend: brush.bend };
 }
 const families = [...PLANTS.map((p) => family(p.crop.shape)), PERCY];
-const present = () => [...new Set(families.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
+const present = (groups = families) => [...new Set(groups.filter((_, id) => id === CAT || table[id * COLUMNS * 4 + STATE] > 0))];
 // Reuse the distances recorded for the drawn cards, including Percy as he moves.
 const inReach = id => order.distanceSquared(id) <= REACH * REACH;
 const close = {
@@ -239,7 +239,25 @@ const close = {
     return name === "zinnia" ? 0 : name === "marigold" ? 1 : -1;
   },
 };
-export const cards = { close, inReach, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
+export const cards = { close, inReach, forD3D11, families: FAMILIES, family: (id) => families[id], present, data: { array: table, width: COLUMNS, height: PLANTS.length }, focal: FOCAL, update, casters: order.casters, cat: CAT, regrow: REGROW, bed: BED.height };
+
+// Each D3D11 program sees a constant crop shape, allowing the compiler to
+// discard the other fruit drawings. All shapes use the same GLSL as before.
+export function forD3D11() {
+  const fruit = family(1);
+  const shapes = [...new Set(PLANTS.filter((_, id) => families[id] === fruit).map(p => p.crop.shape))];
+  const extra = shapes.length - 1;
+  const groups = families.map((group, id) => group === fruit
+    ? fruit + shapes.indexOf(PLANTS[id].crop.shape)
+    : group > fruit ? group + extra : group);
+  return {
+    ...this, families: FAMILIES + extra,
+    family: id => groups[id], present: () => present(groups),
+    close: { ...close, family: close.family + extra },
+    artwork: group => group < fruit ? group : group > fruit + extra ? group - extra : fruit,
+    shape: group => shapes[group - fruit],
+  };
+}
 
 let flowerView;
 function shake(plant, t) {

@@ -273,7 +273,7 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   return hit;
 }`;
 
-const draw = /* glsl */ `
+const draw = (shape) => /* glsl */ `
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
 #if FAMILY == 9
@@ -330,7 +330,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   else
 #endif
   {
-    ink = plant(q / grow, int(it.x + 0.5), body.z, it.y, pad / grow, leaves, vHow.y);
+ink=plant(q/grow,${shape},body.z,it.y,pad/grow,leaves,vHow.y);
     for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
       vec4 fr = vFruit[j];
       if (fr.z <= pad * 0.5) continue; // too far away to make out
@@ -338,7 +338,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
     }
   }
 #if FAMILY == 1 || FAMILY == 3
-  trussStalks(q / grow, int(it.x + 0.5), body.z, it.y * 37.0, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), vHow.y, part, ink);
+trussStalks(q/grow,${shape},body.z,it.y*37.0,pad/grow,mix(leaf_.rgb,vec3(0.86,0.72,0.5),vHow.y*0.8),vHow.y,part,ink);
 #endif
 #if FAMILY == 7
   peppersCover(q / grow, int(it.x + 0.5), body.z, pad / grow, mix(leaf_.rgb, vec3(0.86, 0.72, 0.5), vHow.y * 0.8), ink);
@@ -387,10 +387,10 @@ export default function art(cards) {
   const common = shared + paint(cards);
   return {
     vertex: shared + placement(cards),
-    fragment(family) {
+    fragment(family, shape) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw;
+      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw(shape ?? "int(it.x+0.5)");
     },
   };
 }

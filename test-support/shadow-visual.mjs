@@ -9,7 +9,7 @@ const old=(await build({stdin:{contents:(await readFile("test-support/shadow-old
 const src=await readFile('dist/assets/js/background.js','utf8');
 const hook=/([\w$]+)\.draw\(([\w$]+),([\w$]+)\(\)\)/g;
 if(src.match(hook)?.length!==1)throw Error('Unexpected paint');
-const code=old+"\n;"+await readFile("test-support/shadow-page.js","utf8")+"\n;"+src.replace(hook,'(window.__garden={r:$1,s:$2,quality:$3},$&)').replaceAll('performance.now()/1e3','(window.simTime)');
+const code=old+"\n;"+await readFile("test-support/shadow-page.js","utf8")+"\n;"+src.replace(hook,'(window.first($1),$&,window.finish($1))').replaceAll('performance.now()/1e3','(window.simTime)');
 mkdirSync('garden-results',{recursive:true});
 const t=Date.now();
 function log(line){const msg=(Date.now()-t)+" "+line; console.log(msg);appendFileSync("garden-results/visual.txt",msg+"\n")}

@@ -25,13 +25,15 @@ await warm.evaluate(async()=>{
  return gl.isContextLost();
 }).then(lost=>log("initial context lost "+lost));
 await warm.close();
-for(const key of list.split(",")) {
+for(const [idx,key] of list.split(",").entries()) {
   const page=await browser.newPage();
   const when=Date.now();
   page.on('console',m=>log(key+' '+(Date.now()-when)+' '+m.text().slice(0,450)));
   try {
+    const test=variant.endsWith("away")||variant.endsWith("Away")||idx===(variant.startsWith("edge")?1:0);
+    const mode=test?(key==="-1"?"away":"pick"):"base";
     await page.evaluate(text);
-    await page.exposeFunction('save', source=>writeFileSync(out+'/'+key+'.hlsl',source));
+    await page.exposeFunction('save', source=>writeFileSync(out+'/'+mode+key+'.hlsl',source));
     await page.evaluate(async ({key,variant})=>{
       let [frag,vert]=pairs[Number(key)+1];
       const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2",{antialias:false});
@@ -42,20 +44,9 @@ for(const key of list.split(",")) {
       if(!gl.getParameter(info.UNMASKED_RENDERER_WEBGL).includes("D3D11"))throw Error("expected D3D11");
       const away=variant.toLowerCase().endsWith("away");
       const orig=frag;
-      if(away)frag=frag.replace(/layout\(location = 0\) out vec4 outCell;\nlayout\(location = 1\) out vec4 outDye;\nlayout\(location = 2\) out float outAway;/,
-        "layout(location = 0) out float outAway;\nlayout(location = 1) out vec4 outDye;\nlayout(location = 2) out vec4 outCell;");
-      if(["vector","packed"].includes(variant)){
-        const p=frag.indexOf("return mix(mix(hash(i)"),e=frag.indexOf(";",p);
-        if(p<0)throw Error("missing noise");
-        const calc=variant==="vector"?"vec4 d=x*(x+45.32)+y*(y+45.32);":`
-          vec2 a=vec2(x.x,y.x),b=vec2(x.y,y.x),c=vec2(x.x,y.z),v=vec2(x.y,y.z);
-          vec4 d=vec4(dot(a,a+45.32),dot(b,b+45.32),dot(c,c+45.32),dot(v,v+45.32));`;
-        frag=frag.slice(0,p)+`vec2 lo=fract(i*vec2(123.34,456.21)),hi=fract((i+1.0)*vec2(123.34,456.21));
-          vec4 x=vec4(lo.x,hi.x,lo.x,hi.x),y=vec4(lo.y,lo.y,hi.y,hi.y);
-          ${calc}
-          vec4 h=fract((x+d)*(y+d));
-          return mix(mix(h.x,h.y,u.x),mix(h.z,h.w,u.x),u.y)`+frag.slice(e);
-      }
+      if(away)frag=frag.replace(/layout\(location=0\)out vec4 outCell;\nlayout\(location=1\)out vec4 outDye;\nlayout\(location=2\)out float outAway;/,
+        "layout(location=0)out float outAway;\nlayout(location=1)out vec4 outDye;\nlayout(location=2)out vec4 outCell;");
+      if(variant==="pick") frag=frag.replace("out vec4 outInk;","out vec4 TEMP;").replace("out vec4 outWho;","out vec4 outInk;").replace("out vec4 TEMP;","out vec4 outWho;");
       if(orig===frag&&!variant.toLowerCase().endsWith("base")) throw Error("no variant applied");
       const prog=gl.createProgram(), shaders=[];
       for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
@@ -78,7 +69,7 @@ for(const key of list.split(",")) {
       const buffers=[];
       for(let i=0;i<3;i++){
         const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);
-        gl.renderbufferStorage(gl.RENDERBUFFER,i===(away?0:2)?gl.R8:gl.RGBA8,2,2);
+        gl.renderbufferStorage(gl.RENDERBUFFER,key==="-1"&&i===(away?0:2)?gl.R8:gl.RGBA8,2,2);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.RENDERBUFFER,r);buffers.push(gl.COLOR_ATTACHMENT0+i);
       }
       gl.drawBuffers(buffers); gl.readBuffer(buffers[away?2:0]); if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error("framebuffer");
@@ -103,7 +94,7 @@ for(const key of list.split(",")) {
       const err=gl.getError();console.log("draw",Math.round(performance.now()-t),"error",err,"lost",gl.isContextLost());
       await new Promise(r=>setTimeout(r,500));
       if(err||gl.isContextLost())throw Error("lost after draw");
-    },{key,variant});
+    },{key,variant:mode});
   }catch(e){log(key+" "+e.message.slice(0,400));process.exitCode=1}
   await page.close();
 }

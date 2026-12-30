@@ -9,17 +9,18 @@ permissions:
 jobs:
   measure:
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { variant: base, cases: "-1" }
           - { variant: away, cases: "-1" }
-          - { variant: edgeBase, cases: "-1" }
           - { variant: edgeAway, cases: "-1" }
-          - { variant: vector, cases: "-1" }
-          - { variant: packed, cases: "-1" }
+          - { variant: paired, cases: "-1,-1" }
+          - { variant: edgePaired, cases: "-1,-1" }
+          - { variant: pick, cases: "1,1" }
+          - { variant: edgePick, cases: "1,1" }
+          - { variant: pick, cases: "3,3" }
     steps:
       - uses: actions/checkout@v7
         with:

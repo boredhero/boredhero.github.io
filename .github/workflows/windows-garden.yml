@@ -8,14 +8,13 @@ permissions:
 
 jobs:
   startup:
-    name: Garden in ${{ matrix.browser }} on ${{ matrix.version }}
+    name: Garden in ${{ matrix.browser }}
     runs-on: windows-2025
-    timeout-minutes: 55
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         browser: [chrome, msedge]
-        version: [master, candidate]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,16 +24,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - if: matrix.version == 'master'
-        run: Copy-Item test-support/shadow-old.js assets/js/ascii/garden/sun.js -Force
       - run: npm run build
       - name: Check the built site
-        run: node test-support/shadow-visual.mjs ${{ matrix.browser }}
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: startup-${{ matrix.browser }}-${{ matrix.version }}
+          name: garden-${{ matrix.browser }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

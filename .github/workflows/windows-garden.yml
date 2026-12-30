@@ -8,9 +8,9 @@ permissions:
 
 jobs:
   startup:
-    name: ${{ matrix.browser }} fruit output
+    name: ${{ matrix.browser }} whole garden
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 38
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +24,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
+      - run: npm run build
       - run: node test-support/fruit-probe.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()

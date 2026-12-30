@@ -243,19 +243,20 @@ export const cards = { close, inReach, forD3D11, families: FAMILIES, family: (id
 
 // Each D3D11 program sees a constant crop shape, allowing the compiler to
 // discard the other fruit drawings. All shapes use the same GLSL as before.
-export function forD3D11() {
+function forD3D11() {
   const fruit = family(1);
   const shapes = [...new Set(PLANTS.filter((_, id) => families[id] === fruit).map(p => p.crop.shape))];
+  // Insert adjacent batches so all other families retain their relative draw order.
+  const programs = Array.from({ length: FAMILIES + this.wildlife.length }, (_, family) => ({ family }));
+  programs.splice(fruit, 1, ...shapes.map(shape => ({ family: fruit, shape })));
   const extra = shapes.length - 1;
   const groups = families.map((group, id) => group === fruit
     ? fruit + shapes.indexOf(PLANTS[id].crop.shape)
     : group > fruit ? group + extra : group);
   return {
-    ...this, families: FAMILIES + extra,
+    ...this, programs, families: FAMILIES + extra,
     family: id => groups[id], present: () => present(groups),
     close: { ...close, family: close.family + extra },
-    artwork: group => group < fruit ? group : group > fruit + extra ? group - extra : fruit,
-    shape: group => shapes[group - fruit],
   };
 }
 

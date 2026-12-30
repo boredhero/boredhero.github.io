@@ -11,6 +11,7 @@
 //                                    has its own: the art is compiled with FAMILY defined as its number
 //   close (optional): draw selected cards of one family as multiple parts.
 //     The vertex shader gets vertices 4..7, one instance per part, same aId.
+//   forD3D11() (optional): a layout with smaller programs for the same artwork
 //   present(): the families in use now
 //   update(view): returns { ids, dirty }  cards to draw, nearest first, and rows that changed
 //   bend (optional update result): encode motion in the fractional part of each instance ID
@@ -59,15 +60,15 @@ void main() {
   gl_Position = vec4((p * uScale + uCenter * deep) / (uCell * uGrid) * 2.0 - deep, deep - ${(2 * NEAR).toFixed(2)}, deep);
 }`;
 // ANGLE on D3D11 compiles the first output alone at link time. Picking can skip most shading.
-const fragment = (scene, family, visitor) => `${head}
-#define FAMILY ${scene.cards.artwork?.(family) ?? family}
+const fragment = (scene, family, visitor, shape) => `${head}
+#define FAMILY ${family}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
 layout(location = 0) out vec4 outWho;
 layout(location = 1) out vec4 outDye;
 layout(location = 2) out vec4 outInk;
-${visitor?.fragment ?? scene.cards.art.fragment(scene.cards.artwork?.(family) ?? family, scene.cards.shape?.(family))}
+${visitor?.fragment ?? scene.cards.art.fragment(family, shape)}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
   vec4 ink; int part;
@@ -78,7 +79,8 @@ void main() {
 export function cardShaders(scene, family) {
   const { wildlife, families } = scene.cards;
   const visitor = wildlife?.[family - families];
-  return [fragment(scene, family, visitor), vertex(scene, visitor)];
+  const source = scene.cards.programs?.[family];
+  return [fragment(scene, source?.family ?? family, visitor, source?.shape), vertex(scene, visitor)];
 }
 // For the scene pass: the distance along ray rd to the card in this character, or a very large number.
 export const CARDS_IN_SCENE = `

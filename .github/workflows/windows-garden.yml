@@ -7,34 +7,42 @@ permissions:
   contents: read
 
 jobs:
-  measure:
+  startup:
+    name: Garden in ${{ matrix.browser }}
     runs-on: windows-2025
     timeout-minutes: 24
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - { variant: chrome, cases: "0,2,5,7" }
-          - { variant: chrome, cases: "4,6" }
-          - { variant: chrome, cases: "8,9,10,11" }
-          - { variant: chrome, cases: "3" }
-          - { variant: edge, cases: "0,2,5,7" }
-          - { variant: edge, cases: "4,6" }
-          - { variant: edge, cases: "8,9,10,11" }
-          - { variant: edge, cases: "3" }
+        browser: [chrome, msedge]
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 8
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: node test-support/measure.mjs ${{ matrix.variant }} "${{ matrix.cases }}"
-      - uses: actions/upload-artifact@v7
+      - name: Compare cold link times before card warm-up in clean browser profiles
+        shell: bash
+        run: |
+          set -eu
+          order="candidate master"
+          if [[ "${{ matrix.browser }}" == "msedge" ]]; then order="master candidate"; fi
+          for label in $order; do
+            ref=HEAD
+            if [[ $label == master ]]; then ref=aaf9b67d654138014f221c27a629422e42b60f1f; fi
+            git restore --source="$ref" --worktree -- assets/js/ascii
+            npm run build
+            node test-support/measure.mjs "${{ matrix.browser }}" "$label"
+          done
+      - name: Save startup diagnostics
         if: always()
+        uses: actions/upload-artifact@v7
         with:
-          name: timings-${{ matrix.variant }}-${{ matrix.cases }}
+          name: garden-${{ matrix.browser }}
           path: garden-results/
-          retention-days: 3
+          retention-days: 7
+          if-no-files-found: warn

@@ -1,107 +1,104 @@
-// Development benchmark only. Time shader links and three-target first draws separately.
+// Run against a production build, using the browser installed on the runner.
 import { chromium } from "playwright-core";
-import { build } from "esbuild";
-import { trimDrawings } from "../build/drawings.mjs";
-import { mkdirSync, writeFileSync, appendFileSync } from "node:fs";
-const [variant, list] = process.argv.slice(2);
-const out = "garden-results";
-mkdirSync(out, {recursive:true});
-const {outputFiles:[{text}]} = await build({
-  stdin:{ contents:`
-    import garden from './assets/js/ascii/scenes/garden.js';
-    import {cardShaders} from './assets/js/ascii/cards.js';
-    import {sceneShader,VERTEX} from './assets/js/ascii/shaders.js';
-    globalThis.pairs = [ [sceneShader(garden.body),VERTEX], ...Array.from({length:12},(_,i)=>cardShaders(garden,i)) ];
-  `,resolveDir:process.cwd()},plugins:[trimDrawings],write:false,format:"iife",bundle:true,minify:true});
-const browser=await chromium.launch({channel:variant.startsWith("edge")?"msedge":"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
-function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
-// The hosted browser resets its first WebGL context during startup.
-const warm=await browser.newPage();
-await warm.evaluate(async()=>{
- const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2");
- gl.clear(gl.COLOR_BUFFER_BIT);
- gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
- await new Promise(r=>setTimeout(r,2200));
- return gl.isContextLost();
-}).then(lost=>log("initial context lost "+lost));
-await warm.close();
-for(const key of list.split(",")) {
-  const page=await browser.newPage();
-  const when=Date.now();
-  page.on('console',m=>log(key+' '+(Date.now()-when)+' '+m.text().slice(0,450)));
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
+import { createServer } from "node:http";
+import { extname } from "node:path";
+import { once } from "node:events";
+
+const channel = process.argv[2];
+if (!["chrome", "msedge"].includes(channel)) throw new Error("Expected chrome or msedge");
+const output = `garden-results/${channel}`;
+mkdirSync(output, { recursive: true });
+
+const types = {
+  ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".woff2": "font/woff2",
+  ".webmanifest": "application/manifest+json", ".webp": "image/webp", ".png": "image/png",
+  ".ico": "image/x-icon", ".mp3": "audio/mpeg",
+};
+const server = createServer(async (request, response) => {
+  const { pathname } = new URL(request.url, "http://localhost");
+  const file = pathname.endsWith("/") ? pathname + "index.html" : pathname;
+  const type = types[extname(file)];
+  if (!type || !/^(\/[\w-][\w.-]*)+$/.test(file)) return response.writeHead(404).end();
   try {
-    await page.evaluate(text);
-    await page.exposeFunction('save', source=>writeFileSync(out+'/'+key+'.hlsl',source));
-    await page.evaluate(async ({key,variant})=>{
-      let [frag,vert]=pairs[Number(key)+1];
-      const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2",{antialias:false});
-      const ext=gl.getExtension("KHR_parallel_shader_compile");
-      const wait=()=>new Promise(resolve=>setTimeout(resolve,10));
-      const info=gl.getExtension('WEBGL_debug_renderer_info');
-      console.log(variant, gl.getParameter(info.UNMASKED_RENDERER_WEBGL),frag.length);
-      if(!gl.getParameter(info.UNMASKED_RENDERER_WEBGL).includes("D3D11"))throw Error("D3D11 required");
-      if(!frag.includes("layout(location = 0) out vec4 outWho;"))throw Error("missing picking output");
-      const prog=gl.createProgram(), shaders=[];
-      for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
-        const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(prog,shader);shaders.push(shader);
-      }
+    const bytes = await readFile("dist" + file);
+    response.writeHead(200, { "Content-Type": type }).end(bytes);
+  } catch {
+    response.writeHead(404).end();
+  }
+});
 
-      const debug=gl.getExtension("WEBGL_debug_shaders");
-      if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
-      console.log("source translated");
-
-      const start=performance.now();
-      gl.linkProgram(prog);
-      gl.flush();
-      while(ext&&!gl.isContextLost()&&!gl.getProgramParameter(prog,ext.COMPLETION_STATUS_KHR)) await wait();
-      const ok=gl.getProgramParameter(prog,gl.LINK_STATUS);
-      const link=performance.now()-start;
-      console.log('link',Math.round(link),ok);
-      if(!ok) throw Error([gl.getProgramInfoLog(prog),...shaders.map(s=>gl.getShaderInfoLog(s))].join(" "));
-      gl.useProgram(prog);
-      gl.bindFramebuffer(gl.FRAMEBUFFER,gl.createFramebuffer());
-      const buffers=[];
-      for(let i=0;i<3;i++){
-        const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);
-        gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,2,2);
-        gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.RENDERBUFFER,r);buffers.push(gl.COLOR_ATTACHMENT0+i);
+// Trace the actual canvas. Extra GL status queries can stall compilation themselves.
+function traceGraphics() {
+  const getContext = HTMLCanvasElement.prototype.getContext;
+  HTMLCanvasElement.prototype.getContext = function (...args) {
+    const gl = getContext.apply(this, args);
+    if (this.id !== "ascii" || args[0] !== "webgl2") return gl;
+    if (!gl) {
+      console.debug("garden: WebGL2 unavailable");
+      return gl;
+    }
+    const debug = gl.getExtension("WEBGL_debug_renderer_info");
+    console.debug("garden: renderer", gl.getParameter(debug?.UNMASKED_RENDERER_WEBGL ?? gl.RENDERER));
+    this.addEventListener("webglcontextlost", () => console.debug("garden: context lost"));
+    const programs = new Map();
+    const linked = new Set();
+    gl.drawArraysInstanced = () => {
+      if (!window.startedWarm) console.debug("garden: first warm draw intercepted", linked.size, programs.size);
+      window.startedWarm = { links: linked.size, programs: programs.size, lost: gl.isContextLost() };
+    };
+    const { getExtension, linkProgram, getProgramParameter, fenceSync, deleteSync } = gl;
+    let parallel;
+    gl.getExtension = function (name) {
+      const extension = getExtension.call(this, name);
+      if (name === "KHR_parallel_shader_compile") {
+        parallel = extension;
+        console.debug("garden: parallel queries", Boolean(parallel));
       }
-      gl.drawBuffers(buffers);
-      let slot=0;
-      for(let i=0;i<gl.getProgramParameter(prog,gl.ACTIVE_UNIFORMS);i++) {
-        const {name,type}=gl.getActiveUniform(prog,i);
-        const target=type===gl.SAMPLER_2D?gl.TEXTURE_2D:type===gl.SAMPLER_3D?gl.TEXTURE_3D:0;
-        if(!target) continue;
-        gl.activeTexture(gl.TEXTURE0+slot);gl.bindTexture(target,gl.createTexture());
-        if(target===gl.TEXTURE_2D) gl.texStorage2D(target,1,gl.RGBA8,1,1);
-        else gl.texStorage3D(target,1,gl.RGBA8,1,1,1);
-        gl.uniform1i(gl.getUniformLocation(prog,name),slot++);
-      }
-      gl.viewport(0,0,1,1);
-      gl.uniform1f(gl.getUniformLocation(prog,"uScale"),1);
-      gl.uniform2f(gl.getUniformLocation(prog,"uCell"),1,1);
-      const depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,2,2);
-      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
-      gl.enable(gl.DEPTH_TEST);
-      for(const mode of ["draw","shadow"]) {
-      if(mode==="shadow") {
-        gl.drawBuffers([gl.NONE]);
-        gl.readBuffer(gl.NONE);
-        for(const attachment of buffers)gl.framebufferRenderbuffer(gl.FRAMEBUFFER,attachment,gl.RENDERBUFFER,null);
-      }
-      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("incomplete");
-      const t=performance.now();
-      if(key==="-1")gl.drawArrays(gl.TRIANGLES,0,3);else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);
-      const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
-      while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED) await wait();
-      if(mode==="draw")gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
-      const error=gl.getError();console.log(mode,Math.round(performance.now()-t),"error",error,"lost",gl.isContextLost());
-      await new Promise(r=>setTimeout(r,500));
-      if(error||gl.isContextLost())throw Error("lost or invalid after "+mode);
-      }
-    },{key,variant});
-  }catch(e){log(key+" "+e.message.slice(0,400));process.exitCode=1}
-  await page.close();
+      return extension;
+    };
+    gl.linkProgram = function (program) {
+      programs.set(program, programs.size + 1);
+      console.debug("garden: link", programs.get(program));
+      return linkProgram.call(this, program);
+    };
+    gl.getProgramParameter = function (program, name) {
+      const result = getProgramParameter.call(this, program, name);
+      if (name === parallel?.COMPLETION_STATUS_KHR && result) console.debug("garden: complete", programs.get(program));
+      if (name === this.LINK_STATUS && result) linked.add(program);
+      if (name === this.LINK_STATUS) console.debug("garden: link status", programs.get(program), result);
+      return result;
+    };
+    gl.fenceSync = function (...args) {
+      console.debug("garden: fence");
+      return fenceSync.apply(this, args);
+    };
+    gl.deleteSync = function (sync) {
+      console.debug("garden: release fence");
+      return deleteSync.call(this, sync);
+    };
+    return gl;
+  };
 }
-await browser.close();
+
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const browser = await chromium.launch({ channel, chromiumSandbox: true, ignoreDefaultArgs:["--enable-unsafe-swiftshader"] });
+try {
+  const page=await browser.newPage({viewport:{width:1366,height:768}});
+  const label=process.argv[3], start=Date.now();
+  const log=msg=>{
+    const line=[label,Date.now()-start,msg].join(" ");
+    console.log(line); appendFileSync(output+"/times.txt",line+"\n");
+  };
+  page.on("console", msg=>log(msg.text()));
+  page.on("pageerror",e=>log(e.message));
+  await page.addInitScript(traceGraphics);
+  await page.goto("http://127.0.0.1:"+server.address().port+"/",{waitUntil:"domcontentloaded"});
+  await page.mouse.click(1080,375);
+  await page.waitForFunction(()=>window.startedWarm,null,{timeout:660000});
+  const final=await page.evaluate(()=>window.startedWarm);
+  log(JSON.stringify(final));
+  if (final.lost || final.links!==final.programs || final.links<12) throw Error("not linked");
+} finally { await browser.close();server.close(); }

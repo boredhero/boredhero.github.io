@@ -58,12 +58,12 @@ void main() {
   vec2 p = vec2(dot(v, r), dot(v, cross(f, r))) * uFocal;
   gl_Position = vec4((p * uScale + uCenter * deep) / (uCell * uGrid) * 2.0 - deep, deep - ${(2 * NEAR).toFixed(2)}, deep);
 }`;
+// ANGLE on D3D11 compiles the first output alone at link time. Picking can skip most shading.
 const fragment = (scene, family, visitor) => `${head}
 #define FAMILY ${family}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
-// ANGLE on D3D11 compiles the first output alone at link time. Picking can skip most shading.
 layout(location = 0) out vec4 outWho;
 layout(location = 1) out vec4 outDye;
 layout(location = 2) out vec4 outInk;

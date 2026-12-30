@@ -108,6 +108,7 @@ export class Renderer {
         // before submitting more. ready() already waits for the final batch.
         if (next === sources.length) return;
         await this.settled(8);
+        benchmark?.batchSettled();
         pending.clear();
         continue;
       }

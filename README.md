@@ -103,14 +103,20 @@ tab until you save them. No benchmark data is sent anywhere.
 
 - `navigationToFirstFrameMs` ends when the GPU signals completion of the first
   draw. This includes page loading and the optional benchmark module.
-- `linkQueueMs` covers the program queue. Individual `linkMs` durations can
-  overlap. They stay null when the browser lacks parallel completion queries
-  or the program has not completed. A program with `cardFamily` uses the
-  corresponding drawing family in the garden.
+- `linkQueueMs` covers the program queue. Each program's `submitMs` measures
+  time spent on the main thread issuing compile and link calls. `linkMs`
+  measures time from submission start until completion is observed. These
+  durations can overlap. A program with `cardFamily` uses the corresponding
+  drawing family in the garden.
+- Without parallel completion queries, individual `linkMs` values stay null.
+  Instead, `batches` lists program indices and elapsed time through each
+  existing GPU wait. This can narrow a stall to a pair of programs.
+  Graphics categories may be `Unknown` when the browser hides them.
 - `cardWarmupMs` covers the initial draws of the card programs.
 - `frames` covers about five seconds of actual draws after a second to settle.
-  It includes the normal frame cap and adaptive quality. Paused animation
-  still yields a startup report.
+  It includes the normal frame cap and adaptive quality. If multiple draws
+  share a timestamp, FPS still counts every draw but the frame percentiles
+  stay null. Paused animation still yields a startup report.
 
 ## Windows garden startup
 

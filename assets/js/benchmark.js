@@ -3,10 +3,16 @@
 export function graphics(gl) {
   let name = "";
   try {
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    if (info) name = gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || "";
+    // Firefox already provides a sanitized renderer without the debug extension.
+    name = gl.getParameter(gl.RENDERER) || "";
+    if (!name || name === "WebKit WebGL") {
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      if (info) name = gl.getParameter(info.UNMASKED_RENDERER_WEBGL) || "";
+    }
+    // WebKit can return this placeholder even on non-Apple hardware.
+    if (name === "Apple GPU") name = "";
   } catch { /* The browser may withhold renderer information. */ }
-  const vendor = /SwiftShader|Basic Render Driver|llvmpipe/i.test(name) ? "Software"
+  const vendor = /SwiftShader|Basic Render Driver|llvmpipe|softpipe|Software Rasterizer/i.test(name) ? "Software"
     : /NVIDIA/i.test(name) ? "NVIDIA" : /AMD|Radeon/i.test(name) ? "AMD"
     : /Intel/i.test(name) ? "Intel" : /Apple/i.test(name) ? "Apple"
     : /ARM|Mali/i.test(name) ? "ARM" : /Qualcomm|Adreno/i.test(name) ? "Qualcomm" : "Unknown";
@@ -18,8 +24,11 @@ export function graphics(gl) {
 export function frameStats(gaps) {
   if (!gaps.length) return null;
   const elapsed = gaps.reduce((sum, ms) => sum + ms, 0);
-  const sorted = [...gaps].sort((a, b) => a - b);
-  const percentile = p => Math.round(sorted[Math.ceil(p * gaps.length) - 1] * 10) / 10;
+  if (!elapsed) return null;
+  // Privacy rounding can give several draws the same timestamp. Count them
+  // all for FPS, but don't present those clock ticks as frame percentiles.
+  const sorted = gaps.includes(0) ? null : [...gaps].sort((a, b) => a - b);
+  const percentile = p => sorted && Math.round(sorted[Math.ceil(p * gaps.length) - 1] * 10) / 10;
   return {
     frames: gaps.length, elapsedMs: Math.round(elapsed),
     fps: Math.round(gaps.length * 10000 / elapsed) / 10,
@@ -53,7 +62,7 @@ export function startBenchmark(canvas) {
   const report = { version: 1, status: "running", stage: "startup", timings: {}, programs: [] };
   const pending = new Map(), gaps = [];
   const elapsed = start => Math.round(performance.now() - start);
-  let started = performance.now(), timeout, restore, sceneIndex;
+  let started = performance.now(), timeout, restore, sceneIndex, batch;
   const running = () => report.status === "running";
   function json() {
     const progress = running() ? { stageElapsedMs: elapsed(started) } : {};
@@ -97,24 +106,40 @@ export function startBenchmark(canvas) {
   document.addEventListener("visibilitychange", visibility);
   panel.querySelector("button").onclick = () => { finish("cancelled", ""); panel.remove(); };
 
+  // Only for the fallback queue. Time the renderer's existing fences without
+  // polling link status or assuming one program took the whole batch.
+  function batchSettled() {
+    if (!running() || !batch) return;
+    report.batches.push({ programs: batch.programs, elapsedMs: elapsed(batch.start) });
+    batch = undefined;
+    refresh();
+  }
+
   return {
+    batchSettled,
     linking(gl, parallel, textPrograms) {
       if (!running()) return;
       sceneIndex = textPrograms;
       report.graphics = graphics(gl);
       report.parallelCompletion = parallel;
+      if (!parallel) report.batches = [];
       stage("linking", "Preparing shaders…");
     },
     submitted(program, key, start) {
       if (!running()) return;
+      const submitMs = elapsed(start);
       // The renderer only supplies a key for cards. Keep just the family number.
       const card = /^card:[a-z]+:(\d+)$/.exec(key);
       const index = report.programs.length;
       const kind = card ? "card" : index < sceneIndex ? "text" : index === sceneIndex ? "scene" : "effect";
-      const entry = { index, kind, linkMs: null };
+      const entry = { index, kind, submitMs, linkMs: null };
       if (card) entry.cardFamily = Number(card[1]);
       report.programs.push(entry);
       if (report.parallelCompletion) pending.set(program, { entry, start });
+      else {
+        batch ??= { start, programs: [] };
+        batch.programs.push(index);
+      }
       refresh();
     },
     completed(program) {
@@ -127,6 +152,7 @@ export function startBenchmark(canvas) {
     linked() {
       if (!running()) return;
       report.timings.linkQueueMs = elapsed(started);
+      batchSettled(); // ready() waits for the final batch.
       pending.clear();
       stage("setup", "Preparing the scene…");
     },
@@ -151,16 +177,17 @@ export function startBenchmark(canvas) {
         if (!playing) return finish("paused", "Animation paused. Startup timings are ready.");
         stage("frames", "Measuring frame rate. Keep this tab visible for six seconds.");
         const draw = renderer.draw, scene = renderer.scene;
-        let previous;
+        let first, previous;
         // Observe actual paced draws after a second to settle. Leave the normal frame loop alone.
         renderer.draw = function (state, level) {
           const now = performance.now();
           draw.call(this, state, level);
           if (this.scene !== scene) return finish("interrupted", "Scene changed. Reload for a fresh run.");
           if (now - started < 1000) return;
-          if (previous && now > previous) gaps.push(now - previous);
+          first ??= now;
+          if (previous !== undefined) gaps.push(now - previous);
           previous = now;
-          if (now - started >= 6000 && gaps.length) {
+          if (now - first >= 5000) {
             report.finalQuality = level.name;
             report.frames = frameStats(gaps);
             finish("complete", `First frame in ${(report.timings.navigationToFirstFrameMs / 1000).toFixed(2)} s · ${report.frames.fps} fps`);

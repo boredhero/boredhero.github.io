@@ -55,9 +55,11 @@ uniform float uFollow; // focal length, for scenes that say how far off things a
 uniform vec3 uEye, uTarget; // camera, for scenes that define a path
 uniform vec4 uSky;       // dawn, day, dusk, night: weights that sum to 1
 uniform vec3 uRipples[4]; // x, y, age in seconds (negative = unused)
-layout(location = 0) out vec4 outCell;
+// ANGLE on D3D11 links the first output on its own before the first full draw.
+// Distance lets that compile skip surface shading. Keep the order in sync with target().
+layout(location = 0) out float outAway; // how far off, 1/40 more each step, so falling things know what hides them
 layout(location = 1) out vec4 outDye;
-layout(location = 2) out float outAway; // how far off, 1/40 more each step, so falling things know what hides them
+layout(location = 2) out vec4 outCell;
 float away = 1e4;
 vec4 dye = vec4(0); // a scene may colour a cell itself: rgb, amount
 ${MATERIALS}

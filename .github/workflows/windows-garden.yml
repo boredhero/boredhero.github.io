@@ -7,14 +7,19 @@ permissions:
   contents: read
 
 jobs:
-  startup:
-    name: Garden in ${{ matrix.browser }}
+  measure:
     runs-on: windows-2025
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, msedge]
+        include:
+          - { variant: base, cases: "-1" }
+          - { variant: away, cases: "-1" }
+          - { variant: edgeBase, cases: "-1" }
+          - { variant: edgeAway, cases: "-1" }
+          - { variant: vector, cases: "-1" }
+          - { variant: packed, cases: "-1" }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,14 +29,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
-      - name: Check the built site
-        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
-      - name: Save startup diagnostics
+      - run: node test-support/measure.mjs ${{ matrix.variant }} "${{ matrix.cases }}"
+      - uses: actions/upload-artifact@v7
         if: always()
-        uses: actions/upload-artifact@v7
         with:
-          name: garden-${{ matrix.browser }}
+          name: timings-${{ matrix.variant }}-${{ matrix.cases }}
           path: garden-results/
-          retention-days: 7
-          if-no-files-found: warn
+          retention-days: 3

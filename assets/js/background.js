@@ -342,7 +342,7 @@ function fail(error) {
   removeMeadow();
 }
 
-async function begin() {
+async function begin(benchmark) {
   const made = renderer || new Renderer(canvas);
   made.look(viewMenu.degrees);
   if (renderer) { renderer = undefined; made.start(); } // the graphics card was reset: nothing may draw until it is ready again
@@ -357,7 +357,7 @@ async function begin() {
   const worker = document.querySelector("script[data-foliage]")?.dataset.foliage;
   const prepared = scene.prepareLight?.(worker ? new URL(worker, document.baseURI) : new URL("./foliage-worker.js", import.meta.url));
   try {
-    await Promise.all([made.ready(scene), fonts]);
+    await Promise.all([made.ready(scene, benchmark), fonts]);
     renderer = made;
     renderer.resize(level());
     renderer.scene = undefined;
@@ -601,15 +601,27 @@ canvas.addEventListener("webglcontextlost", (event) => { event.preventDefault();
 canvas.addEventListener("webglcontextrestored", async () => { try { await begin(); run(); } catch (error) { fail(error); } });
 
 async function boot() {
+  let benchmark;
+  if (params.get("benchmark") === "1") {
+    try {
+      const url = document.querySelector("script[data-benchmark]").dataset.benchmark;
+      const { startBenchmark } = await import(new URL(url, document.baseURI).href);
+      benchmark = startBenchmark(canvas);
+    } catch {
+      console.warn("Garden benchmark unavailable");
+    }
+  }
   try {
-    await begin();
+    await begin(benchmark);
     hourGoal = hourNow();
     turnClock(Infinity);
     showHour();
     setInterval(() => { hourGoal = hourNow(); if (!request) turnClock(Infinity); showHour(); }, 60_000);
     state.scroll = scrollGoal();
     label();
+    benchmark?.drawing();
     paint();
+    benchmark?.sample(renderer, level(), playing);
     new ResizeObserver(() => { if (renderer && !playing) paint(); }).observe(canvas);
     controls.hidden = false;
     nameButton.disabled = scenes.length < 2;
@@ -628,7 +640,10 @@ async function boot() {
     // Let the canvas fade over the meadow. With reduced motion there is no transition.
     Promise.allSettled(canvas.getAnimations().map((animation) => animation.finished)).then(removeMeadow);
     setPlaying(playing);
-  } catch (error) { fail(error); }
+  } catch (error) {
+    benchmark?.failed();
+    fail(error);
+  }
 }
 // Let the text paint first; shader compilation can wait a frame.
 requestAnimationFrame(() => setTimeout(boot, 0));

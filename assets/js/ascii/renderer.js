@@ -89,7 +89,7 @@ export class Renderer {
   }
   // A burst of shader links can stall scrolling during the first page load.
   // Refill the queue as any program finishes, even if an earlier one is still busy.
-  async compilePrograms(sources) {
+  async compilePrograms(sources, benchmark) {
     const { gl, parallel, built } = this;
     const limit = built.size ? sources.length : STARTUP_LIMIT;
     const pending = new Set();
@@ -98,7 +98,10 @@ export class Renderer {
       if (gl.isContextLost() || built !== this.built) return;
       const start = next;
       while (next < sources.length && pending.size < limit) {
-        pending.add(this.compile(...sources[next++]).p);
+        const source = sources[next++], sentAt = benchmark && performance.now();
+        const { p } = this.compile(...source);
+        pending.add(p);
+        benchmark?.submitted(p, source[2], sentAt);
       }
       if (!parallel) {
         // Without per-program completion queries, let the GPU finish this pair
@@ -110,7 +113,10 @@ export class Renderer {
       }
       if (next !== start && limit < sources.length) gl.flush();
       for (const p of pending) {
-        if (gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) pending.delete(p);
+        if (gl.getProgramParameter(p, parallel.COMPLETION_STATUS_KHR)) {
+          pending.delete(p);
+          benchmark?.completed(p);
+        }
       }
       if (next < sources.length) {
         if (pending.size === limit) await pause(8);
@@ -119,7 +125,7 @@ export class Renderer {
   }
 
   // Resolves once everything a scene needs has been compiled, without holding up the page
-  async ready(scene) {
+  async ready(scene, benchmark) {
     const gl = this.gl, families = scene.cards?.present() || [];
     scene.cards?.wildlife?.forEach((_, i) => families.push(scene.cards.families + i)); // or the first one to appear holds up a frame
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];
@@ -134,15 +140,22 @@ export class Renderer {
     if (contacts && needed(contacts)) fresh.push(contacts);
     if (!fresh.length) return;
     const built = this.built;
-    await this.compilePrograms(fresh);
+    benchmark?.linking(gl, !!this.parallel, text.length);
+    await this.compilePrograms(fresh, benchmark);
     if (gl.isContextLost() || built !== this.built) return;
     await this.settled();
     if (gl.isContextLost()) return;
+    benchmark?.linked();
     for (const s of fresh) {
       if (s[0] !== STROKES && s[0] !== CACHED_TEXT) this.program(...s);
     }
     if (this.useStrokes(scene)) this.prepareStrokes();
-    if (families.length) { this.cardsOf(scene).warm(families); await this.settled(); }
+    if (families.length) {
+      benchmark?.warming();
+      this.cardsOf(scene).warm(families);
+      await this.settled();
+      benchmark?.warmed();
+    }
   }
   // Waits for the graphics card to catch up. Asking it anything else directly would freeze the page until it had.
   async settled(interval) {

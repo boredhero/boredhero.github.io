@@ -86,6 +86,32 @@ Leave these URLs unversioned in the source. The build calculates `?v=` from
 the final file bytes. A worker-only change updates its URL on the module
 script without invalidating the background bundle.
 
+## A local garden benchmark
+
+Open `/?benchmark=1` or `/garden/?benchmark=1` while online. Leave the tab
+visible and the scene alone until the panel shows the first frame time and
+frame rate. **Preview JSON** shows the report. **Download JSON** saves
+`garden-benchmark.json`. If startup stalls, **Save progress** saves the partial
+report. Sharing the file is a separate, manual step.
+
+The benchmark runs on the actual scene with the current quality settings and
+cache. It records elapsed times, program numbers, frame statistics and broad
+graphics categories. It collects no IP address, exact GPU model, browser or
+driver string, URL, screenshot, personal identifier or wall-clock timestamp.
+The site still makes its normal page requests. Benchmark results stay in the
+tab until you save them. No benchmark data is sent anywhere.
+
+- `navigationToFirstFrameMs` ends when the GPU signals completion of the first
+  draw. This includes page loading and the optional benchmark module.
+- `linkQueueMs` covers the program queue. Individual `linkMs` durations can
+  overlap. They stay null when the browser lacks parallel completion queries
+  or the program has not completed. A program with `cardFamily` uses the
+  corresponding drawing family in the garden.
+- `cardWarmupMs` covers the initial draws of the card programs.
+- `frames` covers about five seconds of actual draws after a second to settle.
+  It includes the normal frame cap and adaptive quality. Paused animation
+  still yields a startup report.
+
 ## Windows garden startup
 
 Run **Windows garden startup** manually in GitHub Actions and select the branch
@@ -115,6 +141,7 @@ from `garden/index.html` and the parts of `index.html` marked `garden app`, so i
 exists in `dist/`. Every file that the page, its stylesheet and its manifest name is kept
 for offline use. A file that only a script loads has to be named in the page too, like the
 foliage worker in `data-foliage` and the recordings in `data-sounds`.
+The optional benchmark module is deliberately excluded from offline downloads.
 
 The build names each release after a hash of those files, so there is no version to raise.
 On update, the worker reuses saved assets whose bytes match the new release checksums.

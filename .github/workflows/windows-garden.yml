@@ -8,15 +8,13 @@ permissions:
 
 jobs:
   startup:
-    name: ${{ matrix.browser }} cold ${{ matrix.change }}
+    name: ${{ matrix.browser }} fruit output
     runs-on: windows-2025
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {browser: msedge, change: s1-s10-s20-s21-s22-s23-s24-base}
-          - {browser: chrome, change: base-s1-s10-s20-s21-s22-s23-s24}
+        browser: [msedge, chrome]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,7 +24,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: node test-support/fruit-probe.mjs ${{ matrix.change }} ${{ matrix.browser }}
+      - run: node test-support/fruit-probe.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7

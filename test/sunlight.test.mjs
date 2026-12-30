@@ -49,3 +49,70 @@ test("walking only redraws Percy until the clock or plant silhouettes change", (
   assert.deepEqual(draw(9 + 1 / 60, 4, 1), [[0, 1], [2]]);
   assert.deepEqual(draw(22, 5, 1), []);
 });
+
+const d3d11 = "ANGLE (NVIDIA, NVIDIA GeForce RTX 3070 Ti Direct3D11 vs_5_0 ps_5_0, D3D11)";
+
+function shadowTarget(renderer, { limit = 4096, incomplete = false } = {}) {
+  const masks = [], sizes = [], deleted = [];
+  let bound;
+  const gl = {
+    MAX_TEXTURE_SIZE: 1, MAX_RENDERBUFFER_SIZE: 2, FRAMEBUFFER_COMPLETE: 3, R8: 4,
+    COLOR_ATTACHMENT0: 5, NONE: 0,
+    getExtension: name => name === "WEBGL_debug_renderer_info" && renderer && { UNMASKED_RENDERER_WEBGL: 6 },
+    getParameter: key => ({ 1: 4096, 2: limit, 6: renderer })[key],
+    createFramebuffer: () => ({}),
+    bindFramebuffer(_, fb) { bound = fb; },
+    framebufferRenderbuffer(_target, _point, _type, color) { bound.color = color; },
+    drawBuffers([output]) { bound.output = output; },
+    checkFramebufferStatus: () => incomplete && bound.color ? 0 : gl.FRAMEBUFFER_COMPLETE,
+    createRenderbuffer: () => ({}),
+    renderbufferStorage: (_, format, w, h) => sizes.push([format, w, h]),
+    deleteRenderbuffer: color => deleted.push(color),
+    colorMask: (...channels) => masks.push(channels),
+    activeTexture() {}, texStorage2D() {}, framebufferTexture2D() {}, readBuffer() {},
+    bindRenderbuffer() {}, bindTexture() {}, viewport() {}, clear() {},
+  };
+  const shadows = new SunShadows({ gl, texture: () => ({}) }, { cat: 2, casters: () => [0, 1] });
+  const draw = callback => shadows.draw({ hour: 13 }, { uDirectSun: directSun(13), uPercy: [0, 0, 0] }, 0, callback);
+  return { gl, shadows, draw, sizes, masks, deleted };
+}
+
+test("only ANGLE D3D11 with room for the garden map allocates masked color targets", () => {
+  for (const [renderer, limit] of [[null], ["ANGLE (AMD, Vulkan)"], ["Mali-G715"], [d3d11, 2048]]) {
+    const { draw, sizes, masks, shadows, gl } = shadowTarget(renderer, { limit });
+    draw(() => {});
+    assert.deepEqual(sizes, []);
+    assert.deepEqual(masks, []);
+    assert.equal(shadows.plants.fb.output, gl.NONE);
+    assert.equal(shadows.percy.fb.output, gl.NONE);
+  }
+});
+
+test("D3D11 masks both full-resolution shadow passes and restores visible color writes", () => {
+  const { draw, sizes, masks, shadows, gl } = shadowTarget(d3d11);
+  const off = [false, false, false, false], on = [true, true, true, true];
+  const calls = [];
+  draw(ids => { assert.deepEqual(masks.at(-1), off); calls.push(ids); });
+  assert.deepEqual(calls, [[0, 1], [2]]);
+  assert.deepEqual(sizes, [[gl.R8, 720, 2720], [gl.R8, 240, 240]]);
+  for (const map of [shadows.plants, shadows.percy]) {
+    assert.equal(map.fb.output, gl.COLOR_ATTACHMENT0);
+    assert.ok(map.fb.color);
+  }
+  assert.deepEqual(masks, [off, on]);
+  assert.throws(() => draw(() => { throw Error("draw failed"); }), /draw failed/);
+  assert.deepEqual(masks, [off, on, off, on]);
+});
+
+test("incomplete color attachments fall back to the original depth-only maps", () => {
+  const { draw, shadows, gl, deleted, masks } = shadowTarget(d3d11, { incomplete: true });
+  const calls = [];
+  draw(ids => calls.push(ids));
+  assert.deepEqual(calls, [[0, 1], [2]]);
+  assert.equal(deleted.length, 2);
+  assert.deepEqual(masks, []);
+  for (const map of [shadows.plants, shadows.percy]) {
+    assert.equal(map.fb.output, gl.NONE);
+    assert.equal(map.fb.color, null);
+  }
+});

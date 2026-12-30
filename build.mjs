@@ -18,7 +18,7 @@ const archived = new Set([
   resolve("assets/images/author_image.ico"),
   resolve("assets/sounds/README.md"),
 ]);
-const scripts = [["background", "esm"], ["foliage-worker", "esm"], ["site", "iife"]];
+const scripts = [["background", "esm"], ["benchmark", "esm"], ["foliage-worker", "esm"], ["site", "iife"]];
 await Promise.all([
   ...files.map((path) => cp(path, `dist/${path}`, { recursive: true, filter: (src) => !archived.has(resolve(src)) })),
   cp("garden/manifest.webmanifest", "dist/garden/manifest.webmanifest"),

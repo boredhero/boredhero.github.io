@@ -42,6 +42,27 @@ export class SunShadows {
     return { depth, fb, unit, width, height, ready };
   }
 
+  // ANGLE's D3D11 backend links a pixel shader for color output zero. A depth-only
+  // draw compiles another variant. Match the linked layout and mask the color writes.
+  matchOutput(map) {
+    const { gl } = this.renderer;
+    const color = gl.createRenderbuffer();
+    if (!color) return;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, color);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.R8, map.width, map.height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, map.fb);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, color);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE) {
+      map.color = color;
+      return;
+    }
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, null);
+    gl.drawBuffers([gl.NONE]);
+    gl.deleteRenderbuffer(color);
+  }
+
   allocate() {
     const { gl } = this.renderer;
     const d = this.density = shadowDensity(gl.getParameter(gl.MAX_TEXTURE_SIZE));
@@ -54,6 +75,14 @@ export class SunShadows {
       }
       this.plants = this.percy = null;
       this.disabled = true;
+      return;
+    }
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    if (info && /\bANGLE\b.*\b(?:Direct3D11|D3D11)\b/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) &&
+        gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) >= this.plants.height) {
+      this.matchOutput(this.plants);
+      this.matchOutput(this.percy);
+      this.masked = !!(this.plants.color || this.percy.color);
     }
   }
 
@@ -72,15 +101,20 @@ export class SunShadows {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       if (ids.length) drawCards(ids, { eye, density, bounds });
     };
-    // Include plants behind the viewer. A minute tick also captures gradual regrowth.
-    if (!this.eye || this.hour !== view.hour || this.revision !== revision || eye.some((v, i) => v !== this.eye[i])) {
-      this.eye = eye;
-      render(this.plants, GARDEN, cards.casters());
-      this.hour = view.hour;
-      this.revision = revision;
+    if (this.masked) gl.colorMask(false, false, false, false);
+    try {
+      // Include plants behind the viewer. A minute tick also captures gradual regrowth.
+      if (!this.eye || this.hour !== view.hour || this.revision !== revision || eye.some((v, i) => v !== this.eye[i])) {
+        this.eye = eye;
+        render(this.plants, GARDEN, cards.casters());
+        this.hour = view.hour;
+        this.revision = revision;
+      }
+      uniforms.uPercyBounds = percyBounds(uniforms.uPercy, beam, density);
+      render(this.percy, uniforms.uPercyBounds, [cards.cat]);
+    } finally {
+      if (this.masked) gl.colorMask(true, true, true, true);
     }
-    uniforms.uPercyBounds = percyBounds(uniforms.uPercy, beam, density);
-    render(this.percy, uniforms.uPercyBounds, [cards.cat]);
   }
 
   bind(at, fallback) {

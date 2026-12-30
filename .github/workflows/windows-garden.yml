@@ -10,7 +10,7 @@ jobs:
   startup:
     name: Garden in ${{ matrix.browser }}
     runs-on: windows-2025
-    timeout-minutes: 24
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -19,25 +19,14 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 8
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - name: Compare cold link times before card warm-up in clean browser profiles
-        shell: bash
-        run: |
-          set -eu
-          order="candidate master"
-          if [[ "${{ matrix.browser }}" == "msedge" ]]; then order="master candidate"; fi
-          for label in $order; do
-            ref=HEAD
-            if [[ $label == master ]]; then ref=aaf9b67d654138014f221c27a629422e42b60f1f; fi
-            git restore --source="$ref" --worktree -- assets/js/ascii
-            npm run build
-            node test-support/measure.mjs "${{ matrix.browser }}" "$label"
-          done
+      - run: npm run build
+      - name: Check the built site
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7

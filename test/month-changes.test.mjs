@@ -83,3 +83,39 @@ test("calendar changes upload the entire table once, while picks update just the
   cards.draw([], {});
   assert.deepEqual(transfers, []);
 });
+
+test("the fruit layout is chosen once per graphics context and reused across months", async () => {
+  let driver = "ANGLE (NVIDIA, D3D11)", selections = 0;
+  const gl = {
+    getExtension: name => name === "WEBGL_debug_renderer_info" && { UNMASKED_RENDERER_WEBGL: 1 },
+    getParameter: () => driver, isContextLost: () => false,
+    createVertexArray() {}, bindVertexArray() {},
+  };
+  const renderer = new Renderer({ getContext: () => gl });
+  const warmed = [];
+  renderer.compilePrograms = async () => {};
+  renderer.program = () => {};
+  renderer.settled = async () => {};
+  renderer.cardsOf = scene => {
+    if (!renderer.cards.has(scene.id)) renderer.cards.set(scene.id, { scene, warm: ids => warmed.push(ids) });
+    return renderer.cards.get(scene.id);
+  };
+  const cards = {
+    art: { vertex: "place", fragment: () => "draw" }, present: () => [1],
+    forD3D11() {
+      selections++;
+      return { ...this, present: () => [1, 2] };
+    },
+  };
+  const scene = { id: "garden", body: "", cards };
+  await renderer.ready(scene);
+  await renderer.ready(scene);
+  assert.equal(selections, 1);
+  assert.equal(scene.cards, cards);
+
+  driver = "ANGLE (AMD, Vulkan)";
+  renderer.start();
+  await renderer.ready(scene);
+  assert.equal(selections, 1);
+  assert.deepEqual(warmed, [[1, 2], [1, 2], [1]]);
+});

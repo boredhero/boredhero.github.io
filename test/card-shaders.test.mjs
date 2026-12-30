@@ -43,6 +43,39 @@ test("the family-specific shading and foreground passes match the live crop tabl
   assert.equal(PERCY, 9);
 });
 
+test("D3D11 specializes only fruiting crops and preserves card and wildlife IDs", async t => {
+  globalThis.location = { search: "" };
+  t.after(() => { delete globalThis.location; });
+  const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
+  const original = garden.cards, cards = original.forD3D11();
+  const shapes = new Set();
+  for (let id = 0; id <= original.cat; id++) {
+    const { family, shape } = cards.programs[cards.family(id)];
+    assert.equal(family, original.family(id));
+    if (family === 1) {
+      assert.equal(shape, PLANTS[id].crop.shape);
+      shapes.add(shape);
+    } else assert.equal(shape, undefined);
+  }
+  assert.equal(cards.families, original.families + shapes.size - 1);
+  assert.equal(cards.programs[cards.close.family].family, original.close.family);
+  for (const [i, { family, shape }] of cards.programs.entries()) {
+    const [fragment, vertex] = cardShaders({ cards }, i);
+    const [base, placement] = cardShaders(garden, family);
+    assert.equal(vertex, placement);
+    if (shape === undefined) assert.equal(fragment, base);
+    else {
+      assert.ok(fragment.includes(`ink=plant(q/grow,${shape},`));
+      assert.ok(fragment.includes(`trussStalks(q/grow,${shape},`));
+    }
+  }
+  for (const month of [0, 5, 9, 11]) {
+    garden.play.setDate(new Date(2026, month, 15));
+    assert.deepEqual([...new Set(cards.present().map(i => cards.programs[i].family))], original.present());
+    for (const i of cards.present()) assert.ok(i < cards.families);
+  }
+});
+
 // Compile the assembled programs, including families that are out of season.
 // A missing shared helper can otherwise go unnoticed until its crop comes up.
 test("all card shader pairs link with glslang", async (t) => {
@@ -50,9 +83,11 @@ test("all card shader pairs link with glslang", async (t) => {
   t.after(() => { delete globalThis.location; });
   const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
   const wildlife = garden.cards.wildlife.map((_, i) => cardShaders(garden, FAMILIES + i));
+  const cards = garden.cards.forD3D11();
+  const fruit = cards.programs.flatMap(({ shape }, i) => shape === undefined ? [] : [cardShaders({ cards }, i)]);
   const dir = mkdtempSync(join(tmpdir(), "garden-shaders-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  for (const [i, [fragment, vertex]] of [...programs, ...wildlife].entries()) {
+  for (const [i, [fragment, vertex]] of [...programs, ...wildlife, ...fruit].entries()) {
     writeFileSync(join(dir, "card.vert"), vertex);
     writeFileSync(join(dir, "card.frag"), fragment);
     const result = spawnSync("glslangValidator", ["-l", "card.vert", "card.frag"], { cwd: dir, encoding: "utf8" });

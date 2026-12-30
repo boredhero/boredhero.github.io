@@ -1,5 +1,6 @@
 // Draws a scene at one sample per character, then draws the characters.
 import { Cards, cardShaders } from "./cards.js";
+import { usesD3D11 } from "./d3d11.js";
 import { drawFalling } from "./falling.js";
 import { createStrokeCache } from "./strokes.js";
 import { VERTEX, TEXT, CACHED_TEXT, STROKES, GLYPHS, MARKS, MARK_SIZE, sceneShader } from "./shaders.js";
@@ -38,6 +39,7 @@ export class Renderer {
     const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
     if (!gl) throw new Error("WebGL2 is not available");
     this.gl = gl;
+    this.d3d11 = undefined;
     this.parallel = gl.getExtension("KHR_parallel_shader_compile");
     this.built = new Map();
     this.text = undefined;
@@ -127,6 +129,10 @@ export class Renderer {
 
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene, benchmark) {
+    // The warmed Cards instance keeps this layout for later frames and months.
+    if (scene.cards?.forD3D11 && usesD3D11(this)) {
+      scene = this.cards.get(scene.id)?.scene ?? { ...scene, cards: scene.cards.forD3D11() };
+    }
     const gl = this.gl, families = scene.cards?.present() || [];
     scene.cards?.wildlife?.forEach((_, i) => families.push(scene.cards.families + i)); // or the first one to appear holds up a frame
     const text = this.useStrokes(scene) ? [[STROKES], [CACHED_TEXT]] : [[TEXT]];

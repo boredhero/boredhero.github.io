@@ -182,6 +182,15 @@ to keep scrolling responsive. With `KHR_parallel_shader_compile` it submits
 the next program as soon as either finishes. Otherwise it waits for each
 pair with a GPU fence, yielding to the browser between checks.
 
+When ANGLE reports D3D11, the garden compiles the fruiting artwork once per
+crop shape. Each program sees a constant shape so the compiler can discard
+the other six drawings. Berry plants draw their own clusters, so their
+programs can also skip the loop over separate fruit slots, which are
+always empty for berries. The shader still writes picking, color and ink in
+one pass. Other graphics backends and browsers that hide the renderer keep
+the combined program. Benchmark card family numbers identify batches within
+a layout and can differ between layouts.
+
 The renderer compiles shaders for other scenes when you first select them.
 The current scene stays visible during that first switch. Returning to a
 scene reuses its compiled shaders.

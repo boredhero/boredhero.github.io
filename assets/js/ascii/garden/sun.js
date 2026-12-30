@@ -2,6 +2,7 @@
 // along the same arc in garden coordinates, independent of the camera.
 import { CLOUD_SHADOWS } from "./clouds.js";
 import { sunProgress } from "../heavens.js";
+import { usesD3D11 } from "../d3d11.js";
 import { GUST } from "./gust.js";
 
 export const SUN_STRENGTH = 0.72;
@@ -77,8 +78,7 @@ export class SunShadows {
       this.disabled = true;
       return;
     }
-    const info = gl.getExtension("WEBGL_debug_renderer_info");
-    if (info && /\bANGLE\b.*\b(?:Direct3D11|D3D11)\b/i.test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) &&
+    if (usesD3D11(this.renderer) &&
         gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) >= this.plants.height) {
       this.matchOutput(this.plants);
       this.matchOutput(this.percy);

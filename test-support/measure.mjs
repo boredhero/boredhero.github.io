@@ -30,7 +30,7 @@ for(const [idx,key] of list.split(",").entries()) {
   const when=Date.now();
   page.on('console',m=>log(key+' '+(Date.now()-when)+' '+m.text().slice(0,450)));
   try {
-    const test=variant.endsWith("away")||variant.endsWith("Away")||idx===(variant.startsWith("edge")?1:0);
+    const test=variant.endsWith("Away");
     const mode=test?(key==="-1"?"away":"pick"):"base";
     await page.evaluate(text);
     await page.exposeFunction('save', source=>writeFileSync(out+'/'+mode+key+'.hlsl',source));

@@ -37,15 +37,15 @@ void overcast(vec3 rd, inout vec4 c) {
   dye = vec4(mix(dye.rgb, tone, deck), mix(dye.a, 0.95, deck));
   if (uAir.w > 0.0) boltAt(az, el, c);
 }
-vec4 reflected(vec3 q, vec3 rd, vec2 shake); // below, once the things it can show are known
+vec4 reflected(vec3 q, vec3 rd, vec2 shake, vec3 up_, vec4 m); // below, once the things it can show are known
 // Rain darkens the bricks and lies in the dips between them, where the lamps are upside down
-void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
-  float wet = uAir.y, dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3), from = mix(0.95, 0.56, wet) - 0.07 * uAfterRain, pool = smoothstep(from, from + 0.05, dip);
+bool puddleSurface(vec3 q, vec3 rd, float pad, inout vec4 c, out float dip, out float from, out float z, out float side, out float ring, out float glow) {
+  float wet = uAir.y; dip = 0.68 * noise(q.xz * vec2(2.3, 1.7) + 3.0) + 0.32 * noise(q.xz * 5.3); from = mix(0.95, 0.56, wet) - 0.07 * uAfterRain; float pool = smoothstep(from, from + 0.05, dip);
   c.x *= 1.0 - 0.3 * wet; dye.rgb *= mix(vec3(1.0), vec3(0.84, 0.86, 1.02), wet);
-  if (pool < 0.5) return;
+  if (pool < 0.5) return false;
   vec2 over = q.xz + rd.xz * 2.2 / max(-rd.y, 0.05); // where the reflected view passes the lamps
-  float z = (floor(over.y / LAMP_GAP) + 0.5) * LAMP_GAP, side = over.x < 0.0 ? -1.0 : 1.0, ring = 0.0; vec2 d = over - lampAt(z, side).xz;
-  float glow = z > LAMPS_FROM && z < LAMPS_TO ? exp(-d.x * d.x * 9.0 - d.y * d.y * 7.0) : 0.0;
+  z = (floor(over.y / LAMP_GAP) + 0.5) * LAMP_GAP; side = over.x < 0.0 ? -1.0 : 1.0; ring = 0.0; vec2 d = over - lampAt(z, side).xz;
+  glow = z > LAMPS_FROM && z < LAMPS_TO ? exp(-d.x * d.x * 9.0 - d.y * d.y * 7.0) : 0.0;
   if (uGale.x > 0.02) for (int i = 0; i < 2; i++) {
     vec2 k = q.xz / 0.34 + 0.47 * float(i), g = floor(k); float t = uTime * 1.5 + hash(g + float(i) * 9.0) * 7.0, s = hash(g + floor(t) * 3.7);
     if (s > 0.25 + 0.75 * uGale.x) continue;
@@ -55,9 +55,24 @@ void puddles(vec3 q, vec3 rd, float pad, inout vec4 c) {
   float ripple = 0.1 * (noise(q.xz * vec2(9.0, 22.0) + uTime * (0.5 + 2.0 * uGale.y)) - 0.5);
   c = vec4(dot(uSky, vec4(0.32, 0.42, 0.32, 0.17)) + ripple + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.4 * ring, WATER, 0.0, 0.0);
   paint(mix(dayNight(vec3(0.6, 0.7, 0.88), vec3(0.3, 0.36, 0.68), uGlowShade), bulbColor(z, side), min(glow * 1.2, 0.9)), 0.95);
-  if (uExtras.x > 0.5) { // the garden itself, upside down. It shows best at a low angle, and ripples shake it
-    vec3 water = dye.rgb; vec2 shake = vec2(noise(q.xz * vec2(7.0, 15.0) + uTime * 0.9), noise(q.xz * vec2(11.0, 19.0) - uTime * 0.7)) - 0.5;
-    vec4 seen = reflected(q, rd, shake * (0.014 + 0.05 * uGale.y + 0.03 * uGale.x) + 0.05 * ring * shake);
+  return true;
+}
+// Share the sky drawing between distant rays and the view seen in a puddle.
+void skyOrPuddle(bool skyRay, vec3 q, vec3 rd, float pad, inout vec4 c) {
+  float dip, from, z, side, ring, glow;
+  if (!skyRay && !puddleSurface(q, rd, pad, c, dip, from, z, side, ring, glow)) return;
+  if (skyRay || uExtras.x > 0.5) {
+    vec3 water = dye.rgb, ray = rd;
+    vec2 shake = vec2(0);
+    if (!skyRay) {
+      shake = vec2(noise(q.xz * vec2(7.0, 15.0) + uTime * 0.9), noise(q.xz * vec2(11.0, 19.0) - uTime * 0.7)) - 0.5;
+      shake = shake * (0.014 + 0.05 * uGale.y + 0.03 * uGale.x) + 0.05 * ring * shake;
+      ray = normalize(vec3(rd.x, -rd.y, rd.z) + vec3(shake.x, abs(shake.y), shake.y));
+    }
+    vec4 seen = beyond(ray);
+    overcast(ray, seen);
+    if (skyRay) { c = seen; return; }
+    seen = reflected(q, rd, shake, ray, seen);
     float clear_ = mix(0.5, 0.94, pow(1.0 - clamp(-rd.y, 0.0, 1.0), 2.0)), lum = c.x;
     c.x = mix(0.55 * lum, seen.x + 0.75 * glow * (0.35 + 0.65 * uSky.w) + 0.3 * ring, clear_);
     c.z = seen.z * clear_;
@@ -94,11 +109,9 @@ void misty(vec3 rd, float far, inout vec4 c) {
 export const REFLECTIONS = /* glsl */ `
 uniform vec2 uMirrorCell; // pixels
 uniform highp sampler2D uMirrorInk, uMirrorDye, uMirrorDepth;
-vec4 reflected(vec3 q, vec3 rd, vec2 shake) {
-  vec3 from = eye, up_ = normalize(vec3(rd.x, -rd.y, rd.z) + vec3(shake.x, abs(shake.y), shake.y)), n;
+vec4 reflected(vec3 q, vec3 rd, vec2 shake, vec3 up_, vec4 m) {
+  vec3 from = eye, n;
   float best = 1e4, seen = length(q - from);
-  vec4 m = beyond(up_);
-  overcast(up_, m);
   bool lit = true;
   eye = q + vec3(0.0, 0.002, 0.0);
   for (int i = 0; i < BEDS; i++) {

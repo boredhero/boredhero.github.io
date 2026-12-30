@@ -73,6 +73,37 @@ return false;`);
         change(plant.replace(/if\(kind==(\d+)\)/g,(m,v)=>kinds.includes(+v)?m:"if(false)"));
         if(!kinds.includes(1))frag=frag.replace(/trussStalks\(q\/grow,.*;/,"");
       }
+      if(key==="gold")frag=frag.replace("bool gold=own.g>0.6;","").replace("bool redBerry(","bool redBerry(bool gold,").replace("hit=redBerry(q,at","hit=redBerry(true,q,at").replace("hit=redBerry(q,to","hit=redBerry(false,q,to");
+      if(key==="guards")frag=frag.replace(/if\(([^\n]+?)\)(return(?: false)?;|continue;)/g,(m,c,r)=>{
+        const args=c.split(" || ");
+        return args.length<2 || args.length>4||c.includes("&&")||c.includes("return")?m:"if(any(bvec"+args.length+"("+args.join(",")+")))"+r;
+      }).replace("blade && rib<0.3","all(bvec2(blade,rib<0.3))");
+      if(key==="shade"){
+        const a=frag.indexOf("float h=v/max(w,"), b=frag.indexOf("\n}",a);
+        const shade=frag.slice(a,b);
+        frag=frag.replace(shade,`
+ink.c=vec4(s,-1.0,v,w);
+ink.rgb=rgb;
+bladeSize=vec4(dir,len,wide);
+bladeStyle=vec3(veins,pale,gloss);`)
+          .replace("void frBlade(",`
+vec4 bladeSize=vec4(0);
+vec3 bladeStyle=vec3(0);
+void finishBlade(float pad,inout Ink ink){
+float s=ink.c.x, v=ink.c.z, av=abs(v), w=ink.c.w, near=ink.front, len=bladeSize.z, wide=bladeSize.w;
+float veins=bladeStyle.x, pale=bladeStyle.y, gloss=bladeStyle.z;
+vec2 dir=bladeSize.xy;
+vec3 rgb=ink.rgb;
+bool rim=ink.c.y == -2.0;
+${shade}
+if(rim)ink.c.x*=0.6;
+}
+void frBlade(`).replace("if(ink.front !=was)ink.c.x*=0.6;", "if(ink.front !=was)ink.c.y= -2.0;").replace(plant,plant.replace("}else return false;","}else return false;\nif(ink.c.y<0.0)finishBlade(pad,ink);"));
+      }
+      if(key==="noarc")frag=frag.replace(/bool on=false;\nvec2 a=from;[\s\S]+?return on;/,"return false;");
+      if(key==="noleaf")frag=frag.replace(/(void frBlade\(.*?\{)[\s\S]+?\n}/,"$1}");
+      if(key==="notruss")frag=frag.replace(/trussStalks\(q\/grow,.*;/,"");
+      if(key==="angle")frag=frag.replace("vec4(lum*(1.0-0.6*smoothstep(0.3,1.0,off)),STROKE,0.0,atan(way.y,way.x+1e-5)/3.14159+1.0)","vec4(-lum*(1.0-0.6*smoothstep(0.3,1.0,off)),STROKE,way.x+1e-5,way.y)").replace("if(part==0)part=frPart;","if(part==0)part=frPart; if(ink.c.x<0.0)ink.c=vec4(-ink.c.x,ink.c.y,0.0,atan(ink.c.w,ink.c.z)/3.14159+1.0);");
       if(frag===baseline&&key!=="base")throw Error("missing edit "+key);
       if(!variant)return [frag,vert];
       const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2",{antialias:false});

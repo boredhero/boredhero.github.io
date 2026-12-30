@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        change: [base, arc, seq, flat, loop, bounds, g1_20_10_21-g22_23_24, g1_10-g20_21_23-g22_24, g1-g10-g20-g21-g22-g23-g24]
+        change: [angle, gold, guards, shade, noarc, noleaf, notruss]
     steps:
       - uses: actions/checkout@v7
         with:

@@ -63,9 +63,10 @@ const fragment = (scene, family, visitor) => `${head}
 in vec2 vQ;
 flat in int vId;
 #define SHARED flat in
-layout(location = 0) out vec4 outInk;
+// ANGLE on D3D11 compiles the first output alone at link time. Picking can skip most shading.
+layout(location = 0) out vec4 outWho;
 layout(location = 1) out vec4 outDye;
-layout(location = 2) out vec4 outWho;
+layout(location = 2) out vec4 outInk;
 ${visitor?.fragment ?? scene.cards.art.fragment(family)}
 void main() {
   float deep = 1.0 / gl_FragCoord.w;
@@ -277,10 +278,10 @@ export class Cards {
   }
 
   bind({ at }) {
-    const { gl } = this.renderer, [ink, dye, , depth] = this.out.textures;
+    const { gl } = this.renderer, [, dye, ink, depth] = this.out.textures;
     if (at.uMirrorInk) {
       // Without puddles the shader never looks, but its samplers still need something bound
-      const [mirrorInk, mirrorDye, , mirrorDepth] = (this.mirror ?? this.out).textures;
+      const [, mirrorDye, mirrorInk, mirrorDepth] = (this.mirror ?? this.out).textures;
       [["uMirrorInk", mirrorInk], ["uMirrorDye", mirrorDye], ["uMirrorDepth", mirrorDepth]].forEach(([name, t], i) => {
         gl.activeTexture(gl.TEXTURE0 + i); // the text pass takes these back afterwards
         gl.bindTexture(gl.TEXTURE_2D, t);
@@ -319,7 +320,7 @@ export class Cards {
   read(a, target, offset) {
     const { gl } = this.renderer;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.out.fb);
-    gl.readBuffer(gl.COLOR_ATTACHMENT2);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(a.left, a.low, a.w, a.h, gl.RGBA, gl.UNSIGNED_BYTE, target ?? offset);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
   }

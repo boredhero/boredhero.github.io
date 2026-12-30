@@ -715,10 +715,8 @@ vec4 scene(vec2 p) {
   }
   if (fenceCover < 1.0 && c.y < 0.5) {
     float t = -eye.y / rd.y;
-    bool skyRay = rd.y > -0.002 || t > 60.0 || !lawn && t > max(min(leaving.x, leaving.y), 0.0) + 24.0;
-    bool wetPath = false;
-    float wetPad = 0.0;
-    if (!skyRay) {
+    if (rd.y > -0.002 || t > 60.0 || !lawn && t > max(min(leaving.x, leaving.y), 0.0) + 24.0) { c = beyond(rd); overcast(rd, c); } // past the meadow, the trees
+    else {
       best = t; ground = true;
       vec3 q = eye + rd * t;
       float snow = indoors(q) ? 0.0 : uSeason.w, edge = 0.98 + 0.05 * sin(q.z * 2.3);
@@ -736,8 +734,7 @@ vec4 scene(vec2 p) {
         float grout = mix(0.08, 0.5 + 0.2 * noise(q.xz * 8.0), snow);
         c = vec4(mix(face, grout, joint), snow * joint > 0.5 ? SNOW : BRICK, 0.0, 0.0);
         if (!indoors(q) && uSeason.x > 0.4) worm(q.xz, pad / 7.0, 0.07, c);
-        wetPath = uAir.y > 0.02 && !indoors(q);
-        wetPad = pad / 7.0;
+        if (uAir.y > 0.02 && !indoors(q)) puddles(q, rd, pad / 7.0, c);
         powderDepth = indoors(q) ? 0.0 : uPack * (0.51 + 0.65 * abs(q.x) + 0.14 * joint + 0.18 * snow);
       } else {
         float pad = cell * t / max(-rd.y, 0.1), clump = noise(q.xz * 1.5 + 0.35 * noise(q.xz * 5.0)), tuft = noise(q.xz * vec2(11.0, 7.0)), near_ = smoothstep(0.06, 0.02, pad);
@@ -777,7 +774,6 @@ vec4 scene(vec2 p) {
         }
       }
     }
-    if (skyRay || wetPath) skyOrPuddle(skyRay, eye + rd * t, rd, wetPad, c);
   }
   // Blend the lit wood with the view behind it. Material and stroke angle
   // must come from one surface: interpolating material IDs changes the glyph.

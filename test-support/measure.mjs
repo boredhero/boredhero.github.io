@@ -11,7 +11,7 @@ const {outputFiles:[{text}]} = await build({
     import garden from './assets/js/ascii/scenes/garden.js';
     import {cardShaders} from './assets/js/ascii/cards.js';
     import {sceneShader,VERTEX} from './assets/js/ascii/shaders.js';
-    globalThis.pairs = [ [sceneShader(garden.body),VERTEX], ...Array.from({length:10},(_,i)=>cardShaders(garden,i)) ];
+    globalThis.pairs = [ [sceneShader(garden.body),VERTEX], ...Array.from({length:12},(_,i)=>cardShaders(garden,i)) ];
   `,resolveDir:process.cwd()},plugins:[trimDrawings],write:false,format:"iife",bundle:true,minify:true});
 const browser=await chromium.launch({channel:variant.startsWith("edge")?"msedge":"chrome",chromiumSandbox:true,ignoreDefaultArgs:["--enable-unsafe-swiftshader"]});
 function log(line) { console.log(line); appendFileSync(out+"/times.txt",line+"\n"); }
@@ -25,15 +25,13 @@ await warm.evaluate(async()=>{
  return gl.isContextLost();
 }).then(lost=>log("initial context lost "+lost));
 await warm.close();
-for(const [idx,key] of list.split(",").entries()) {
+for(const key of list.split(",")) {
   const page=await browser.newPage();
   const when=Date.now();
   page.on('console',m=>log(key+' '+(Date.now()-when)+' '+m.text().slice(0,450)));
   try {
-    const test=variant.endsWith("Away");
-    const mode=test?(key==="-1"?"away":"pick"):"base";
     await page.evaluate(text);
-    await page.exposeFunction('save', source=>writeFileSync(out+'/'+mode+key+'.hlsl',source));
+    await page.exposeFunction('save', source=>writeFileSync(out+'/'+key+'.hlsl',source));
     await page.evaluate(async ({key,variant})=>{
       let [frag,vert]=pairs[Number(key)+1];
       const gl=document.body.appendChild(document.createElement("canvas")).getContext("webgl2",{antialias:false});
@@ -41,13 +39,8 @@ for(const [idx,key] of list.split(",").entries()) {
       const wait=()=>new Promise(resolve=>setTimeout(resolve,10));
       const info=gl.getExtension('WEBGL_debug_renderer_info');
       console.log(variant, gl.getParameter(info.UNMASKED_RENDERER_WEBGL),frag.length);
-      if(!gl.getParameter(info.UNMASKED_RENDERER_WEBGL).includes("D3D11"))throw Error("expected D3D11");
-      const away=variant.toLowerCase().endsWith("away");
-      const orig=frag;
-      if(away)frag=frag.replace(/layout\(location=0\)out vec4 outCell;\nlayout\(location=1\)out vec4 outDye;\nlayout\(location=2\)out float outAway;/,
-        "layout(location=0)out float outAway;\nlayout(location=1)out vec4 outDye;\nlayout(location=2)out vec4 outCell;");
-      if(variant==="pick") frag=frag.replace("out vec4 outInk;","out vec4 TEMP;").replace("out vec4 outWho;","out vec4 outInk;").replace("out vec4 TEMP;","out vec4 outWho;");
-      if(orig===frag&&!variant.toLowerCase().endsWith("base")) throw Error("no variant applied");
+      if(!gl.getParameter(info.UNMASKED_RENDERER_WEBGL).includes("D3D11"))throw Error("D3D11 required");
+      if(!frag.includes("layout(location = 0) out vec4 outWho;"))throw Error("missing picking output");
       const prog=gl.createProgram(), shaders=[];
       for(const [type,source] of [[gl.VERTEX_SHADER,vert],[gl.FRAGMENT_SHADER,frag]]) {
         const shader=gl.createShader(type);gl.shaderSource(shader,source);gl.compileShader(shader);gl.attachShader(prog,shader);shaders.push(shader);
@@ -56,6 +49,7 @@ for(const [idx,key] of list.split(",").entries()) {
       const debug=gl.getExtension("WEBGL_debug_shaders");
       if(debug) await save(debug.getTranslatedShaderSource(shaders[1])||"empty");
       console.log("source translated");
+
       const start=performance.now();
       gl.linkProgram(prog);
       gl.flush();
@@ -69,10 +63,10 @@ for(const [idx,key] of list.split(",").entries()) {
       const buffers=[];
       for(let i=0;i<3;i++){
         const r=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,r);
-        gl.renderbufferStorage(gl.RENDERBUFFER,key==="-1"&&i===(away?0:2)?gl.R8:gl.RGBA8,2,2);
+        gl.renderbufferStorage(gl.RENDERBUFFER,gl.RGBA8,2,2);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.RENDERBUFFER,r);buffers.push(gl.COLOR_ATTACHMENT0+i);
       }
-      gl.drawBuffers(buffers); gl.readBuffer(buffers[away?2:0]); if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE) throw Error("framebuffer");
+      gl.drawBuffers(buffers);
       let slot=0;
       for(let i=0;i<gl.getProgramParameter(prog,gl.ACTIVE_UNIFORMS);i++) {
         const {name,type}=gl.getActiveUniform(prog,i);
@@ -86,15 +80,27 @@ for(const [idx,key] of list.split(",").entries()) {
       gl.viewport(0,0,1,1);
       gl.uniform1f(gl.getUniformLocation(prog,"uScale"),1);
       gl.uniform2f(gl.getUniformLocation(prog,"uCell"),1,1);
+      const depth=gl.createRenderbuffer();gl.bindRenderbuffer(gl.RENDERBUFFER,depth);
+      gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,2,2);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,depth);
+      gl.enable(gl.DEPTH_TEST);
+      for(const mode of ["draw","shadow"]) {
+      if(mode==="shadow") {
+        gl.drawBuffers([gl.NONE]);
+        gl.readBuffer(gl.NONE);
+        for(const attachment of buffers)gl.framebufferRenderbuffer(gl.FRAMEBUFFER,attachment,gl.RENDERBUFFER,null);
+      }
+      if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error("incomplete");
       const t=performance.now();
       if(key==="-1")gl.drawArrays(gl.TRIANGLES,0,3);else gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1);
       const sync=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();
       while(!gl.isContextLost()&&gl.clientWaitSync(sync,0,0)===gl.TIMEOUT_EXPIRED) await wait();
-      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
-      const err=gl.getError();console.log("draw",Math.round(performance.now()-t),"error",err,"lost",gl.isContextLost());
+      if(mode==="draw")gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+      const error=gl.getError();console.log(mode,Math.round(performance.now()-t),"error",error,"lost",gl.isContextLost());
       await new Promise(r=>setTimeout(r,500));
-      if(err||gl.isContextLost())throw Error("lost after draw");
-    },{key,variant:mode});
+      if(error||gl.isContextLost())throw Error("lost or invalid after "+mode);
+      }
+    },{key,variant});
   }catch(e){log(key+" "+e.message.slice(0,400));process.exitCode=1}
   await page.close();
 }

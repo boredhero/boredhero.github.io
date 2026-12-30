@@ -14,10 +14,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { variant: sky, cases: "-1" }
-          - { variant: skyAway, cases: "-1" }
-          - { variant: edgeSky, cases: "-1" }
-          - { variant: edgeSkyAway, cases: "-1" }
+          - { variant: chrome, cases: "0,2,5,7" }
+          - { variant: chrome, cases: "4,6" }
+          - { variant: chrome, cases: "8,9,10,11" }
+          - { variant: chrome, cases: "3" }
+          - { variant: edge, cases: "0,2,5,7" }
+          - { variant: edge, cases: "4,6" }
+          - { variant: edge, cases: "8,9,10,11" }
+          - { variant: edge, cases: "3" }
     steps:
       - uses: actions/checkout@v7
         with:

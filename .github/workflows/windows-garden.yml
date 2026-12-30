@@ -8,22 +8,13 @@ permissions:
 
 jobs:
   startup:
-    name: ${{ matrix.browser }} cold ${{ matrix.change }} ${{ matrix.order }}
+    name: Garden in ${{ matrix.browser }}
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - {change: rasp, browser: msedge, harness: leaf, order: BA}
-          - {change: bram, browser: msedge, harness: leaf, order: BA}
-          - {change: both, browser: msedge, harness: leaf, order: BA}
-          - {change: both, browser: msedge, harness: leaf, order: AB}
-          - {change: grass, browser: msedge, harness: scene, order: AB}
-          - {change: bed, browser: msedge, harness: scene, order: AB}
-          - {change: hash, browser: msedge, harness: scene, order: AB}
-          - {change: hash, browser: chrome, harness: scene, order: AB}
-          - {change: hash, browser: chrome, harness: scene, order: BA}
+        browser: [chrome, msedge]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,12 +24,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: node test-support/${{ matrix.harness }}-probe.mjs ${{ matrix.change }} ${{ matrix.order }} ${{ matrix.browser }}
+      - run: npm run build
+      - name: Check the built site
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: trace-${{ matrix.change }}-${{ matrix.order }}-${{ matrix.browser }}
+          name: garden-${{ matrix.browser }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

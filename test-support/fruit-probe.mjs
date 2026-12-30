@@ -68,7 +68,7 @@ return false;`);
       if(key==="flat")change(plant.replaceAll("}else if(kind==","}if(kind==").replace("}else return false;","}"));
       if(key==="loop")change(plant.replace("if(kind==1)", "do {if(kind==1)").replaceAll("}else if(kind==","break;}if(kind==").replace("}else return false;","} }while(false);"));
       if(key==="bounds")frag=frag.replace(/for\(int (\w+)=0;(\w+)<(\d+);/g,'for(int $1=int(min(0.0,uScale));$2<$3;');
-      if(key.startsWith("g")){
+      if(/^g[0-9]/.test(key)){
         const kinds=key.slice(1).split("_").map(Number);
         change(plant.replace(/if\(kind==(\d+)\)/g,(m,v)=>kinds.includes(+v)?m:"if(false)"));
         if(!kinds.includes(1))frag=frag.replace(/trussStalks\(q\/grow,.*;/,"");

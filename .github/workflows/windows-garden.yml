@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        change: [angle, gold, guards, shade, noarc, noleaf, notruss]
+        change: [gold, guards, g1_10_21-g20_22-g23_24, g1_20_21_10-g22-g23_24]
     steps:
       - uses: actions/checkout@v7
         with:

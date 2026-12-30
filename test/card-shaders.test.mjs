@@ -54,6 +54,7 @@ test("D3D11 specializes only fruiting crops and preserves card and wildlife IDs"
     assert.equal(family, original.family(id));
     if (family === 1) {
       assert.equal(shape, PLANTS[id].crop.shape);
+      if (shape !== 1) assert.equal(PLANTS[id].slots.length, 0);
       shapes.add(shape);
     } else assert.equal(shape, undefined);
   }
@@ -65,6 +66,7 @@ test("D3D11 specializes only fruiting crops and preserves card and wildlife IDs"
     assert.equal(vertex, placement);
     if (shape === undefined) assert.equal(fragment, base);
     else {
+      assert.equal(fragment.includes("it.z=0.0;ink=plant("), shape !== 1);
       assert.ok(fragment.includes(`ink=plant(q/grow,${shape},`));
       assert.ok(fragment.includes(`trussStalks(q/grow,${shape},`));
     }

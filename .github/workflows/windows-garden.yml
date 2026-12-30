@@ -8,13 +8,13 @@ permissions:
 
 jobs:
   startup:
-    name: Edge cold ${{ matrix.change }}
+    name: Garden in ${{ matrix.browser }}
     runs-on: windows-2025
-    timeout-minutes: 25
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        change: [rasp, bram, truss, switch]
+        browser: [chrome, msedge]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,12 +24,14 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: node test-support/leaf-probe.mjs ${{ matrix.change }} AB
+      - run: npm run build
+      - name: Check the built site
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: trace-${{ matrix.change }}
+          name: garden-${{ matrix.browser }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

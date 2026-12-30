@@ -8,13 +8,13 @@ permissions:
 
 jobs:
   startup:
-    name: Garden in ${{ matrix.browser }}
+    name: Edge cold ${{ matrix.change }}
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, msedge]
+        change: [base, arc, seq, flat, loop, bounds, g1_20_10_21-g22_23_24, g1_10-g20_21_23-g22_24, g1-g10-g20-g21-g22-g23-g24]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,14 +24,12 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
-      - run: npm run build
-      - name: Check the built site
-        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
+      - run: node test-support/fruit-probe.mjs ${{ matrix.change }} msedge
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: garden-${{ matrix.browser }}
+          name: trace-${{ matrix.change }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

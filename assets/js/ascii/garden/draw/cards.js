@@ -273,7 +273,9 @@ bool produce(vec2 d, float r, int kind, float ripe, vec3 ripeRgb, vec3 rawRgb, f
   return hit;
 }`;
 
-const draw = (shape) => /* glsl */ `
+// Only D3D11 supplies a fixed shape. Berries draw their own clusters, so
+// their table rows have no separate fruit slots for the produce loop.
+const draw = (shape, berries) => /* glsl */ `
 bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   part = 0;
 #if FAMILY == 9
@@ -330,7 +332,7 @@ bool draw(vec2 q, float pad, out vec4 ink_, out vec4 color, out int part) {
   else
 #endif
   {
-ink=plant(q/grow,${shape},body.z,it.y,pad/grow,leaves,vHow.y);
+${berries ? "it.z=0.0;" : ""}ink=plant(q/grow,${shape},body.z,it.y,pad/grow,leaves,vHow.y);
     for (int j = 0; j < ${SLOTS} && float(j) < it.z; j++) {
       vec4 fr = vFruit[j];
       if (fr.z <= pad * 0.5) continue; // too far away to make out
@@ -390,7 +392,7 @@ export default function art(cards) {
     fragment(family, shape) {
       const [name, ...parts] = drawings[family];
       const plant = family < 8 ? crop(name) : "";
-      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw(shape ?? "int(it.x+0.5)");
+      return common + parts.join("\n") + plant + (family === 2 ? petals + ruffles : "") + draw(shape ?? "int(it.x+0.5)", shape === 10 || (shape >= 20 && shape <= 24));
     },
   };
 }

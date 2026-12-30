@@ -8,13 +8,14 @@ permissions:
 
 jobs:
   startup:
-    name: Garden in ${{ matrix.browser }}
+    name: ${{ matrix.browser }} ${{ matrix.probe }}
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 38
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, msedge]
+        browser: [msedge, chrome]
+        probe: [cold-garden, fruit-probe]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,13 +26,12 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - name: Check the built site
-        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
+      - run: node test-support/${{ matrix.probe }}.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: garden-${{ matrix.browser }}
+          name: ${{ matrix.probe }}-${{ matrix.browser }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

@@ -8,30 +8,42 @@ permissions:
 
 jobs:
   startup:
-    name: Garden in ${{ matrix.browser }}
+    name: ${{ matrix.browser }} pair ${{ matrix.order }} run ${{ matrix.group }}
     runs-on: windows-2025
-    timeout-minutes: 15
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, msedge]
+        browser: [msedge, chrome]
+        order: [AB, BA]
+        group: [1, 2]
+        exclude:
+          - browser: chrome
+            group: 2
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 10
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - name: Check the built site
-        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
+      - run: |
+          Move-Item dist dist-candidate
+          git restore --source=97ce57e9d5ff00fbc3b04b32686ccebc98cbfff8 -- assets/js/ascii/garden/sun.js
+          if ($LASTEXITCODE) { exit 1 }
+          npm run build
+          Move-Item dist dist-master
+      - name: Compare two fresh browser launches on this runner
+        run: node test-support/cold-pair.mjs ${{ matrix.browser }} ${{ matrix.order }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: garden-${{ matrix.browser }}
+          name: pair-${{ matrix.browser }}-${{ matrix.order }}-${{ matrix.group }}
           path: garden-results/
           retention-days: 7
           if-no-files-found: warn

@@ -124,3 +124,107 @@ test("a coarse clock still counts every draw without inventing frame percentiles
   assert.deepEqual(data.frames, { frames: 300, elapsedMs: 5000, fps: 60, medianMs: null, p95Ms: null });
   assert.equal(renderer.draw, ExampleRenderer.prototype.draw);
 });
+
+function warmupScene() {
+  const visitor = { vertex: "place", fragment: "draw" };
+  const cards = {
+    art: { vertex: "place", fragment: () => "draw" }, present: () => [3, 0],
+    families: 4, wildlife: [visitor], forD3D11() { return this; },
+  };
+  return { id: "garden", body: "", cards };
+}
+
+test("only D3D11 waits between warmup draws, even without a benchmark", async () => {
+  const { Renderer } = await import("../assets/js/ascii/renderer.js");
+  for (const driver of ["ANGLE (NVIDIA, D3D11)", "ANGLE (AMD, Vulkan)", "ANGLE (Apple, Metal)", "Mali OpenGL ES", null]) {
+    const events = [];
+    const gl = {
+      getExtension: () => driver && { UNMASKED_RENDERER_WEBGL: 1 },
+      getParameter: () => driver, isContextLost: () => false,
+    };
+    const renderer = Object.assign(Object.create(Renderer.prototype), {
+      gl, built: new Map(), cards: new Map(), async compilePrograms() {}, program() {},
+      cardsOf: () => ({ warm: ids => events.push(ids) }),
+      async settled() { events.push("wait"); return true; },
+    });
+    await renderer.ready(warmupScene());
+    assert.deepEqual(events, driver?.includes("D3D11")
+      ? ["wait", [3], "wait", [0], "wait", [4], "wait"]
+      : ["wait", [3, 0, 4], "wait"]);
+  }
+});
+
+test("D3D11 records completed warmups and preserves the interrupted family", async t => {
+  const { Renderer } = await import("../assets/js/ascii/renderer.js");
+  const { gl, benchmark, report, canvas } = fixture(t);
+  let now = 0, lost = false;
+  t.mock.method(performance, "now", () => now);
+  const draws = [];
+  gl.isContextLost = () => lost;
+  const renderer = Object.assign(Object.create(Renderer.prototype), {
+    gl, d3d11: true, built: new Map(), cards: new Map(), async compilePrograms() {}, program() {},
+    cardsOf: () => ({ warm: ids => draws.push(...ids) }),
+    async settled() {
+      now += 8;
+      if (draws.length === 2) {
+        assert.equal(report().warmups.at(-1).elapsedMs, null);
+        lost = true;
+      }
+      return !lost;
+    },
+  });
+  await renderer.ready(warmupScene(), benchmark);
+  canvas.dispatchEvent(new Event("webglcontextlost"));
+  benchmark.drawing();
+  const data = report();
+  assert.deepEqual(draws, [3, 0]);
+  assert.equal(data.status, "context-lost");
+  assert.equal(data.stage, "warmup");
+  assert.equal(data.stageElapsedMs, 16);
+  assert.equal(data.timings.cardWarmupMs, undefined);
+  assert.deepEqual(data.warmups, [{ cardFamily: 3, elapsedMs: 8 }, { cardFamily: 0, elapsedMs: null }]);
+});
+
+test("a failed fence or replaced context cannot complete a family or submit the next", async t => {
+  const { Renderer } = await import("../assets/js/ascii/renderer.js");
+  const { gl, benchmark, report } = fixture(t);
+  const draws = [];
+  Object.assign(gl, {
+    ALREADY_SIGNALED: 1, CONDITION_SATISFIED: 2, WAIT_FAILED: 3, TIMEOUT_EXPIRED: 4,
+    fenceSync: () => ({}), flush() {}, deleteSync() {},
+    clientWaitSync: () => draws.length ? gl.WAIT_FAILED : gl.ALREADY_SIGNALED,
+  });
+  const renderer = Object.assign(Object.create(Renderer.prototype), {
+    gl, d3d11: true, built: new Map(), cards: new Map(), async compilePrograms() {}, program() {},
+    cardsOf: () => ({ warm: ids => draws.push(...ids) }),
+  });
+  await assert.rejects(renderer.ready(warmupScene(), benchmark), /fence failed/);
+  benchmark.failed();
+  assert.deepEqual(report().warmups, [{ cardFamily: 3, elapsedMs: null }]);
+  assert.deepEqual(draws, [3]);
+  draws.length = 0;
+  gl.clientWaitSync = () => {
+    if (draws.length) renderer.built = new Map();
+    return gl.CONDITION_SATISFIED;
+  };
+  await renderer.ready(warmupScene());
+  assert.deepEqual(draws, [3]);
+});
+
+test("successful warmup adds family durations only to D3D11 reports", async t => {
+  const { Renderer } = await import("../assets/js/ascii/renderer.js");
+  for (const d3d11 of [true, false]) {
+    const { gl, benchmark, report } = fixture(t);
+    const renderer = Object.assign(Object.create(Renderer.prototype), {
+      gl, d3d11, built: new Map(), cards: new Map(), async compilePrograms() {}, program() {},
+      cardsOf: () => ({ warm() {} }), async settled() { return true; },
+    });
+    await renderer.ready(warmupScene(), benchmark);
+    const data = report();
+    assert.ok(Number.isInteger(data.timings.cardWarmupMs));
+    if (d3d11) {
+      assert.deepEqual(data.warmups.map(w => w.cardFamily), [3, 0, 4]);
+      assert.ok(data.warmups.every(w => Number.isInteger(w.elapsedMs) && w.elapsedMs >= 0));
+    } else assert.equal("warmups" in data, false);
+  }
+});

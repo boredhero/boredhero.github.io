@@ -9,12 +9,12 @@ permissions:
 jobs:
   startup:
     name: Garden in ${{ matrix.browser }}
-    runs-on: ${{ matrix.browser == 'linux' && 'ubuntu-latest' || 'windows-2025' }}
-    timeout-minutes: 55
+    runs-on: windows-2025
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, msedge, linux]
+        browser: [chrome, msedge]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -25,17 +25,8 @@ jobs:
           package-manager-cache: false
       - run: npm ci --ignore-scripts
       - run: npm run build
-      - uses: actions/checkout@v7
-        with:
-          ref: e5853da494f54f9d8fcae69618264278a88f1dbf
-          path: baseline
-          persist-credentials: false
-      - run: npm ci --ignore-scripts
-        working-directory: baseline
-      - run: npm run build
-        working-directory: baseline
       - name: Check the built site
-        run: node test-support/cold-garden.mjs ${{ matrix.browser }}
+        run: node test-support/garden-startup.mjs ${{ matrix.browser }}
       - name: Save startup diagnostics
         if: always()
         uses: actions/upload-artifact@v7

@@ -95,7 +95,7 @@ test("the fruit layout is chosen once per graphics context and reused across mon
   const warmed = [];
   renderer.compilePrograms = async () => {};
   renderer.program = () => {};
-  renderer.settled = async () => {};
+  renderer.settled = async () => true;
   renderer.cardsOf = scene => {
     if (!renderer.cards.has(scene.id)) renderer.cards.set(scene.id, { scene, warm: ids => warmed.push(ids) });
     return renderer.cards.get(scene.id);
@@ -117,5 +117,5 @@ test("the fruit layout is chosen once per graphics context and reused across mon
   renderer.start();
   await renderer.ready(scene);
   assert.equal(selections, 1);
-  assert.deepEqual(warmed, [[1, 2], [1, 2], [1]]);
+  assert.deepEqual(warmed, [[1], [2], [1], [2], [1]]);
 });

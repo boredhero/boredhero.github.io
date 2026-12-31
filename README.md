@@ -112,7 +112,13 @@ tab until you save them. No benchmark data is sent anywhere.
   Instead, `batches` lists program indices and elapsed time through each
   existing GPU wait. This can narrow a stall to a pair of programs.
   Graphics categories may be `Unknown` when the browser hides them.
-- `cardWarmupMs` covers the initial draws of the card programs.
+- `cardWarmupMs` covers the initial draws of the card programs. When ANGLE
+  reports D3D11, the garden waits for each family before drawing the next.
+  Only this path adds `warmups` to the report. Each entry has a `cardFamily`
+  and `elapsedMs` through GPU completion. A final null duration means that
+  family was in progress when the report stopped or was saved. It does
+  not establish the cause of a context loss. Other backends and browsers
+  that hide the renderer keep one batch and one wait for all families.
 - `frames` covers about five seconds of actual draws after a second to settle.
   It includes the normal frame cap and adaptive quality. If multiple draws
   share a timestamp, FPS still counts every draw but the frame percentiles

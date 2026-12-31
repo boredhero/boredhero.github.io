@@ -62,7 +62,7 @@ export function startBenchmark(canvas) {
   const report = { version: 1, status: "running", stage: "startup", timings: {}, programs: [] };
   const pending = new Map(), gaps = [];
   const elapsed = start => Math.round(performance.now() - start);
-  let started = performance.now(), timeout, restore, sceneIndex, batch;
+  let started = performance.now(), familyStart, timeout, restore, sceneIndex, batch;
   const running = () => report.status === "running";
   function json() {
     const progress = running() ? { stageElapsedMs: elapsed(started) } : {};
@@ -116,7 +116,7 @@ export function startBenchmark(canvas) {
   }
 
   return {
-    batchSettled,
+    batchSettled, lost,
     linking(gl, parallel, textPrograms) {
       if (!running()) return;
       sceneIndex = textPrograms;
@@ -157,6 +157,17 @@ export function startBenchmark(canvas) {
       stage("setup", "Preparing the scene…");
     },
     warming() { if (running()) stage("warmup", "Warming up the garden artwork…"); },
+    warmingFamily(cardFamily) {
+      if (!running()) return;
+      (report.warmups ??= []).push({ cardFamily, elapsedMs: null });
+      familyStart = performance.now();
+      refresh();
+    },
+    warmedFamily() {
+      if (!running()) return;
+      report.warmups.at(-1).elapsedMs = elapsed(familyStart);
+      refresh();
+    },
     warmed() {
       if (!running()) return;
       report.timings.cardWarmupMs = elapsed(started);

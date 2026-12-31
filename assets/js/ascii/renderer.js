@@ -130,7 +130,8 @@ export class Renderer {
   // Resolves once everything a scene needs has been compiled, without holding up the page
   async ready(scene, benchmark) {
     // The warmed Cards instance keeps this layout for later frames and months.
-    if (scene.cards?.forD3D11 && usesD3D11(this)) {
+    const d3d11 = scene.cards?.forD3D11 && usesD3D11(this);
+    if (d3d11) {
       scene = this.cards.get(scene.id)?.scene ?? { ...scene, cards: scene.cards.forD3D11() };
     }
     const gl = this.gl, families = scene.cards?.present() || [];
@@ -151,7 +152,7 @@ export class Renderer {
     await this.compilePrograms(fresh, benchmark);
     if (gl.isContextLost() || built !== this.built) return;
     await this.settled();
-    if (gl.isContextLost()) return;
+    if (gl.isContextLost() || built !== this.built) return;
     benchmark?.linked();
     for (const s of fresh) {
       if (s[0] !== STROKES && s[0] !== CACHED_TEXT) this.program(...s);
@@ -159,17 +160,35 @@ export class Renderer {
     if (this.useStrokes(scene)) this.prepareStrokes();
     if (families.length) {
       benchmark?.warming();
-      this.cardsOf(scene).warm(families);
-      await this.settled();
+      const cards = this.cardsOf(scene);
+      if (d3d11) {
+        // D3D11 can still compile on first draw. Finish one family before
+        // submitting another, including when the benchmark is off.
+        for (const family of families) {
+          benchmark?.warmingFamily(family);
+          cards.warm([family]);
+          const complete = await this.settled(4);
+          if (gl.isContextLost()) return benchmark?.lost();
+          if (built !== this.built) return;
+          if (!complete) throw new Error("Card warmup fence failed");
+          benchmark?.warmedFamily();
+        }
+      } else {
+        cards.warm(families);
+        await this.settled();
+      }
       benchmark?.warmed();
     }
   }
   // Waits for the graphics card to catch up. Asking it anything else directly would freeze the page until it had.
   async settled(interval) {
     const gl = this.gl, sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!sync) return false;
     gl.flush();
-    while (!gl.isContextLost() && gl.clientWaitSync(sync, 0, 0) === gl.TIMEOUT_EXPIRED) await pause(interval);
+    let status;
+    while (!gl.isContextLost() && (status = gl.clientWaitSync(sync, 0, 0)) === gl.TIMEOUT_EXPIRED) await pause(interval);
     gl.deleteSync(sync);
+    return status === gl.ALREADY_SIGNALED || status === gl.CONDITION_SATISFIED;
   }
 
   cardProgram(scene, family) {

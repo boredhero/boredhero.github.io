@@ -165,8 +165,9 @@ export class Renderer {
         // D3D11 can still compile on first draw. Finish one family before
         // submitting another, including when the benchmark is off.
         for (const family of families) {
-          benchmark?.warmingFamily(family);
+          benchmark?.warmingFamily(family, scene.cards.programs?.[family]);
           cards.warm([family]);
+          benchmark?.warmupSubmitted();
           const complete = await this.settled(4);
           if (gl.isContextLost()) return benchmark?.lost();
           if (built !== this.built) return;

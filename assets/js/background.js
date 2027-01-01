@@ -606,7 +606,7 @@ async function boot() {
     try {
       const url = document.querySelector("script[data-benchmark]").dataset.benchmark;
       const { startBenchmark } = await import(new URL(url, document.baseURI).href);
-      benchmark = startBenchmark(canvas);
+      benchmark = startBenchmark(canvas, level().name, qualitySelect.value === "auto", import.meta.url);
     } catch {
       console.warn("Garden benchmark unavailable");
     }

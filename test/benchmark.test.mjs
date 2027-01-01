@@ -25,7 +25,7 @@ test("frame stats describe paced draws without retaining a frame trace", () => {
   assert.deepEqual(gaps, [40, 10, 10, 20]);
 });
 
-function fixture(t) {
+function fixture(t, url) {
   const elements = { details: { open: true }, p: {}, pre: {}, "a": {}, button: {} };
   const panel = Object.assign(new EventTarget(), {
     style: {}, setAttribute() {}, remove() {}, querySelector: name => elements[name],
@@ -33,7 +33,7 @@ function fixture(t) {
   const canvas = new EventTarget();
   globalThis.document = Object.assign(new EventTarget(), { createElement: () => panel, body: { append() {} } });
   t.after(() => { delete globalThis.document; });
-  const benchmark = startBenchmark(canvas);
+  const benchmark = startBenchmark(canvas, "high", true, url);
   const gl = { getParameter: () => "WebKit WebGL", getExtension: () => null, isContextLost: () => false };
   const report = () => JSON.parse(elements.pre.textContent);
   return { benchmark, gl, canvas, report, elements };
@@ -182,7 +182,8 @@ test("D3D11 records completed warmups and preserves the interrupted family", asy
   assert.equal(data.stage, "warmup");
   assert.equal(data.stageElapsedMs, 16);
   assert.equal(data.timings.cardWarmupMs, undefined);
-  assert.deepEqual(data.warmups, [{ cardFamily: 3, elapsedMs: 8 }, { cardFamily: 0, elapsedMs: null }]);
+  assert.equal(data.activeWarmupMs, 8);
+  assert.deepEqual(data.warmups, [{ cardFamily: 3, submitMs: 0, elapsedMs: 8 }, { cardFamily: 0, submitMs: 0, elapsedMs: null }]);
 });
 
 test("a failed fence or replaced context cannot complete a family or submit the next", async t => {
@@ -200,7 +201,9 @@ test("a failed fence or replaced context cannot complete a family or submit the 
   });
   await assert.rejects(renderer.ready(warmupScene(), benchmark), /fence failed/);
   benchmark.failed();
-  assert.deepEqual(report().warmups, [{ cardFamily: 3, elapsedMs: null }]);
+  assert.equal(report().warmups.length, 1);
+  assert.equal(report().warmups[0].cardFamily, 3);
+  assert.equal(report().warmups[0].elapsedMs, null);
   assert.deepEqual(draws, [3]);
   draws.length = 0;
   gl.clientWaitSync = () => {
@@ -224,7 +227,102 @@ test("successful warmup adds family durations only to D3D11 reports", async t =>
     assert.ok(Number.isInteger(data.timings.cardWarmupMs));
     if (d3d11) {
       assert.deepEqual(data.warmups.map(w => w.cardFamily), [3, 0, 4]);
-      assert.ok(data.warmups.every(w => Number.isInteger(w.elapsedMs) && w.elapsedMs >= 0));
+      assert.ok(data.warmups.every(w => Number.isInteger(w.elapsedMs) && w.elapsedMs >= w.submitMs));
+      assert.equal(data.activeWarmupMs, undefined);
     } else assert.equal("warmups" in data, false);
   }
+});
+
+test("a partial report distinguishes the ongoing wait and freezes elapsed time on loss", t => {
+  let now = 20;
+  t.mock.method(performance, "now", () => now);
+  const { benchmark, gl, canvas, report, elements } = fixture(t, "https://192.0.2.40/assets/js/background.js?v=0123456789abcdef");
+  benchmark.linking(gl, true, 1);
+  now = 50;
+  const program = {};
+  benchmark.submitted(program, "card:garden:10", 45);
+  benchmark.completed(program);
+  benchmark.linked();
+  benchmark.warming();
+  benchmark.warmingFamily(10, { family: 4, private: "secret" });
+  now = 56;
+  benchmark.warmupSubmitted();
+  now = 106;
+  elements.details.ontoggle();
+  const data = report();
+  assert.equal(data.version, 2);
+  assert.equal(data.rendererBuild, "0123456789abcdef");
+  assert.equal(data.initialQuality, "high");
+  assert.equal(data.autoQuality, true);
+  assert.equal(data.timings.navigationToLinkMs, 20);
+  assert.equal(data.programs[0].startMs, 25);
+  assert.equal(data.programs[0].submitMs, 5);
+  assert.equal(data.activeWarmupMs, 56);
+  assert.deepEqual(data.warmups, [{ cardFamily: 10, artwork: "herbs", submitMs: 6, elapsedMs: null }]);
+  assert.doesNotMatch(JSON.stringify(data), /secret|192\.0|https|assets/);
+  now = 150;
+  canvas.dispatchEvent(new Event("webglcontextlost"));
+  now = 5000;
+  elements.details.ontoggle();
+  assert.equal(report().navigationElapsedMs, 150);
+  assert.equal(report().activeWarmupMs, 100);
+  assert.equal(report().warmups[0].elapsedMs, null);
+});
+
+test("first frame uses the existing wait and records changes during adaptive sampling", async t => {
+  let now = 10, waits = 0;
+  t.mock.method(performance, "now", () => now);
+  const { benchmark, report, gl } = fixture(t, "https://example.com/assets/js/background.js?v=0123456789abcdef&private=data");
+  class ExampleRenderer {
+    draw() {}
+    async settled() { waits++; now += 200; return true; }
+  }
+  const renderer = Object.assign(new ExampleRenderer(), { gl });
+  benchmark.drawing();
+  now += 45;
+  await benchmark.sample(renderer, { name: "high" }, true);
+  now += 1000;
+  renderer.draw({}, { name: "high" });
+  now += 2100;
+  renderer.draw({}, { name: "medium" });
+  now += 2900;
+  renderer.draw({}, { name: "medium" });
+  const data = report();
+  assert.equal(waits, 1);
+  assert.equal(data.status, "complete");
+  assert.equal(data.rendererBuild, undefined);
+  assert.equal(data.timings.firstDrawSubmitMs, 45);
+  assert.equal(data.timings.firstDrawWaitMs, 200);
+  assert.equal(data.timings.firstDrawMs, 245);
+  assert.deepEqual(data.qualityChanges, [{ atMs: 3100, quality: "medium" }]);
+  assert.equal(data.finalQuality, "medium");
+  assert.equal(renderer.draw, ExampleRenderer.prototype.draw);
+});
+
+test("a failed first-frame fence never claims the garden finished drawing", async t => {
+  const { benchmark, report, gl } = fixture(t);
+  benchmark.drawing();
+  await benchmark.sample({ gl, settled: async () => false }, { name: "high" }, true);
+  assert.equal(report().status, "failed");
+  assert.equal(report().stage, "first-draw");
+  assert.equal(report().timings.navigationToFirstFrameMs, undefined);
+  assert.ok(Number.isInteger(report().timings.firstDrawSubmitMs));
+});
+
+test("D3D11 artwork names follow the garden program table, including wildlife", async t => {
+  globalThis.location = { search: "" };
+  t.after(() => { delete globalThis.location; });
+  const { default: garden } = await import("../assets/js/ascii/scenes/garden.js");
+  const { benchmark, report } = fixture(t);
+  const { programs } = garden.cards.forD3D11();
+  benchmark.warming();
+  for (const [i, program] of programs.entries()) {
+    benchmark.warmingFamily(i, program);
+    benchmark.warmupSubmitted();
+    benchmark.warmedFamily();
+  }
+  benchmark.warmed();
+  const names = report().warmups.map(w => w.artwork);
+  assert.deepEqual(names.slice(1, 8).sort(), ["blackberry", "blueberry", "goldraspberry", "raspberry", "redraspberry", "strawberry", "tomato"]);
+  assert.deepEqual(names.slice(8), ["field", "market", "herbs", "greens", "beans", "peppers", "decor", "percy", "birds", "fox"]);
 });

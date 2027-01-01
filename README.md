@@ -101,11 +101,24 @@ driver string, URL, screenshot, personal identifier or wall-clock timestamp.
 The site still makes its normal page requests. Benchmark results stay in the
 tab until you save them. No benchmark data is sent anywhere.
 
+Version 2 keeps the previous timing fields and adds detail for partial
+reports. All times are elapsed milliseconds. The benchmark adds no GPU
+waits between rendering passes.
+
+- `rendererBuild` is the public asset version shared by everyone on the
+  same renderer build. Unversioned previews omit it. `initialQuality` and
+  `autoQuality` describe the initial level and whether Auto was selected.
+- `navigationElapsedMs` runs from navigation until the report stops or is
+  saved. `navigationToLinkMs` covers startup before the shader queue.
 - `navigationToFirstFrameMs` ends when the GPU signals completion of the first
   draw. This includes page loading and the optional benchmark module.
+  `firstDrawMs` splits into `firstDrawSubmitMs` through the return of the
+  draw call and `firstDrawWaitMs` through the existing completion check.
+  Both measurements can include browser and driver delays.
 - `linkQueueMs` covers the program queue. Each program's `submitMs` measures
-  time spent on the main thread issuing compile and link calls. `linkMs`
-  measures time from submission start until completion is observed. These
+  time spent on the main thread issuing compile and link calls. `startMs`
+  is relative to the start of the queue. `linkMs` measures time from
+  submission start until completion is observed. These
   durations can overlap. A program with `cardFamily` uses the corresponding
   drawing family in the garden.
 - Without parallel completion queries, individual `linkMs` values stay null.
@@ -115,13 +128,17 @@ tab until you save them. No benchmark data is sent anywhere.
 - `cardWarmupMs` covers the initial draws of the card programs. When ANGLE
   reports D3D11, the garden waits for each family before drawing the next.
   Only this path adds `warmups` to the report. Each entry has a `cardFamily`
-  and `elapsedMs` through GPU completion. A final null duration means that
-  family was in progress when the report stopped or was saved. It does
-  not establish the cause of a context loss. Other backends and browsers
+  number, artwork name, `submitMs` through submission and total `elapsedMs`
+  through observed completion. A final null duration means that
+  family was in progress when the report stopped or was saved.
+  `activeWarmupMs` measures that unfinished family alone. It does not
+  establish the cause of a context loss. Other backends and browsers
   that hide the renderer keep one batch and one wait for all families.
 - `frames` covers about five seconds of actual draws after a second to settle.
-  It includes the normal frame cap and adaptive quality. If multiple draws
-  share a timestamp, FPS still counts every draw but the frame percentiles
+  It includes the normal frame cap and adaptive quality. If the level
+  changes, `qualityChanges` lists each new level and its offset `atMs`
+  from the start of the frames stage, including the settling second. If multiple
+  draws share a timestamp, FPS still counts every draw but the frame percentiles
   stay null. Paused animation still yields a startup report.
 
 ## Windows garden startup

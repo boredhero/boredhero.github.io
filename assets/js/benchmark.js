@@ -36,7 +36,11 @@ export function frameStats(gaps) {
   };
 }
 
-export function startBenchmark(canvas) {
+// The program table maps D3D11 batch numbers back to the original artwork.
+const families = ["leafy", "fruiting", "field", "market", "herbs", "greens", "beans", "peppers", "decor", "percy", "birds", "fox"];
+const fruit = { 1: "tomato", 10: "strawberry", 20: "blackberry", 21: "blueberry", 22: "raspberry", 23: "redraspberry", 24: "goldraspberry" };
+
+export function startBenchmark(canvas, initialQuality, autoQuality, rendererURL) {
   const panel = document.createElement("aside");
   panel.setAttribute("aria-label", "Garden benchmark");
   panel.style.cssText = `position:fixed;z-index:101;bottom:max(1rem,env(safe-area-inset-bottom));
@@ -48,7 +52,7 @@ export function startBenchmark(canvas) {
     <button type="button" aria-label="Close benchmark" style="float:right;border:0;background:none;color:inherit;cursor:pointer;font-size:1.4rem">×</button>
     <strong style="font:600 1rem var(--mono);color:var(--accent)">Garden benchmark</strong>
     <p role="status" style="margin:.6rem 0">Starting the garden…</p>
-    <div style="color:var(--lavender);font-size:.9rem">Only timings, graphics type and render settings. Nothing is uploaded. You choose whether to share the file.</div>
+    <div style="color:var(--lavender);font-size:.9rem">Only timings, graphics type, render settings and site build. Nothing is uploaded. You choose whether to share the file.</div>
     <details style="margin:.75rem 0">
       <summary style="cursor:pointer">Preview JSON</summary>
       <pre style="font: .8rem/1.5 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere"></pre>
@@ -59,13 +63,21 @@ export function startBenchmark(canvas) {
   for (const type of ["pointerdown", "click"]) panel.addEventListener(type, event => event.stopPropagation());
   document.body.append(panel);
 
-  const report = { version: 1, status: "running", stage: "startup", timings: {}, programs: [] };
+  // The Pages build already versions the same script for every visitor.
+  const rendererBuild = /\/assets\/js\/background\.js\?v=([a-f0-9]{16})$/.exec(rendererURL)?.[1];
+  const report = {
+    version: 2, status: "running", stage: "startup", rendererBuild,
+    initialQuality, autoQuality, timings: {}, programs: [],
+  };
   const pending = new Map(), gaps = [];
   const elapsed = start => Math.round(performance.now() - start);
-  let started = performance.now(), familyStart, timeout, restore, sceneIndex, batch;
+  let started = performance.now(), familyStart, stopped, timeout, restore, sceneIndex, batch;
   const running = () => report.status === "running";
   function json() {
-    const progress = running() ? { stageElapsedMs: elapsed(started) } : {};
+    const now = stopped ?? performance.now();
+    const progress = { navigationElapsedMs: Math.round(now) };
+    if (report.status !== "complete") progress.stageElapsedMs = Math.round(now - started);
+    if (familyStart !== undefined) progress.activeWarmupMs = Math.round(now - familyStart);
     return JSON.stringify({ ...report, ...progress }, null, 2) + "\n";
   }
   const refresh = () => { if (details.open) preview.textContent = json(); };
@@ -88,7 +100,7 @@ export function startBenchmark(canvas) {
   function finish(result, message) {
     if (!running()) return;
     report.status = result;
-    if (result !== "complete") report.stageElapsedMs = elapsed(started);
+    stopped = performance.now();
     clearTimeout(timeout);
     restore?.();
     pending.clear();
@@ -124,6 +136,7 @@ export function startBenchmark(canvas) {
       report.parallelCompletion = parallel;
       if (!parallel) report.batches = [];
       stage("linking", "Preparing shaders…");
+      report.timings.navigationToLinkMs = Math.round(started);
     },
     submitted(program, key, start) {
       if (!running()) return;
@@ -132,7 +145,7 @@ export function startBenchmark(canvas) {
       const card = /^card:[a-z]+:(\d+)$/.exec(key);
       const index = report.programs.length;
       const kind = card ? "card" : index < sceneIndex ? "text" : index === sceneIndex ? "scene" : "effect";
-      const entry = { index, kind, submitMs, linkMs: null };
+      const entry = { index, kind, startMs: Math.round(start - started), submitMs, linkMs: null };
       if (card) entry.cardFamily = Number(card[1]);
       report.programs.push(entry);
       if (report.parallelCompletion) pending.set(program, { entry, start });
@@ -157,15 +170,20 @@ export function startBenchmark(canvas) {
       stage("setup", "Preparing the scene…");
     },
     warming() { if (running()) stage("warmup", "Warming up the garden artwork…"); },
-    warmingFamily(cardFamily) {
+    warmingFamily(cardFamily, program) {
       if (!running()) return;
-      (report.warmups ??= []).push({ cardFamily, elapsedMs: null });
+      const artwork = program && (fruit[program.shape] ?? families[program.family]);
+      (report.warmups ??= []).push({ cardFamily, artwork, elapsedMs: null });
       familyStart = performance.now();
       refresh();
+    },
+    warmupSubmitted() {
+      if (running()) report.warmups.at(-1).submitMs = elapsed(familyStart);
     },
     warmedFamily() {
       if (!running()) return;
       report.warmups.at(-1).elapsedMs = elapsed(familyStart);
+      familyStart = undefined;
       refresh();
     },
     warmed() {
@@ -178,22 +196,30 @@ export function startBenchmark(canvas) {
     async sample(renderer, quality, playing) {
       if (!running()) return;
       try {
-        await renderer.settled(4);
+        // paint() has returned. Time the existing wait without another GPU query.
+        report.timings.firstDrawSubmitMs = elapsed(started);
+        const complete = await renderer.settled(4);
         if (!running()) return;
         if (renderer.gl.isContextLost()) return lost();
+        if (complete === false) return finish("failed", "First frame wait failed. You can save the partial report.");
         report.timings.firstDrawMs = elapsed(started);
+        report.timings.firstDrawWaitMs = report.timings.firstDrawMs - report.timings.firstDrawSubmitMs;
         report.timings.navigationToFirstFrameMs = Math.round(performance.now());
         report.quality = quality.name;
         if (document.hidden) return visibility();
         if (!playing) return finish("paused", "Animation paused. Startup timings are ready.");
         stage("frames", "Measuring frame rate. Keep this tab visible for six seconds.");
         const draw = renderer.draw, scene = renderer.scene;
-        let first, previous;
+        let first, previous, lastQuality = quality.name;
         // Observe actual paced draws after a second to settle. Leave the normal frame loop alone.
         renderer.draw = function (state, level) {
           const now = performance.now();
           draw.call(this, state, level);
           if (this.scene !== scene) return finish("interrupted", "Scene changed. Reload for a fresh run.");
+          if (level.name !== lastQuality) {
+            lastQuality = level.name;
+            (report.qualityChanges ??= []).push({ atMs: Math.round(now - started), quality: lastQuality });
+          }
           if (now - started < 1000) return;
           first ??= now;
           if (previous !== undefined) gaps.push(now - previous);
